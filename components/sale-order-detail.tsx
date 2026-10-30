@@ -10,6 +10,8 @@ import { fmtSettleDue } from "@/components/sale-reconcile-page";
 import {
   belowMinOrderLines,
   fmtMoney,
+  fullyShipped,
+  shippedQty,
   goodsAmount,
   goodsTax,
   orderLines,
@@ -229,7 +231,7 @@ function ContractTab({ o }: { o: SaleOrder }) {
   if (!o.contractNo)
     return (
       <Empty
-        text={o.status === "negotiating" ? "议价成交后可发起合同" : "尚未发起合同"}
+        text={o.status === "negotiating" ? "议价成交后可发起���同" : "尚未发起合同"}
       />
     );
   const pending = o.contractState === "待签署";
@@ -430,9 +432,83 @@ function StatementTab({ o }: { o: SaleOrder }) {
 
 function ShipmentTab({ o }: { o: SaleOrder }) {
   const no = o.logistics ?? o.pickupNo;
+  const received = o.status !== "shipped" && o.status !== "toShip";
+  const lines = orderLines(o);
+  const nameOf = (code: string) => lines.find((l) => l.code === code);
+
+  if (o.shipments?.length) {
+    const allDone = fullyShipped(o);
+    return (
+      <div className="flex flex-col gap-4">
+        {!allDone && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
+            <span className="font-medium">部分发货，待发货：</span>
+            {lines
+              .filter((l) => shippedQty(o, l.code) < l.quantity)
+              .map((l) => (
+                <span key={l.code}>
+                  {l.name} {(l.quantity - shippedQty(o, l.code)).toLocaleString()}{" "}
+                  {l.unit}
+                </span>
+              ))}
+          </div>
+        )}
+        {[...o.shipments].reverse().map((s) => {
+          const isPickup = s.mode === "买方自提";
+          const signed = received || s.state === "已签收";
+          return (
+            <DocCard
+              key={s.no}
+              title={`发货单（第 ${s.seq} 批）`}
+              no={s.no}
+              state={signed ? "已签收" : "运输中"}
+              stateTone={signed ? "good" : "warn"}
+            >
+              <InfoGrid
+                cols={2}
+                rows={[
+                  ["发货日期", s.shippedAt],
+                  ["发货方式", s.mode],
+                  [isPickup ? "提货仓库" : "物流公司 / 车辆", s.company],
+                  [
+                    isPickup ? "提货单号" : "物流单号",
+                    <span key="no" className="font-mono">
+                      {s.logisticsNo}
+                    </span>,
+                  ],
+                  [
+                    "发货联系人",
+                    s.contact
+                      ? `${s.contact}${s.phone ? ` · ${s.phone}` : ""}`
+                      : "—",
+                  ],
+                  [isPickup ? "提货方" : "收货地址", isPickup ? o.buyer : o.address],
+                  [
+                    "发货商品",
+                    <span key="g" className="flex flex-col gap-0.5">
+                      {s.lines.map((l) => {
+                        const g = nameOf(l.code);
+                        return (
+                          <span key={l.code} className="text-xs">
+                            {g?.name ?? l.code}：{l.quantity.toLocaleString()}{" "}
+                            {g?.unit ?? ""}
+                          </span>
+                        );
+                      })}
+                    </span>,
+                  ],
+                  ["备注", s.note ?? "—"],
+                ]}
+              />
+            </DocCard>
+          );
+        })}
+      </div>
+    );
+  }
+
   if (!no)
     return <Empty text={o.status === "toShip" ? "待商家发货" : "尚未发货"} />;
-  const received = o.status !== "shipped" && o.status !== "toShip";
   return (
     <DocCard
       title="发货单"

@@ -104,6 +104,31 @@ export type Statement = {
   reply?: string;
 };
 
+/** 发货单中某个商品本次发货的数量 */
+export type ShipmentLine = { code: string; quantity: number };
+export type ShipMode = "物流配送" | "买方自提";
+export type ShipmentState = "运输中" | "已签收";
+
+/** 一次发货形成一张发货单，支持分批发货 */
+export type Shipment = {
+  no: string;
+  /** 第几批 */
+  seq: number;
+  mode: ShipMode;
+  /** 物流公司 / 车辆 */
+  company: string;
+  /** 物流单号 / 提货单号 */
+  logisticsNo: string;
+  shippedAt: string;
+  /** 发货联系人 / 电话 */
+  contact?: string;
+  phone?: string;
+  lines: ShipmentLine[];
+  note?: string;
+  state: ShipmentState;
+  createdAt: string;
+};
+
 type OrderBase = {
   id: string;
   goods: OrderGoods;
@@ -212,6 +237,8 @@ export type SaleOrder = OrderBase & {
   contractState?: "待签署" | "已签署";
   /** 物流公司 / 车辆 */
   shipCompany?: string;
+  /** 发货单（按发货时间升序，支持分批发货） */
+  shipments?: Shipment[];
   payMethod: PayMethod;
   invoice: InvoiceState;
   invoiceNo?: string;
@@ -385,6 +412,20 @@ export function orderLines(o: SaleOrder): OrderLine[] {
   return (
     o.lines ?? [{ ...o.goods, quantity: o.quantity, unitPrice: o.unitPrice }]
   );
+}
+
+/** 某商品已发货数量（累计所有发货单） */
+export function shippedQty(o: SaleOrder, code: string) {
+  return (o.shipments ?? []).reduce(
+    (s, sh) =>
+      s + (sh.lines.find((l) => l.code === code)?.quantity ?? 0),
+    0,
+  );
+}
+
+/** 订单是否已全部发货 */
+export function fullyShipped(o: SaleOrder) {
+  return orderLines(o).every((l) => shippedQty(o, l.code) >= l.quantity);
 }
 
 /** 货款中的税额合计（按各商品上架单税率价税分离） */

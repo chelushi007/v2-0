@@ -7,6 +7,7 @@ import { Select } from "@/components/shop-form-fields";
 import { SaleDetailPage } from "@/components/sale-order-detail";
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
+import { SaleShipPage } from "@/components/sale-ship-page";
 import {
   ActionCell,
   ActionDialog,
@@ -45,6 +46,7 @@ import {
   afterTypeMeta,
   depositTotal,
   fmtMoney,
+  fullyShipped,
   goodsTax,
   overdueDays,
   ownsOrder,
@@ -71,6 +73,7 @@ import {
   type RentStatus,
   type SaleOrder,
   type SaleStatus,
+  type Shipment,
   type Statement,
   type StatementState,
 } from "@/lib/orders-data";
@@ -1271,37 +1274,10 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
       list.push({
         id: "ship",
         group: "发货",
-        label: "发货",
-        title: "发货",
-        fields: [
-          {
-            key: "company",
-            label: "物流公司 / 车辆",
-            required: true,
-            placeholder: "如：德邦物流 或 沪A·D1286",
-          },
-          { key: "no", label: "物流单号 / 提货单号", required: true },
-          {
-            key: "date",
-            label: "发货日期",
-            type: "date",
-            required: true,
-            initial: TODAY,
-          },
-        ],
-        apply: (x, v) =>
-          withEvent(
-            {
-              ...x,
-              status: "shipped",
-              shipCompany: v.company,
-              logistics: v.no,
-            },
-            "商家发货",
-            by,
-            `${v.company} · ${v.no}`,
-          ),
-        toast: () => "已发货",
+        label: (o.shipments?.length ?? 0) > 0 ? "继续发货" : "发货",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
       });
     if (s === "afterSale")
       list.push({
@@ -1426,6 +1402,8 @@ function SaleOrders({ role }: { role: OrderRole }) {
   const reconcileRow = reconcileId
     ? rows.find((o) => o.id === reconcileId)
     : undefined;
+  const [shipId, setShipId] = useState<string | null>(null);
+  const shipRow = shipId ? rows.find((o) => o.id === shipId) : undefined;
   const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
   const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
   const [termDraft, setTermDraft] = useState("");
@@ -1662,7 +1640,9 @@ function SaleOrders({ role }: { role: OrderRole }) {
               ? setContractId(o.id)
               : a.id === "statement" && role === "seller"
                 ? setReconcileId(o.id)
-                : trigger(o, a)
+                : a.id === "ship" && role === "seller"
+                  ? setShipId(o.id)
+                  : trigger(o, a)
           }
           extra={
             <ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>
@@ -1722,6 +1702,59 @@ function SaleOrders({ role }: { role: OrderRole }) {
               d.note || undefined,
             );
             commit(next, `第 ${seq} 期对账单已发送给买方`);
+          }}
+        />
+        <Toast message={toast} />
+      </>
+    );
+
+  if (shipRow)
+    return (
+      <>
+        <SaleShipPage
+          key={shipRow.id}
+          order={shipRow}
+          onBack={() => setShipId(null)}
+          onSubmit={(v) => {
+            const seq = (shipRow.shipments?.length ?? 0) + 1;
+            const shipment: Shipment = {
+              no: v.no,
+              seq,
+              mode: v.mode,
+              company: v.company,
+              logisticsNo: v.logisticsNo,
+              shippedAt: v.shippedAt,
+              contact: v.contact || undefined,
+              phone: v.phone || undefined,
+              lines: v.lines,
+              note: v.note || undefined,
+              state: "运输中",
+              createdAt: nowStamp(),
+            };
+            const withShipment: SaleOrder = {
+              ...shipRow,
+              shipments: [...(shipRow.shipments ?? []), shipment],
+              shipCompany: v.company,
+              logistics: v.mode === "物流配送" ? v.logisticsNo : shipRow.logistics,
+              pickupNo: v.mode === "买方自提" ? v.logisticsNo : shipRow.pickupNo,
+            };
+            const allDone = fullyShipped(withShipment);
+            const totalQty = v.lines.reduce((s, l) => s + l.quantity, 0);
+            const next = withEvent(
+              { ...withShipment, status: allDone ? "shipped" : withShipment.status },
+              allDone
+                ? seq > 1
+                  ? `商家完成第 ${seq} 批发货，订单全部发出`
+                  : "商家发货"
+                : `商家第 ${seq} 批发货（部分发货，共 ${totalQty.toLocaleString()}）`,
+              actorOf[role],
+              `${v.company} · ${v.logisticsNo}`,
+            );
+            commit(
+              next,
+              allDone ? "已发货" : `第 ${seq} 批已发货，剩余数量可继续发货`,
+            );
+            setShipId(null);
           }}
         />
         <Toast message={toast} />
