@@ -60,12 +60,17 @@ export type StatementDraft = {
   attachment: string;
 };
 
-const SETTLE_DUE_PRESETS = [
-  "买方确认对账后 7 日内付款",
-  "买方确认对账后 15 日内付款",
-  "买方确认对账后 30 日内付款",
-  "次月 25 日前付款",
+/** 结算期限快捷项：基于今天偏移天数 */
+const SETTLE_DUE_PRESETS: { label: string; days: number }[] = [
+  { label: "7 天后", days: 7 },
+  { label: "15 天后", days: 15 },
+  { label: "30 天后", days: 30 },
+  { label: "60 天后", days: 60 },
 ];
+
+/** 结算期限展示：ISO 日期转 yyyy/mm/dd，空值显示 — */
+export const fmtSettleDue = (d?: string) =>
+  d ? (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d.replace(/-/g, "/") : d) : "—";
 
 const stateTone: Record<StatementState, string> = {
   待确认: "bg-amber-50 text-amber-700 ring-amber-200",
@@ -635,7 +640,7 @@ function StatementHistory({
                   className="truncate text-muted-foreground"
                   title={s.settleDue}
                 >
-                  {s.settleDue ? `结算期限：${s.settleDue}` : "结算期限：—"}
+                    {`结算期限：${fmtSettleDue(s.settleDue)}`}
                 </span>
               </span>
               <span className="text-xs tabular-nums text-muted-foreground">
@@ -891,9 +896,7 @@ export function SaleReconcilePage({
     : undefined;
   const [contact, setContact] = useState(latest?.contact ?? "");
   const [phone, setPhone] = useState(latest?.phone ?? "");
-  const [settleDue, setSettleDue] = useState(
-    latest?.settleDue ?? SETTLE_DUE_PRESETS[1],
-  );
+  const [settleDue, setSettleDue] = useState("");
   const [note, setNote] = useState("");
   const [attachment, setAttachment] = useState("");
   const contactOk = contact.trim().length > 0;
@@ -916,8 +919,7 @@ export function SaleReconcilePage({
     !overflow &&
     !rangeError &&
     contactOk &&
-    phoneOk &&
-    settleDue.trim().length > 0;
+    phoneOk;
   const isLastPeriod = rows.every(
     (r) => (Number(qty[r.code]) || 0) >= r.remain,
   );
@@ -947,7 +949,7 @@ export function SaleReconcilePage({
     setFreightIncluded(seq === 1);
     setContact(latest?.contact ?? "");
     setPhone(latest?.phone ?? "");
-    setSettleDue(latest?.settleDue ?? SETTLE_DUE_PRESETS[1]);
+    setSettleDue("");
     setNote("");
     setAttachment("");
   };
@@ -1322,34 +1324,47 @@ export function SaleReconcilePage({
                   <div className="sm:col-span-2">
                     <DialogField
                       label="结算期限"
-                      required
-                      hint="买方确认对账后的付款期限，可选择常用期限或自行填写"
+                      hint="选填。买方应于该日期前完成付款，可选快捷日期或自行选择"
                     >
-                      <div className="flex flex-col gap-2">
-                        <div className="flex flex-wrap gap-1.5">
-                          {SETTLE_DUE_PRESETS.map((p) => (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => setSettleDue(p)}
-                              className={cn(
-                                "rounded border px-2 py-1 text-xs transition-colors",
-                                settleDue === p
-                                  ? "border-[#1890ff] bg-[#1890ff]/10 text-[#1890ff]"
-                                  : "border-border text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]",
-                              )}
-                            >
-                              {p}
-                            </button>
-                          ))}
-                        </div>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <input
+                          type="date"
                           aria-label="结算期限"
                           value={settleDue}
+                          min={TODAY}
                           onChange={(e) => setSettleDue(e.target.value)}
-                          placeholder="例如：买方确认对账后 15 日内付款"
-                          className={INPUT_CLS}
+                          className={cn(INPUT_CLS, "tabular-nums sm:w-48")}
                         />
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="text-muted-foreground">快捷：</span>
+                          {SETTLE_DUE_PRESETS.map((p) => {
+                            const d = addDays(TODAY, p.days);
+                            return (
+                              <button
+                                key={p.days}
+                                type="button"
+                                onClick={() => setSettleDue(d)}
+                                className={cn(
+                                  "rounded border px-2 py-1 transition-colors",
+                                  settleDue === d
+                                    ? "border-[#1890ff] bg-[#1890ff]/10 text-[#1890ff]"
+                                    : "border-border text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]",
+                                )}
+                              >
+                                {p.label}
+                              </button>
+                            );
+                          })}
+                          {settleDue && (
+                            <button
+                              type="button"
+                              onClick={() => setSettleDue("")}
+                              className="text-muted-foreground hover:text-foreground"
+                            >
+                              清除
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </DialogField>
                   </div>

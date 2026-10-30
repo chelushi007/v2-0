@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid, PageBar } from "@/components/sale-page-shared";
+import { fmtSettleDue } from "@/components/sale-reconcile-page";
 import {
   belowMinOrderLines,
   fmtMoney,
@@ -392,7 +393,7 @@ function StatementTab({ o }: { o: SaleOrder }) {
                   "—"
                 ),
               ],
-              ["结算期限", s.settleDue ?? "—"],
+              ["结算期限", fmtSettleDue(s.settleDue)],
               ...(s.note ? ([["对账说明", s.note]] as Row[]) : []),
               ...(s.reply
                 ? ([
