@@ -16,6 +16,9 @@ import {
   goodsTax,
   orderLines,
   providerGain,
+  providerSettleView,
+  buyerDueAmount,
+  sellerPayable,
   saleAmount,
   taxLabel,
   taxRatesOf,
@@ -396,7 +399,7 @@ function StatementTab({ o }: { o: SaleOrder }) {
                 ),
               ],
               ["结算期限", fmtSettleDue(s.settleDue)],
-              ...(s.note ? ([["对账说明", s.note]] as Row[]) : []),
+              ...(s.note ? ([["对账说���", s.note]] as Row[]) : []),
               ...(s.reply
                 ? ([
                     [
@@ -1051,10 +1054,26 @@ export function SaleDetailPage({
                 </dd>
               </div>
               {role === "provider" && (
-                <div className="flex items-baseline justify-between border-t border-border pt-2 text-emerald-700">
-                  <dt className="text-xs">服务收益</dt>
-                  <dd className="font-medium tabular-nums">{fmtMoney(providerGain(o))}</dd>
-                </div>
+                <>
+                  <div className="flex items-baseline justify-between border-t border-border pt-2">
+                    <dt className="text-xs text-muted-foreground">买方应收 · {providerSettleView(o).buyer.label}</dt>
+                    <dd className="tabular-nums">{fmtMoney(buyerDueAmount(o))}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <dt className="text-xs text-muted-foreground">商家应付 · {providerSettleView(o).seller.label}</dt>
+                    <dd className="tabular-nums">{fmtMoney(sellerPayable(o))}</dd>
+                  </div>
+                  {o.sellerSettle && (
+                    <div className="flex items-baseline justify-between text-muted-foreground">
+                      <dt className="text-xs">结算单</dt>
+                      <dd className="text-xs font-mono">{o.sellerSettle.no}</dd>
+                    </div>
+                  )}
+                  <div className="flex items-baseline justify-between border-t border-border pt-2 text-emerald-700">
+                    <dt className="text-xs">服务收益（留存服务费）</dt>
+                    <dd className="font-medium tabular-nums">{fmtMoney(providerGain(o))}</dd>
+                  </div>
+                </>
               )}
             </dl>
           </Card>

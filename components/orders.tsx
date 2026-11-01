@@ -9,6 +9,11 @@ import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
 import {
+  ProviderSettlePage,
+  type ProviderSettleMode,
+} from "@/components/provider-settle-page";
+import { cn } from "@/lib/utils";
+import {
   SaleContractConfirmPage,
   SalePayPage,
   SaleReceivePage,
@@ -58,6 +63,7 @@ import {
   ownsOrder,
   payTermOptions,
   providerGain,
+  providerSettleView,
   rentAmount,
   rentDays,
   rentOrdersData,
@@ -67,10 +73,13 @@ import {
   saleOrdersData,
   saleStatusMeta,
   saleStatusOrder,
+  sellerGoodsAmount,
+  sellerPayable,
   taxLabel,
   taxRatesOf,
   settleAmount,
   type AfterOrder,
+  type SellerSettlement,
   type AfterStatus,
   type Bargain,
   type OrderRole,
@@ -183,6 +192,44 @@ function SettleCell({ o }: { o: RentOrder | SaleOrder }) {
   );
 }
 
+const SIDE_TONE_CLS = {
+  default: "text-muted-foreground",
+  warn: "text-amber-700",
+  good: "text-emerald-700",
+  info: "text-sky-700",
+} as const;
+
+/** 服务商视角：买方侧对账收款 + 商家侧结算，两行展示 */
+function DualSettleCell({ o }: { o: SaleOrder }) {
+  const v = providerSettleView(o);
+  const Row = ({
+    who,
+    side,
+  }: {
+    who: string;
+    side: { label: string; tone: keyof typeof SIDE_TONE_CLS; sub?: string };
+  }) => (
+    <span
+      className="flex items-baseline gap-1.5 whitespace-nowrap"
+      title={[who, side.label, side.sub].filter(Boolean).join(" · ")}
+    >
+      <span className="w-7 shrink-0 text-muted-foreground">{who}</span>
+      <span className={cn("font-medium", SIDE_TONE_CLS[side.tone])}>
+        {side.label}
+      </span>
+      {side.sub && (
+        <span className="truncate text-muted-foreground">{side.sub}</span>
+      )}
+    </span>
+  );
+  return (
+    <span className="flex flex-col gap-0.5 text-xs">
+      <Row who="买方" side={v.buyer} />
+      <Row who="商家" side={v.seller} />
+    </span>
+  );
+}
+
 /** 销售订单追加一条支付记录；租赁订单不记录 */
 function addPayment(
   x: RentOrder | SaleOrder,
@@ -289,7 +336,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
         apply: (x, v) =>
           withEvent(
             { ...x, ...replyStatement(x, "有异议", v.reason) },
-            "买/租方提出对账异议",
+            "买/租方提出对���异议",
             by,
             v.reason,
           ),
@@ -1372,6 +1419,41 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         apply: (x) => withEvent(x, "服务商跟进物流", by),
         toast: () => "已同步物流",
       });
+    // 与委托方（商家）的结算：买方款项到账后发起
+    if (s !== "cancelled") {
+      const { buyerPaid } = providerSettleView(o);
+      const ss = o.sellerSettle;
+      if (buyerPaid && !ss)
+        list.push({
+          id: "sellerStatement",
+          group: "结算",
+          label: "与商家对账",
+          tone: "primary",
+          instant: true,
+          apply: (x) => x,
+          toast: () => "",
+        });
+      if (ss?.state === "待商家确认")
+        list.push({
+          id: "remindSeller",
+          group: "结算",
+          label: "催商家确认",
+          instant: true,
+          apply: (x) =>
+            withEvent(x, "服务商提醒商家确认结算单", by, x.sellerSettle?.no),
+          toast: () => "已提醒商家确认结算单",
+        });
+      if (ss?.state === "待结算")
+        list.push({
+          id: "sellerPay",
+          group: "结算",
+          label: "结算商家",
+          tone: "primary",
+          instant: true,
+          apply: (x) => x,
+          toast: () => "",
+        });
+    }
   }
   if (beforeDelivery) list.push(cancel);
   return list;
@@ -1401,6 +1483,14 @@ function SaleOrders({ role }: { role: OrderRole }) {
     : undefined;
   const [shipId, setShipId] = useState<string | null>(null);
   const shipRow = shipId ? rows.find((o) => o.id === shipId) : undefined;
+  /** 服务商本地操作页：与商家对账（发结算单） / 结算商家 */
+  const [providerPage, setProviderPage] = useState<{
+    id: string;
+    mode: ProviderSettleMode;
+  } | null>(null);
+  const providerRow = providerPage
+    ? rows.find((o) => o.id === providerPage.id)
+    : undefined;
   /** 买方本地操作页：确认合同 / 确认收货 / 确认对账 / 付款（含免对账直接付款） */
   const [buyerPage, setBuyerPage] = useState<{
     id: string;
@@ -1489,13 +1579,35 @@ function SaleOrders({ role }: { role: OrderRole }) {
       },
     ],
     provider: [
-      { label: "待对账 / 待收款", value: String(n("toReconcile", "unpaid")) },
-      { label: "待协调发货", value: String(n("toShip")) },
       {
-        label: "售后中",
-        value: String(n("afterSale")),
-        tone: n("afterSale") ? "warn" : "default",
+        label: "买方待对账 / 待收款",
+        value: String(n("toReconcile", "unpaid")),
+        tone: n("toReconcile", "unpaid") ? "warn" : "default",
       },
+      {
+        label: "待结算商家",
+        value: fmtMoney(
+          rows
+            .filter((o) => {
+              const v = providerSettleView(o);
+              return (
+                o.status !== "cancelled" &&
+                v.buyerPaid &&
+                o.sellerSettle?.state !== "已结算"
+              );
+            })
+            .reduce((s, o) => s + sellerPayable(o), 0),
+        ),
+        tone: rows.some(
+          (o) =>
+            o.status !== "cancelled" &&
+            providerSettleView(o).buyerPaid &&
+            o.sellerSettle?.state !== "已结算",
+        )
+          ? "warn"
+          : "default",
+      },
+      { label: "待协调发货", value: String(n("toShip")) },
       {
         label: "累计服务收益",
         value: fmtMoney(
@@ -1613,9 +1725,14 @@ function SaleOrders({ role }: { role: OrderRole }) {
     },
     {
       key: "settle",
-      label: "履约 / 对账",
-      width: "96px",
-      render: (o) => <SettleCell o={o} />,
+      label: role === "provider" ? "买方对账 / 商家结算" : "履约 / 对账",
+      width: role === "provider" ? "150px" : "96px",
+      render: (o) =>
+        role === "provider" ? (
+          <DualSettleCell o={o} />
+        ) : (
+          <SettleCell o={o} />
+        ),
     },
     {
       key: "status",
@@ -1645,6 +1762,10 @@ function SaleOrders({ role }: { role: OrderRole }) {
             if (a.id === "statement" && role !== "buyer")
               return setReconcileId(o.id);
             if (a.id === "ship" && role === "seller") return setShipId(o.id);
+            if (role === "provider" && a.id === "sellerStatement")
+              return setProviderPage({ id: o.id, mode: "statement" });
+            if (role === "provider" && a.id === "sellerPay")
+              return setProviderPage({ id: o.id, mode: "pay" });
             if (
               role === "buyer" &&
               (a.id === "sign" ||
@@ -1677,6 +1798,71 @@ function SaleOrders({ role }: { role: OrderRole }) {
       </>
     );
 
+  if (providerPage && providerRow) {
+    const by = actorOf[role];
+    const close = () => setProviderPage(null);
+    return (
+      <>
+        <ProviderSettlePage
+          key={`${providerRow.id}-${providerPage.mode}`}
+          order={providerRow}
+          mode={providerPage.mode}
+          onBack={close}
+          onSubmit={(v) => {
+            const stamp = nowStamp();
+            if (v.mode === "statement") {
+              const payable = sellerPayable(providerRow);
+              const settle: SellerSettlement = {
+                no: v.no,
+                state: "待商家确认",
+                goodsAmount: sellerGoodsAmount(providerRow),
+                freight: providerRow.freight,
+                serviceFee: providerGain(providerRow),
+                payable,
+                contact: v.contact,
+                phone: v.phone,
+                settleDue: v.settleDue,
+                note: v.note || undefined,
+                createdAt: stamp,
+              };
+              commit(
+                withEvent(
+                  { ...providerRow, sellerSettle: settle },
+                  `服务商向商家发送结算单 ${fmtMoney(payable)}`,
+                  by,
+                  `${v.no} · 服务费 ${fmtMoney(settle.serviceFee)} · 结算期限 ${v.settleDue}`,
+                ),
+                "结算单已发送给商家，待商家确认",
+              );
+            } else if (providerRow.sellerSettle) {
+              const ss = providerRow.sellerSettle;
+              commit(
+                withEvent(
+                  {
+                    ...providerRow,
+                    sellerSettle: {
+                      ...ss,
+                      state: "已结算",
+                      settledAt: stamp,
+                      method: v.method === "对公转账" ? "对公转账" : "在线支付",
+                      ref: v.ref || undefined,
+                    },
+                  },
+                  `服务商结算付款至商家 ${fmtMoney(ss.payable)}（${v.method}）`,
+                  by,
+                  [v.ref, v.note].filter(Boolean).join(" · "),
+                ),
+                `已结算 ${fmtMoney(ss.payable)} 给商家`,
+              );
+            }
+            close();
+          }}
+        />
+        <Toast message={toast} />
+      </>
+    );
+  }
+
   if (buyerPage && buyerRow) {
     const by = actorOf[role];
     const close = () => setBuyerPage(null);
@@ -1687,14 +1873,24 @@ function SaleOrders({ role }: { role: OrderRole }) {
           order={buyerRow}
           onBack={close}
           onSubmit={(v) => {
+            const offline = buyerRow.contractSign === "线下";
             commit(
               withEvent(
                 { ...buyerRow, contractState: "已签署" },
-                `买方 ${v.signer} 完成电子签署，合同生效`,
+                offline
+                  ? `买方 ${v.signer} 完成纸质合同盖章并${v.returnMode === "快递寄回" ? "快递寄回" : "上传扫描件"}，合同生效`
+                  : `买方 ${v.signer} 完成电子签署，合同生效`,
                 by,
-                [buyerRow.contractNo, v.note].filter(Boolean).join(" · "),
+                [
+                  buyerRow.contractNo,
+                  offline && v.signedAt ? `盖章日期 ${v.signedAt}` : "",
+                  offline ? v.evidence : "",
+                  v.note,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
               ),
-              "合同已签署",
+              offline ? "盖章回传已登记，合同已生效" : "合同已签署",
             );
             close();
           }}

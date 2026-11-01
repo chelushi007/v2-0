@@ -214,6 +214,35 @@ export type Bargain = {
   note?: string;
 };
 
+/** 服务商 ↔ 委托方（商家）结算单状态 */
+export type SellerSettleState = "待商家确认" | "待结算" | "已结算";
+
+/**
+ * 服务商与委托商家之间的结算单。
+ * 买方按成交价付款给服务商；服务商按商家底价 + 代付运费结算给商家，差额为服务费。
+ */
+export type SellerSettlement = {
+  no: string;
+  state: SellerSettleState;
+  /** 按商家底价计算的货款 */
+  goodsAmount: number;
+  /** 转付商家的运费 */
+  freight: number;
+  /** 服务商留存的服务费 */
+  serviceFee: number;
+  /** 应付商家合计 = goodsAmount + freight */
+  payable: number;
+  contact?: string;
+  phone?: string;
+  settleDue?: string;
+  note?: string;
+  createdAt: string;
+  confirmedAt?: string;
+  settledAt?: string;
+  method?: PayMethod;
+  ref?: string;
+};
+
 export type SaleOrder = OrderBase & {
   kind: "sale";
   status: SaleStatus;
@@ -244,6 +273,8 @@ export type SaleOrder = OrderBase & {
   invoiceNo?: string;
   /** 支付记录（按时间升序） */
   payments?: Payment[];
+  /** 服务商代销订单：与委托商家的结算单（买方付款后发起） */
+  sellerSettle?: SellerSettlement;
   /** 议价记录（按时间升序） */
   bargains?: Bargain[];
   /** 商家已结束订单（归档） */
@@ -472,6 +503,86 @@ export function providerGain(o: RentOrder | SaleOrder) {
   return o.kind === "rent"
     ? diff * o.quantity * rentDays(o)
     : diff * o.quantity;
+}
+
+/** 服务商应付委托商家的货款（按商家底价） */
+export function sellerGoodsAmount(o: SaleOrder) {
+  return (o.basePrice ?? o.unitPrice) * o.quantity;
+}
+
+/** 服务商应付委托商家合计 = 底价货款 + 转付运费 */
+export function sellerPayable(o: SaleOrder) {
+  return sellerGoodsAmount(o) + o.freight;
+}
+
+/** 买方已到账金额 */
+export function buyerPaidAmount(o: SaleOrder) {
+  return (o.payments ?? [])
+    .filter((p) => p.state === "已到账")
+    .reduce((s, p) => s + p.amount, 0);
+}
+
+/** 买方应付合计（已对账按对账金额，否则按订单金额） */
+export function buyerDueAmount(o: SaleOrder) {
+  return o.statementAmount ?? saleAmount(o);
+}
+
+export type ProviderSettleSide = {
+  label: string;
+  tone: "default" | "warn" | "good" | "info";
+  sub?: string;
+};
+
+/**
+ * 服务商视角的双边结算概览：
+ * 买方侧 = 对账 / 收款进度；商家侧 = 与委托商家的结算进度。
+ */
+export function providerSettleView(o: SaleOrder): {
+  buyer: ProviderSettleSide;
+  seller: ProviderSettleSide;
+  buyerPaid: boolean;
+} {
+  const paid = buyerPaidAmount(o);
+  const due = buyerDueAmount(o);
+  const buyerPaid = paid > 0 && paid >= due;
+  const latest = o.statements?.[o.statements.length - 1];
+
+  let buyer: ProviderSettleSide;
+  if (o.status === "cancelled") buyer = { label: "已取消", tone: "default" };
+  else if (buyerPaid)
+    buyer = { label: "已收款", tone: "good", sub: fmtMoney(paid) };
+  else if (paid > 0)
+    buyer = {
+      label: "部分收款",
+      tone: "warn",
+      sub: `${fmtMoney(paid)} / ${fmtMoney(due)}`,
+    };
+  else if (o.reconcile === "已对账")
+    buyer = { label: "待收款", tone: "warn", sub: fmtMoney(due) };
+  else if (latest?.state === "待确认")
+    buyer = { label: "待买方确认", tone: "info", sub: latest.no };
+  else if (latest?.state === "有异议")
+    buyer = { label: "对账有异议", tone: "warn", sub: latest.no };
+  else if (o.reconcile === "待对账")
+    buyer = { label: "待对账", tone: "warn" };
+  else if (o.reconcile === "免对账")
+    buyer = { label: "免对账", tone: "default", sub: "待收款" };
+  else buyer = { label: "未开始", tone: "default" };
+
+  let seller: ProviderSettleSide;
+  const ss = o.sellerSettle;
+  if (o.status === "cancelled") seller = { label: "—", tone: "default" };
+  else if (ss?.state === "已结算")
+    seller = { label: "已结算", tone: "good", sub: fmtMoney(ss.payable) };
+  else if (ss?.state === "待结算")
+    seller = { label: "待结算", tone: "warn", sub: fmtMoney(ss.payable) };
+  else if (ss?.state === "待商家确认")
+    seller = { label: "待商家确认", tone: "info", sub: ss.no };
+  else if (buyerPaid)
+    seller = { label: "待对账", tone: "warn", sub: fmtMoney(sellerPayable(o)) };
+  else seller = { label: "待买方付款", tone: "default" };
+
+  return { buyer, seller, buyerPaid };
 }
 
 /** 应结算总额：租赁为租金 + 押金 − 损耗；销售为货款 + 运费 */
@@ -1035,6 +1146,37 @@ export const saleOrdersData: SaleOrder[] = [
   },
   {
     kind: "sale",
+    id: "SO2024102711",
+    shop: "杭州分公司脚手架专营店",
+    status: "toShip",
+    payTerm: "货到付款",
+    goods: G.support,
+    quantity: 20,
+    seller: P.dingli,
+    buyer: DEMO.buyer,
+    unitPrice: 4300,
+    freight: 2400,
+    address: ADDR.shanghai,
+    payMethod: "对公转账",
+    invoice: "待开票",
+    contractNo: "MM-2024-1027-11",
+    contractSign: "线下",
+    contractState: "待签署",
+    createdAt: "2024-10-27 09:15",
+    updatedAt: "2024-10-28 10:40",
+    timeline: [
+      { at: "2024-10-27 09:15", label: "买方提交订单", by: "买/租方" },
+      { at: "2024-10-27 11:00", label: "商家确认订单，货到付款", by: "商家" },
+      {
+        at: "2024-10-28 10:40",
+        label: "商家发起线下合同，纸质合同一式两份已寄出，待买方盖章回传",
+        by: "商家",
+        note: "MM-2024-1027-11 · 顺丰 SF1388 2027 1156",
+      },
+    ],
+  },
+  {
+    kind: "sale",
     id: "SO2024102813",
     shop: "南京鼎立模块化建筑旗舰店",
     status: "negotiating",
@@ -1070,7 +1212,7 @@ export const saleOrdersData: SaleOrder[] = [
       },
       {
         at: "2024-10-28 16:10",
-        label: "服务商收到议价，待处理（商家底价 ¥9,200/个）",
+        label: "服务商收��议价，待处理（商家底价 ¥9,200/个）",
         by: "服务商",
       },
     ],
@@ -1125,6 +1267,20 @@ export const saleOrdersData: SaleOrder[] = [
         state: "已到账",
       },
     ],
+    sellerSettle: {
+      no: "JS2024102614-01",
+      state: "待结算",
+      goodsAmount: 120000,
+      freight: 1500,
+      serviceFee: 15000,
+      payable: 121500,
+      contact: "华东建设 · 结算部 王敏",
+      phone: "138 1788 0614",
+      settleDue: "2024-11-05",
+      note: "买方货款已全额到账，按底价 ¥24/片 结算",
+      createdAt: "2024-10-28 16:00",
+      confirmedAt: "2024-10-28 17:30",
+    },
     timeline: [
       { at: "2024-10-26 09:10", label: "买方提交订单", by: "买/租方" },
       { at: "2024-10-26 11:00", label: "服务商确认订单，先款后货", by: "服务商" },
@@ -1140,6 +1296,13 @@ export const saleOrdersData: SaleOrder[] = [
         by: "买/租方",
         note: "ICBC20241028006721",
       },
+      {
+        at: "2024-10-28 16:00",
+        label: "服务商向商家发送结算单 ¥ 121,500",
+        by: "服务商",
+        note: "JS2024102614-01 · 服务费 ¥ 15,000",
+      },
+      { at: "2024-10-28 17:30", label: "商家确认结算单", by: "商家" },
     ],
   },
   {
@@ -1382,6 +1545,97 @@ export const saleOrdersData: SaleOrder[] = [
   },
   {
     kind: "sale",
+    id: "SO2024091518",
+    shop: "浙江中欣机械设备店",
+    status: "done",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    goods: G.formwork,
+    quantity: 600,
+    seller: P.zhongxin,
+    provider: DEMO.provider,
+    buyer: P.scg4,
+    basePrice: 118,
+    unitPrice: 128,
+    freight: 2600,
+    address: ADDR.shanghai,
+    shipCompany: "德邦物流",
+    logistics: "DP88091518",
+    payMethod: "对公转账",
+    invoice: "已开票",
+    invoiceNo: "FP2024091518",
+    contractNo: "MM-2024-0915-18",
+    contractSign: "线上",
+    contractState: "已签署",
+    createdAt: "2024-09-15 09:30",
+    updatedAt: "2024-09-30 10:20",
+    statements: [
+      {
+        no: "DZ2024091518-01",
+        seq: 1,
+        amount: 79400,
+        cycle: "一次性",
+        period: "全部数量一次性对账",
+        lines: [{ code: G.formwork.code, quantity: 600 }],
+        contact: "赵磊",
+        phone: "139 1122 6614",
+        settleDue: "2024-09-25",
+        state: "已确认",
+        createdAt: "2024-09-16 10:00",
+        repliedAt: "2024-09-16 15:20",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024091518-01",
+        amount: 79400,
+        method: "对公转账",
+        at: "2024-09-17 11:10",
+        ref: "SPDB20240917002231",
+        statementNo: "DZ2024091518-01",
+        state: "已到账",
+      },
+    ],
+    sellerSettle: {
+      no: "JS2024091518-01",
+      state: "已结算",
+      goodsAmount: 70800,
+      freight: 2600,
+      serviceFee: 6000,
+      payable: 73400,
+      contact: "中欣机械 · 财务 陈丽",
+      phone: "137 5566 1518",
+      settleDue: "2024-10-05",
+      createdAt: "2024-09-26 09:00",
+      confirmedAt: "2024-09-26 14:00",
+      settledAt: "2024-09-30 10:20",
+      method: "对公转账",
+      ref: "CMB20240930004419",
+    },
+    timeline: [
+      { at: "2024-09-15 09:30", label: "买方提交订单", by: "买/租方" },
+      { at: "2024-09-16 10:00", label: "服务商发送对账单 ¥ 79,400（第 1 期）", by: "服务商" },
+      { at: "2024-09-16 15:20", label: "买方确认对账", by: "买/租方" },
+      { at: "2024-09-17 11:10", label: "买方对公转账付款 ¥ 79,400", by: "买/租方" },
+      { at: "2024-09-18 08:40", label: "商家发货", by: "商家", note: "德邦物流 DP88091518" },
+      { at: "2024-09-24 16:30", label: "买方确认收货", by: "买/租方" },
+      {
+        at: "2024-09-26 09:00",
+        label: "服务商向商家发送结算单 ¥ 73,400",
+        by: "服务商",
+        note: "JS2024091518-01 · 服务费 ¥ 6,000",
+      },
+      { at: "2024-09-26 14:00", label: "商家确认结算单", by: "商家" },
+      {
+        at: "2024-09-30 10:20",
+        label: "服务商结算付款至商家 ¥ 73,400",
+        by: "服务商",
+        note: "CMB20240930004419",
+      },
+    ],
+  },
+  {
+    kind: "sale",
     id: "SO2024102704",
     shop: "杭州分公司脚手架专营店",
     status: "unpaid",
@@ -1592,7 +1846,7 @@ export const saleOrdersData: SaleOrder[] = [
     createdAt: "2024-10-23 10:30",
     updatedAt: "2024-10-27 17:45",
     timeline: [
-      { at: "2024-10-23 10:30", label: "买方提交订单，约定设备到场验收后一次性对账", by: "买/租方" },
+      { at: "2024-10-23 10:30", label: "买方提交订单，约定设备到场验收后一次性��账", by: "买/租方" },
       { at: "2024-10-25 09:00", label: "商家确认订单，安排设备发运", by: "商家" },
       { at: "2024-10-27 17:45", label: "设备到场验收完成，等待商家发起对账", by: "买/租方" },
     ],
@@ -1675,7 +1929,7 @@ export const saleOrdersData: SaleOrder[] = [
         at: "2024-07-03 09:20",
         label: "商家发送对账单 ¥594,600.00（第 1 期 · 2024 Q2）",
         by: "商家",
-        note: "二季度到货部分，含首批运费",
+        note: "二季度到货部分，含首批运���",
       },
       {
         at: "2024-07-04 15:10",
