@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { ActionLink, bizMeta } from "@/components/goods-list";
 import { Select } from "@/components/shop-form-fields";
@@ -105,6 +105,16 @@ type Listed = {
 
 function useOrderList<T extends Listed>(initial: T[]) {
   const [rows, setRows] = useState<T[]>(initial);
+  // 数据源新增订单（如热更新后）时合并进列表，已存在的行保留本地操作后的状态
+  const initialKey = initial.map((r) => r.id).join(",");
+  useEffect(() => {
+    setRows((list) => {
+      const have = new Set(list.map((r) => r.id));
+      const missing = initial.filter((r) => !have.has(r.id));
+      return missing.length ? [...list, ...missing] : list;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialKey]);
   const [dialog, setDialog] = useState<{
     id: string;
     action: ActionDef<T>;
