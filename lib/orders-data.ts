@@ -273,7 +273,7 @@ export type SaleOrder = OrderBase & {
   invoiceNo?: string;
   /** 支付记录（按时间升序） */
   payments?: Payment[];
-  /** 服务商代销订单：与委托商家的结算单（买方付款后发起） */
+  /** 服务商代销订单：与委托商家的结算单（买方付款后���起） */
   sellerSettle?: SellerSettlement;
   /** 议价记录（按时间升序） */
   bargains?: Bargain[];
@@ -1045,7 +1045,7 @@ export const saleOrdersData: SaleOrder[] = [
         by: "买/租方",
         action: "出价",
         price: 172,
-        note: "¥172/块 可接受，运费按原报价",
+        note: "¥172/块 ��接受，运费按原报价",
       },
     ],
     timeline: [
@@ -1169,9 +1169,9 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-27 11:00", label: "商家确认订单，货到付款", by: "商家" },
       {
         at: "2024-10-28 10:40",
-        label: "商家发起线下合同，纸质合同一式两份已寄出，待买方盖章回传",
+        label: "商家登记线下签署合同，上传盖章扫描件，待买方确认",
         by: "商家",
-        note: "MM-2024-1027-11 · 顺丰 SF1388 2027 1156",
+        note: "MM-2024-1027-11 · 建筑材料买卖合同（货到付款版） · 签署日期 2024-10-27 · MM-2024-1027-11-盖章扫描件.pdf",
       },
     ],
   },
@@ -1902,7 +1902,7 @@ export const saleOrdersData: SaleOrder[] = [
         reply: "买方已确认对账",
       },
     ],
-    shop: "华东建设工程有限公司周转材料店",
+    shop: "华东建设工程有��公司周转材料店",
     status: "toReconcile",
     payTerm: "先款后货",
     reconcile: "待对账",

@@ -9,7 +9,8 @@ import {
   FileSignature,
   Landmark,
   PackageCheck,
-  Upload,
+  Eye,
+  FileText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -85,16 +86,23 @@ function fmtSettleDue(due?: string) {
  * ===================================================================== */
 
 export type ContractConfirmSubmit = {
+  /** 线上电子签：签署人；线下确认时为空 */
   signer: string;
+  /** 线上电子签：联系电话；线下确认时为空 */
   phone: string;
   note: string;
-  /** 线下签署：纸质合同盖章日期 */
-  signedAt?: string;
-  /** 线下签署：回传方式 */
-  returnMode?: "上传扫描件" | "快递寄回";
-  /** 线下签署：扫描件文件名或快递单号 */
-  evidence?: string;
 };
+
+/** 从商家登记线下合同的时间线备注中解析签署日期与扫描件 */
+function parseOfflineContract(note?: string) {
+  const parts = (note ?? "").split(" · ").map((s) => s.trim());
+  const signedAt = parts
+    .find((p) => p.startsWith("签署日期"))
+    ?.replace("签署日期", "")
+    .trim();
+  const file = parts.find((p) => /\.(pdf|jpe?g|png)$/i.test(p));
+  return { signedAt, file };
+}
 
 const CONTRACT_TERMS_BASE = [
   "一、标的物：乙方向甲方出售本订单所列商品，规格、数量、单价以订单商品明细为准。",
@@ -108,7 +116,7 @@ const CONTRACT_TERMS_BASE = [
 const TERM_ONLINE =
   "八、本合同经双方电子签署后生效，电子签章与纸质签章具有同等法律效力。";
 const TERM_OFFLINE =
-  "八、本合同一式两份，经双方加盖公章后生效；买方应在收到纸质合同后 5 个工作日内盖章并回传乙方一份。";
+  "八、本合同以双方线下签订并加盖公章的纸质合同为准，乙方上传的盖章扫描件经甲方在线确认后归档生效。";
 
 export function SaleContractConfirmPage({
   order: o,
@@ -125,21 +133,15 @@ export function SaleContractConfirmPage({
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [agreed, setAgreed] = useState(false);
-  const [signedAt, setSignedAt] = useState(TODAY);
-  const [returnMode, setReturnMode] = useState<"上传扫描件" | "快递寄回">(
-    "上传扫描件",
-  );
-  const [fileName, setFileName] = useState("");
-  const [expressNo, setExpressNo] = useState("");
   const initiated = [...o.timeline]
     .reverse()
     .find((t) => t.label.includes("合同"));
-  const evidence = returnMode === "上传扫描件" ? fileName : expressNo.trim();
-  const valid =
-    agreed &&
-    signer.trim().length > 0 &&
-    /^\d[\d\s-]{6,}$/.test(phone.trim()) &&
-    (!offline || (signedAt.length > 0 && evidence.length > 0));
+  const sellerContract = parseOfflineContract(initiated?.note);
+  const valid = offline
+    ? agreed
+    : agreed &&
+      signer.trim().length > 0 &&
+      /^\d[\d\s-]{6,}$/.test(phone.trim());
   const terms = [...CONTRACT_TERMS_BASE, offline ? TERM_OFFLINE : TERM_ONLINE];
 
   return (
@@ -168,27 +170,42 @@ export function SaleContractConfirmPage({
                 ["合同模板", "建筑材料买卖合同（标准版）"],
                 [
                   "签署方式",
-                  offline ? "线下 · 纸质合同盖章回传" : "线上 · 电子签章",
+                  offline ? "线下 · 纸质合同盖章" : "线上 · 电子签章",
                 ],
                 ["发起方（乙方）", sellerName(o)],
-                ["发起时间", initiated?.at ?? o.updatedAt],
-                ["签署方（甲方）", o.buyer],
+                [offline ? "登记时间" : "发起时间", initiated?.at ?? o.updatedAt],
+                [offline ? "确认方（甲方）" : "签署方（甲方）", o.buyer],
                 ...(offline
                   ? ([
-                      ["纸质合同份数", "一式两份（双方各执一份）"],
-                      ["寄送信息", initiated?.note ?? "商家已寄出，待签收"],
+                      ["线下签署日期", sellerContract.signedAt ?? "—"],
                     ] as [string, React.ReactNode][])
                   : []),
               ]}
             />
             {offline && (
-              <div className="flex gap-3 rounded border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs leading-relaxed text-amber-800">
-                <ol className="flex flex-1 flex-wrap gap-x-6 gap-y-1">
-                  <li>1. 签收商家寄出的纸质合同</li>
-                  <li>2. 核对条款后加盖公章 / 合同章</li>
-                  <li>3. 上传盖章扫描件或快递寄回一份</li>
-                  <li>4. 在本页登记后合同生效</li>
-                </ol>
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-3 rounded border border-border bg-muted/30 px-4 py-3">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded bg-[#1890ff]/10 text-[#1890ff]">
+                      <FileText className="size-4" />
+                    </span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-sm font-medium">
+                        {sellerContract.file ?? `${o.contractNo}-盖章扫描件.pdf`}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        商家上传的双方盖章纸质合同扫描件
+                      </span>
+                    </span>
+                  </span>
+                  <Button variant="outline" size="sm" type="button">
+                    <Eye data-icon="inline-start" />
+                    查看
+                  </Button>
+                </div>
+                <p className="rounded border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-xs leading-relaxed text-amber-800">
+                  该合同已由双方线下签署并盖章，无需再次签署。请核对扫描件与纸质合同一致后点击「确认合同」。
+                </p>
               </div>
             )}
           </Card>
@@ -218,111 +235,42 @@ export function SaleContractConfirmPage({
             </div>
           </Card>
 
-          <Card title={offline ? "盖章回传登记" : "签署信息"}>
+          <Card title={offline ? "确认合同" : "签署信息"}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <DialogField label={offline ? "经办人" : "签署人"} required>
-                <DialogInput
-                  label={offline ? "经办人" : "签署人"}
-                  value={signer}
-                  onChange={setSigner}
-                  placeholder={offline ? "盖章经办人姓名" : "授权代表姓名"}
-                />
-              </DialogField>
-              <DialogField label="联系电话" required>
-                <DialogInput
-                  label="联系电话"
-                  value={phone}
-                  onChange={setPhone}
-                  placeholder={
-                    offline ? "便于商家核对回传件" : "用于接收签署验证码"
-                  }
-                  invalid={phone.length > 0 && !/^\d[\d\s-]{6,}$/.test(phone)}
-                />
-              </DialogField>
-              {offline && (
+              {!offline && (
                 <>
-                  <DialogField label="盖章日期" required>
-                    <input
-                      type="date"
-                      aria-label="盖章日期"
-                      value={signedAt}
-                      max={TODAY}
-                      onChange={(e) => setSignedAt(e.target.value)}
-                      className={INPUT_CLS}
+                  <DialogField label="签署人" required>
+                    <DialogInput
+                      label="签署人"
+                      value={signer}
+                      onChange={setSigner}
+                      placeholder="授权代表姓名"
                     />
                   </DialogField>
-                  <DialogField label="回传方式" required>
-                    <div className="flex h-9 items-center gap-4 text-sm">
-                      {(["上传扫描件", "快递寄回"] as const).map((m) => (
-                        <label
-                          key={m}
-                          className="flex cursor-pointer items-center gap-1.5"
-                        >
-                          <input
-                            type="radio"
-                            name="returnMode"
-                            checked={returnMode === m}
-                            onChange={() => setReturnMode(m)}
-                            className="size-4 accent-[#1890ff]"
-                          />
-                          {m}
-                        </label>
-                      ))}
-                    </div>
+                  <DialogField label="联系电话" required>
+                    <DialogInput
+                      label="联系电话"
+                      value={phone}
+                      onChange={setPhone}
+                      placeholder="用于接收签署验证码"
+                      invalid={
+                        phone.length > 0 && !/^\d[\d\s-]{6,}$/.test(phone)
+                      }
+                    />
                   </DialogField>
-                  <div className="sm:col-span-2">
-                    {returnMode === "上传扫描件" ? (
-                      <DialogField label="盖章合同扫描件" required>
-                        <label
-                          className={cn(
-                            "flex cursor-pointer items-center justify-between gap-3 rounded border border-dashed px-4 py-3 text-sm transition-colors",
-                            fileName
-                              ? "border-[#1890ff] bg-[#1890ff]/5"
-                              : "border-border hover:border-[#1890ff]/60",
-                          )}
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <Upload className="size-4 shrink-0 text-muted-foreground" />
-                            <span className="truncate">
-                              {fileName ||
-                                "点击上传 PDF / JPG，需包含双方盖章页（≤ 20MB）"}
-                            </span>
-                          </span>
-                          {fileName && (
-                            <Tag className="bg-emerald-50 text-emerald-700 ring-emerald-200">
-                              已选择
-                            </Tag>
-                          )}
-                          <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            className="sr-only"
-                            onChange={(e) =>
-                              setFileName(e.target.files?.[0]?.name ?? "")
-                            }
-                          />
-                        </label>
-                      </DialogField>
-                    ) : (
-                      <DialogField label="寄回快递单号" required>
-                        <DialogInput
-                          label="寄回快递单号"
-                          value={expressNo}
-                          onChange={setExpressNo}
-                          placeholder={`寄至：${sellerName(o)}（合同回寄地址以商家提供为准）`}
-                        />
-                      </DialogField>
-                    )}
-                  </div>
                 </>
               )}
               <div className="sm:col-span-2">
-                <DialogField label="签署备注">
+                <DialogField label={offline ? "确认备注" : "签署备注"}>
                   <textarea
-                    aria-label="签署备注"
+                    aria-label={offline ? "确认备注" : "签署备注"}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="如：补充约定、联系人变更等（选填）"
+                    placeholder={
+                      offline
+                        ? "如：我方合同编号、归档说明等（选填）"
+                        : "如：补充约定、联系人变更等（选填）"
+                    }
                     className={TEXTAREA_CLS}
                   />
                 </DialogField>
@@ -337,7 +285,7 @@ export function SaleContractConfirmPage({
               />
               <span>
                 {offline
-                  ? "纸质合同已加盖我方公章，回传件与原件内容一致，确认合同生效"
+                  ? "我已核对商家上传的合同扫描件，与双方线下签订的纸质合同一致，确认该合同"
                   : "我已阅读并同意合同全部条款，确认以电子签章方式签署本合同"}
               </span>
             </label>
@@ -356,17 +304,15 @@ export function SaleContractConfirmPage({
                   </span>,
                 ],
                 ["签署方式", offline ? "线下盖章" : "线上电子签"],
-                [offline ? "经办人" : "签署人", signer || "—"],
-                [offline ? "盖章日期" : "签署日期", offline ? signedAt : TODAY],
                 ...(offline
                   ? ([
-                      ["回传方式", returnMode],
-                      [
-                        returnMode === "上传扫描件" ? "扫描件" : "快递单号",
-                        evidence || "—",
-                      ],
+                      ["线下签署日期", sellerContract.signedAt ?? "—"],
+                      ["确认日期", TODAY],
                     ] as [string, React.ReactNode][])
-                  : []),
+                  : ([
+                      ["签署人", signer || "—"],
+                      ["签署日期", TODAY],
+                    ] as [string, React.ReactNode][])),
               ]}
             />
             <div className="flex items-baseline justify-between border-t border-border pt-3">
@@ -377,7 +323,7 @@ export function SaleContractConfirmPage({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {offline
-                ? "登记后合同状态变为「已签署」，商家收到回传件后在订单详情归档。"
+                ? "确认后合同状态变为「已签署」，商家上传的扫描件在订单详情中归档。"
                 : "确认后合同即时生效，状态变为「已签署」，可在订单详情中查看合同。"}
             </p>
             <div className="flex flex-col gap-2">
@@ -386,17 +332,14 @@ export function SaleContractConfirmPage({
                 disabled={!valid}
                 onClick={() =>
                   onSubmit({
-                    signer: signer.trim(),
-                    phone: phone.trim(),
+                    signer: offline ? "" : signer.trim(),
+                    phone: offline ? "" : phone.trim(),
                     note: note.trim(),
-                    ...(offline
-                      ? { signedAt, returnMode, evidence }
-                      : {}),
                   })
                 }
               >
                 <FileSignature data-icon="inline-start" />
-                {offline ? "确认盖章回传" : "确认签署"}
+                {offline ? "确认合同" : "确认签署"}
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消

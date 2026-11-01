@@ -1878,19 +1878,12 @@ function SaleOrders({ role }: { role: OrderRole }) {
               withEvent(
                 { ...buyerRow, contractState: "已签署" },
                 offline
-                  ? `买方 ${v.signer} 完成纸质合同盖章并${v.returnMode === "快递寄回" ? "快递寄回" : "上传扫描件"}，合同生效`
+                  ? "买方确认商家登记的线下合同，合同归档生效"
                   : `买方 ${v.signer} 完成电子签署，合同生效`,
                 by,
-                [
-                  buyerRow.contractNo,
-                  offline && v.signedAt ? `盖章日期 ${v.signedAt}` : "",
-                  offline ? v.evidence : "",
-                  v.note,
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
+                [buyerRow.contractNo, v.note].filter(Boolean).join(" · "),
               ),
-              offline ? "盖章回传已登记，合同已生效" : "合同已签署",
+              offline ? "已确认线下合同" : "合同已签署",
             );
             close();
           }}
@@ -2129,19 +2122,19 @@ function SaleOrders({ role }: { role: OrderRole }) {
                 ...contractRow,
                 contractNo: v.no,
                 contractSign: v.mode,
-                contractState: online
-                  ? ("待签署" as const)
-                  : ("已签署" as const),
+                contractState: "待签署" as const,
               },
               online
                 ? `商家发起线上合同，待 ${v.signer} 电子签署`
-                : "商家登记线下签署合同",
+                : "商家登记线下签署合同，上传盖章扫描件，待买方确认",
               by,
-              `${v.no} · ${v.template}${online ? "" : ` · ${v.signedAt}`}`,
+              `${v.no} · ${v.template}${online ? "" : ` · 签署日期 ${v.signedAt} · ${v.file}`}`,
             );
             commit(
               next,
-              online ? "线上合同已发起，等待买方签署" : "线下合同已登记",
+              online
+                ? "线上合同已发起，等待买方签署"
+                : "线下合同已登记，等待买方确认",
             );
             setContractId(null);
           }}

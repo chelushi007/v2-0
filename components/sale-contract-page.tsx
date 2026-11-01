@@ -142,7 +142,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
           <Card title="签署方式">
             <div role="radiogroup" aria-label="签署方式" className="flex flex-col gap-3 sm:flex-row">
               <ModeOption active={mode === '线上'} icon={FileSignature} title="线上电子签" desc="由平台生成电子合同并发送给买方签署人，双方在线完成电子签章，签署完成后自动归档。" onClick={() => setMode('线上')} />
-              <ModeOption active={mode === '线下'} icon={FileText} title="线下纸质签" desc="双方线下签订纸质合同，商家上传盖章扫描件并登记签署日期，合同即时生效。" onClick={() => setMode('线下')} />
+              <ModeOption active={mode === '线下'} icon={FileText} title="线下纸质签" desc="双方线下签订纸质合同，商家上传盖章扫描件并登记签署日期，买方在线确认后合同生效。" onClick={() => setMode('线下')} />
             </div>
           </Card>
 
@@ -236,7 +236,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
             </div>
           </Card>
 
-          <Card title="主要条款预览" extra={<span className="text-xs text-muted-foreground">{template.name}</span>}>
+          <Card title="���要条款预览" extra={<span className="text-xs text-muted-foreground">{template.name}</span>}>
             <p className="text-xs text-muted-foreground">{template.desc}</p>
             <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed">
               {template.clauses.map((c) => (
@@ -277,7 +277,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
               )}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {mode === '线上' ? '发起后合同状态为「待签署」，买方完成电子签后自动变为「已签署」。' : '登记后合同状态直接为「已签署」，扫描件可在订单详情中查看。'}
+              {mode === '线上' ? '发起后合同状态为「待签署」，买方完成电子签后自动变为「已签署」。' : '登记后合同状态为「待签署」，买方核对扫描件并确认后变为「已签署」。'}
             </p>
             <div className="flex flex-col gap-2">
               <Button className={PRIMARY_BTN} disabled={!valid} onClick={() => onSubmit({ no: no.trim(), mode, template: template.name, signer, phone, signedAt, file, note })}>
