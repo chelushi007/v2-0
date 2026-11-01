@@ -9,6 +9,12 @@ import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
 import {
+  SaleContractConfirmPage,
+  SalePayPage,
+  SaleReceivePage,
+  SaleStatementConfirmPage,
+} from "@/components/sale-buyer-pages";
+import {
   ActionCell,
   ActionDialog,
   DetailModal,
@@ -290,7 +296,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
         toast: () => "异议已提交",
       });
     } else {
-      if (o.kind === "sale" && role === "seller")
+      if (o.kind === "sale")
         list.push({
           id: "statement",
           group: "对账",
@@ -558,7 +564,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
         apply: (x) =>
           withEvent(
             { ...x, status: "checking", returnDate: TODAY },
-            `${by}确认收回，待验收`,
+            `${by}确认��回，待验收`,
             by,
           ),
         toast: () => "已确认收回",
@@ -1200,19 +1206,19 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
       list.push({
         id: "sign",
         group: "合同",
-        label: "签署合同",
-        confirmLabel: "确认电子签署",
-        apply: (x) =>
-          withEvent(
-            { ...x, contractState: "已签署" },
-            "买方完成电子签署",
-            by,
-            x.contractNo,
-          ),
-        toast: () => "合同已签署",
+        label: "确认合同",
+        tone: "primary",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
       });
   }
-  list.push(...settleActions(o, role));
+  // 买方的对账异议在「确认对账」页面内处理，不单独列出
+  list.push(
+    ...settleActions(o, role).filter(
+      (a) => !(role === "buyer" && a.id === "dispute"),
+    ),
+  );
 
   if (role === "buyer") {
     if (s === "toShip")
@@ -1229,19 +1235,10 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         id: "receive",
         group: "发货",
         label: "确认收货",
-        confirmLabel: "确认收货",
-        apply: (x) =>
-          withEvent(
-            {
-              ...x,
-              status: afterDelivered(x),
-              reconcile: x.payTerm === "货到付款" ? "待对账" : x.reconcile,
-            },
-            "买方确认收货",
-            by,
-          ),
-        toast: (x) =>
-          x.status === "toReconcile" ? "已确认收货，待对账" : "已确认收货",
+        tone: "primary",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
       });
     if (s === "done") {
       list.push({
@@ -1404,6 +1401,14 @@ function SaleOrders({ role }: { role: OrderRole }) {
     : undefined;
   const [shipId, setShipId] = useState<string | null>(null);
   const shipRow = shipId ? rows.find((o) => o.id === shipId) : undefined;
+  /** 买方本地操作页：确认合同 / 确认收货 / 确认对账 / 付款（含免对账直接付款） */
+  const [buyerPage, setBuyerPage] = useState<{
+    id: string;
+    kind: "sign" | "receive" | "reconcile" | "pay" | "payDirect";
+  } | null>(null);
+  const buyerRow = buyerPage
+    ? rows.find((o) => o.id === buyerPage.id)
+    : undefined;
   const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
   const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
   const [termDraft, setTermDraft] = useState("");
@@ -1635,15 +1640,22 @@ function SaleOrders({ role }: { role: OrderRole }) {
       render: (o) => (
         <ActionCell
           actions={saleActions(o, role)}
-          onAction={(a) =>
-            a.id === "contract"
-              ? setContractId(o.id)
-              : a.id === "statement" && role === "seller"
-                ? setReconcileId(o.id)
-                : a.id === "ship" && role === "seller"
-                  ? setShipId(o.id)
-                  : trigger(o, a)
-          }
+          onAction={(a) => {
+            if (a.id === "contract") return setContractId(o.id);
+            if (a.id === "statement" && role !== "buyer")
+              return setReconcileId(o.id);
+            if (a.id === "ship" && role === "seller") return setShipId(o.id);
+            if (
+              role === "buyer" &&
+              (a.id === "sign" ||
+                a.id === "receive" ||
+                a.id === "reconcile" ||
+                a.id === "pay" ||
+                a.id === "payDirect")
+            )
+              return setBuyerPage({ id: o.id, kind: a.id });
+            trigger(o, a);
+          }}
           extra={
             <ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>
           }
@@ -1664,6 +1676,151 @@ function SaleOrders({ role }: { role: OrderRole }) {
         <Toast message={toast} />
       </>
     );
+
+  if (buyerPage && buyerRow) {
+    const by = actorOf[role];
+    const close = () => setBuyerPage(null);
+    const page =
+      buyerPage.kind === "sign" ? (
+        <SaleContractConfirmPage
+          key={buyerRow.id}
+          order={buyerRow}
+          onBack={close}
+          onSubmit={(v) => {
+            commit(
+              withEvent(
+                { ...buyerRow, contractState: "已签署" },
+                `买方 ${v.signer} 完成电子签署，合同生效`,
+                by,
+                [buyerRow.contractNo, v.note].filter(Boolean).join(" · "),
+              ),
+              "合同已签署",
+            );
+            close();
+          }}
+        />
+      ) : buyerPage.kind === "receive" ? (
+        <SaleReceivePage
+          key={buyerRow.id}
+          order={buyerRow}
+          onBack={close}
+          onSubmit={(v) => {
+            const total = v.lines.reduce((s, l) => s + l.quantity, 0);
+            const next = withEvent(
+              {
+                ...buyerRow,
+                status: afterDelivered(buyerRow),
+                reconcile:
+                  buyerRow.payTerm === "货到付款"
+                    ? "待对账"
+                    : buyerRow.reconcile,
+                shipments: buyerRow.shipments?.map((s) => ({
+                  ...s,
+                  state: "已签收" as const,
+                })),
+              },
+              v.intact
+                ? `买方确认收货，实收 ${total.toLocaleString()}，货物完好`
+                : `买方确认收货，实收 ${total.toLocaleString()}，存在差异 / 破损`,
+              by,
+              [`${v.receiver} · ${v.receivedAt}`, v.note]
+                .filter(Boolean)
+                .join(" · "),
+            );
+            commit(
+              next,
+              next.status === "toReconcile"
+                ? "已确认收货，等待卖方对账"
+                : "已确认收货，订单完成",
+            );
+            close();
+          }}
+        />
+      ) : buyerPage.kind === "reconcile" ? (
+        <SaleStatementConfirmPage
+          key={buyerRow.id}
+          order={buyerRow}
+          onBack={close}
+          onSubmit={(v) => {
+            const amount =
+              buyerRow.statementAmount ?? settleAmount(buyerRow);
+            if (v.result === "dispute") {
+              commit(
+                withEvent(
+                  { ...buyerRow, ...replyStatement(buyerRow, "有异议", v.reason) },
+                  "买方提出对账异议",
+                  by,
+                  v.reason,
+                ),
+                "异议已提交，等待卖方修改对账单",
+              );
+            } else {
+              commit(
+                withEvent(
+                  {
+                    ...buyerRow,
+                    status: "unpaid",
+                    reconcile: "已对账",
+                    ...replyStatement(buyerRow, "已确认", v.note),
+                  },
+                  `买方确认对账 ${fmtMoney(amount)}，订单转待付款`,
+                  by,
+                  v.note,
+                ),
+                "对账已确认，可前往付款",
+              );
+            }
+            close();
+          }}
+        />
+      ) : (
+        <SalePayPage
+          key={buyerRow.id}
+          order={buyerRow}
+          skipReconcile={buyerPage.kind === "payDirect"}
+          onBack={close}
+          onSubmit={(v) => {
+            const direct = buyerPage.kind === "payDirect";
+            const seq = (buyerRow.payments?.length ?? 0) + 1;
+            const latest = buyerRow.statements?.[buyerRow.statements.length - 1];
+            const online = v.method === "在线支付";
+            const payment: Payment = {
+              no: `PAY${buyerRow.id.slice(2)}-${String(seq).padStart(2, "0")}`,
+              amount: v.amount,
+              method: v.method,
+              at: nowStamp(),
+              ref: v.ref || undefined,
+              statementNo: direct ? undefined : latest?.no,
+              state: online ? "已到账" : "待确认",
+            };
+            const next = withEvent(
+              {
+                ...buyerRow,
+                status: afterPaid(buyerRow),
+                reconcile: direct ? "免对账" : buyerRow.reconcile,
+                payments: [...(buyerRow.payments ?? []), payment],
+              },
+              `买方${online ? `在线支付（${v.channel}）` : "对公转账"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}`,
+              by,
+              [v.ref, v.note].filter(Boolean).join(" · ") || undefined,
+            );
+            commit(
+              next,
+              online
+                ? "支付成功"
+                : "转账信息已登记，等待卖方确认到账",
+            );
+            close();
+          }}
+        />
+      );
+    return (
+      <>
+        {page}
+        <Toast message={toast} />
+      </>
+    );
+  }
 
   if (reconcileRow)
     return (
@@ -1697,7 +1854,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
                 statementAmount: d.amount,
                 statements: [...(reconcileRow.statements ?? []), statement],
               },
-              `商家发送对账单 ${fmtMoney(d.amount)}（第 ${seq} 期）`,
+              `${actorOf[role]}发送对账单 ${fmtMoney(d.amount)}（第 ${seq} 期）`,
               actorOf[role],
               d.note || undefined,
             );

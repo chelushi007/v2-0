@@ -413,7 +413,7 @@ function OneOffOverview({
         ))}
       </dl>
       <ol className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-muted-foreground">
-        {["商家发送对账单", "买方核对确认", "订单转待付款", "买方付款"].map(
+        {["卖方发送对账单", "买方核对确认", "订单转待付款", "买方付款"].map(
           (step, i, arr) => (
             <li key={step} className="flex items-center gap-1">
               <span
@@ -676,7 +676,7 @@ function StatementHistory({
   );
 }
 
-/** 本期对账商品明细：展示订单总数量、已对账数量、剩余数量，本次对账数量可编辑 */
+/** 本期对账商品���细：展示订单总数量、已对账数量、剩余数量，本次对账数量可编辑 */
 function StatementLinesEditor({
   rows,
   qty,

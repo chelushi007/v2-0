@@ -9,8 +9,10 @@ import {
   Card,
   INPUT_CLS,
   InfoGrid,
+  ModeOption,
   OrderInfoCard,
   PageBar,
+  ReadonlyField,
   TEXTAREA_CLS,
 } from "@/components/sale-page-shared";
 import {
@@ -34,60 +36,6 @@ export type ShipSubmit = {
   lines: ShipmentLine[];
   note: string;
 };
-
-function ModeOption({
-  active,
-  title,
-  desc,
-  icon: Icon,
-  onClick,
-}: {
-  active: boolean;
-  title: string;
-  desc: string;
-  icon: typeof Truck;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
-      onClick={onClick}
-      className={cn(
-        "flex flex-1 items-start gap-3 rounded-md border p-4 text-left transition-colors",
-        active
-          ? "border-[#1890ff] bg-[#1890ff]/5"
-          : "border-border hover:border-[#1890ff]/50",
-      )}
-    >
-      <span
-        className={cn(
-          "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded",
-          active
-            ? "bg-[#1890ff] text-white"
-            : "bg-muted text-muted-foreground",
-        )}
-      >
-        <Icon className="size-4" />
-      </span>
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="text-sm font-medium">{title}</span>
-        <span className="text-xs leading-relaxed text-muted-foreground">
-          {desc}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-function ReadonlyField({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex h-9 items-center rounded border border-border bg-muted/40 px-3 text-sm tabular-nums">
-      {children}
-    </div>
-  );
-}
 
 export function SaleShipPage({
   order: o,
