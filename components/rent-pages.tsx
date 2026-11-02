@@ -1,0 +1,1668 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Banknote,
+  CalendarRange,
+  CheckCircle2,
+  CreditCard,
+  FileSignature,
+  FileText,
+  Landmark,
+  Paperclip,
+  Upload,
+  XCircle,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import {
+  DialogField,
+  DialogInput,
+  PRIMARY_BTN,
+  Tag,
+} from "@/components/goods-list";
+import {
+  Card,
+  INPUT_CLS,
+  InfoGrid,
+  ModeOption,
+  ReadonlyField,
+  TEXTAREA_CLS,
+} from "@/components/sale-page-shared";
+import {
+  TODAY,
+  daysBetween,
+  depositTotal,
+  fmtMoney,
+  pendingPayment,
+  rentAmount,
+  rentDays,
+  rentStatusMeta,
+  settleAmount,
+  statementCycles,
+  type PayMethod,
+  type PayTerm,
+  type RentOrder,
+  type Statement,
+  type StatementCycle,
+  type StatementState,
+} from "@/lib/orders-data";
+
+/* =====================================================================
+ * 通用：页头 / 订单信息卡 / 对账单标签
+ * ===================================================================== */
+
+const fmtRate = (n: number) =>
+  `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}`;
+
+/** 租赁语境下的履约方式说明 */
+export const rentTermLabel = (t: PayTerm) =>
+  t === "先款后货" ? "预付（先付租金押金后发货）" : "后付（起租后按期对账付款）";
+
+export function RentPageBar({
+  title,
+  order: o,
+  onBack,
+  extra,
+}: {
+  title: string;
+  order: RentOrder;
+  onBack: () => void;
+  extra?: React.ReactNode;
+}) {
+  const meta = rentStatusMeta[o.status];
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ArrowLeft data-icon="inline-start" />
+          返回租赁订单
+        </Button>
+        <span className="h-4 w-px bg-border" aria-hidden />
+        <h1 className="text-base font-semibold">{title}</h1>
+        <span className="font-mono text-xs text-muted-foreground">{o.id}</span>
+        <Tag className={meta.className}>{meta.label}</Tag>
+      </div>
+      {extra}
+    </div>
+  );
+}
+
+export function RentOrderInfoCard({
+  order: o,
+  amountLabel = "订单金额",
+}: {
+  order: RentOrder;
+  amountLabel?: string;
+}) {
+  const days = rentDays(o);
+  const rent = rentAmount(o);
+  const deposit = depositTotal(o);
+  const cols = "grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1fr_1fr]";
+  return (
+    <Card title="订单信息">
+      <InfoGrid
+        rows={[
+          [
+            "订单号",
+            <span key="id" className="font-mono">
+              {o.id}
+            </span>,
+          ],
+          ["下单时间", o.createdAt],
+          ["履约方式", rentTermLabel(o.payTerm)],
+          ["承租方（甲方）", o.buyer],
+          ["出租方（乙方）", o.seller],
+          ["所属店铺", o.shop],
+          ["服务商", o.provider ?? "—"],
+          ["支付方式", o.payMethod],
+          [
+            "合同编号",
+            o.contractNo ? (
+              <span key="ht" className="font-mono">
+                {o.contractNo}
+                {o.contractState && (
+                  <span className="ml-1 font-sans text-xs text-muted-foreground">
+                    {o.contractState}
+                  </span>
+                )}
+              </span>
+            ) : (
+              "—"
+            ),
+          ],
+          ["使用地点", o.address],
+        ]}
+      />
+      <div className="overflow-hidden rounded border border-border">
+        <div
+          className={cn(
+            "grid bg-muted/50 px-4 py-2 text-xs text-muted-foreground",
+            cols,
+          )}
+        >
+          <span>租赁商品</span>
+          <span className="text-right">数量</span>
+          <span className="text-right">日租金</span>
+          <span className="text-right">押金单价</span>
+          <span className="text-right">租期</span>
+          <span className="text-right">租金小计</span>
+        </div>
+        <div className={cn("grid items-center px-4 py-3 text-sm", cols)}>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate">{o.goods.name}</span>
+            <span className="truncate text-xs text-muted-foreground">
+              {o.goods.spec}
+            </span>
+            <span className="truncate font-mono text-[11px] text-muted-foreground">
+              {o.goods.code}
+              {o.goods.listingNo && ` · 上架单 ${o.goods.listingNo}`}
+            </span>
+          </span>
+          <span className="text-right tabular-nums">
+            {o.quantity.toLocaleString()} {o.goods.unit}
+          </span>
+          <span className="text-right tabular-nums">
+            {fmtRate(o.unitPrice)} / {o.goods.unit} / 天
+          </span>
+          <span className="text-right tabular-nums">
+            {fmtRate(o.deposit)} / {o.goods.unit}
+          </span>
+          <span className="flex flex-col items-end tabular-nums">
+            <span className="font-mono text-xs">
+              {o.startDate} ~ {o.returnDate ?? o.dueDate}
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              {days} 天{o.returnDate ? " · 已归还" : ""}
+            </span>
+          </span>
+          <span className="text-right tabular-nums">{fmtMoney(rent)}</span>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+          <span>押金合计 {fmtMoney(deposit)}</span>
+          <span>进场运费 {o.freight ? fmtMoney(o.freight) : "免运费"}</span>
+          {o.deduction ? <span>损耗扣款 −{fmtMoney(o.deduction)}</span> : null}
+          <span>
+            {amountLabel}{" "}
+            <span className="text-sm font-semibold text-foreground">
+              {fmtMoney(rent + deposit + o.freight)}
+            </span>
+          </span>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+const STATEMENT_TAG: Record<StatementState, string> = {
+  待确认: "bg-amber-50 text-amber-700 border-amber-200",
+  已确认: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  有异议: "bg-red-50 text-red-700 border-red-200",
+};
+
+function StatementHistory({ list }: { list: Statement[] }) {
+  if (!list.length)
+    return (
+      <p className="text-xs text-muted-foreground">
+        尚未发送过对账单，本次为第 1 期。
+      </p>
+    );
+  return (
+    <ul className="flex flex-col divide-y divide-border">
+      {list.map((s) => (
+        <li key={s.no} className="flex flex-col gap-1 py-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono">{s.no}</span>
+            <Tag className={STATEMENT_TAG[s.state]}>{s.state}</Tag>
+          </div>
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span className="truncate">{s.period ?? `第 ${s.seq} 期`}</span>
+            <span className="tabular-nums text-foreground">
+              {fmtMoney(s.amount)}
+            </span>
+          </div>
+          {s.reply && s.state === "有异议" && (
+            <span className="text-red-600">异议：{s.reply}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* =====================================================================
+ * 发起合同（商家 / 服务商）
+ * ===================================================================== */
+
+type SignMode = NonNullable<RentOrder["contractSign"]>;
+
+type RentContractTemplate = {
+  id: string;
+  name: string;
+  payTerm: PayTerm;
+  desc: string;
+  clauses: string[];
+};
+
+const RENT_TEMPLATES: RentContractTemplate[] = [
+  {
+    id: "T-RENT-PREPAY",
+    name: "周转材料租赁合同（预付）",
+    payTerm: "先款后货",
+    desc: "承租方确认首期对账单后支付首期租金、押金及进场运费，出租方收款后发货，到场签收日起租。",
+    clauses: [
+      "承租方在首期对账单确认后 3 个工作日内付清首期租金、押金及进场运费",
+      "出租方收到款项后 5 个工作日内发货，材料到场经承租方签收之日起计租",
+      "后续租金按对账周期预付，逾期 7 天未付出租方有权暂停供货并按日加收 0.05% 违约金",
+    ],
+  },
+  {
+    id: "T-RENT-POSTPAY",
+    name: "周转材料租赁合同（后付）",
+    payTerm: "货到付款",
+    desc: "出租方先发货，承租方签收起租后按对账周期结算租金，归还验收后结清尾款并退还押金。",
+    clauses: [
+      "出租方在合同生效后 5 个工作日内发货，材料到场经承租方签收之日起计租",
+      "租金按对账周期结算，承租方在收到对账单后 3 个工作日内确认、7 个工作日内付清",
+      "归还验收后 3 个工作日内完成尾款对账，承租方付清尾款后出租方退还押金",
+    ],
+  },
+];
+
+export type RentContractSubmit = {
+  no: string;
+  mode: SignMode;
+  template: string;
+  signer: string;
+  phone: string;
+  signedAt: string;
+  file: string;
+  note: string;
+};
+
+export function RentContractPage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentContractSubmit) => void;
+}) {
+  const matched =
+    RENT_TEMPLATES.find((t) => t.payTerm === o.payTerm) ?? RENT_TEMPLATES[0];
+  const [no, setNo] = useState(o.contractNo ?? `HT${o.id.slice(2)}`);
+  const [mode, setMode] = useState<SignMode>("线上");
+  const [templateId, setTemplateId] = useState(matched.id);
+  const [signer, setSigner] = useState("");
+  const [phone, setPhone] = useState("");
+  const [signedAt, setSignedAt] = useState(TODAY);
+  const [file, setFile] = useState("");
+  const [note, setNote] = useState("");
+
+  const template =
+    RENT_TEMPLATES.find((t) => t.id === templateId) ?? matched;
+  const mismatch = template.payTerm !== o.payTerm;
+  const days = rentDays(o);
+  const rent = rentAmount(o);
+  const deposit = depositTotal(o);
+  const total = rent + deposit + o.freight;
+
+  const valid =
+    no.trim() &&
+    (mode === "线上" ? signer.trim() && phone.trim() : signedAt && file.trim());
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title="发起租赁合同" order={o} onBack={onBack} />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} amountLabel="合同总额" />
+
+          <Card title="签署方式">
+            <div
+              role="radiogroup"
+              aria-label="签署方式"
+              className="flex flex-col gap-3 sm:flex-row"
+            >
+              <ModeOption
+                active={mode === "线上"}
+                icon={FileSignature}
+                title="线上电子签"
+                desc="由平台生成电子租赁合同并发送给承租方签署人，双方在线完成电子签章，签署完成后自动归档。"
+                onClick={() => setMode("线上")}
+              />
+              <ModeOption
+                active={mode === "线下"}
+                icon={FileText}
+                title="线下纸质签"
+                desc="双方线下签订纸质合同，出租方上传盖章扫描件并登记签署日期，承租方在线确认后合同生效。"
+                onClick={() => setMode("线下")}
+              />
+            </div>
+          </Card>
+
+          <Card title="合同信息">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <DialogField label="合同编号" required>
+                <DialogInput label="合同编号" value={no} onChange={setNo} />
+              </DialogField>
+              <DialogField
+                label="合同模板"
+                required
+                hint={
+                  mismatch
+                    ? `订单履约方式为「${o.payTerm}」，当前模板条款与之不一致`
+                    : "已按订单履约方式自动匹配"
+                }
+              >
+                <select
+                  aria-label="合同模板"
+                  value={templateId}
+                  onChange={(e) => setTemplateId(e.target.value)}
+                  className={cn(
+                    INPUT_CLS,
+                    mismatch ? "border-amber-400" : "border-border",
+                  )}
+                >
+                  {RENT_TEMPLATES.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </DialogField>
+              <DialogField label="租期">
+                <ReadonlyField>
+                  {o.startDate} ~ {o.dueDate}
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {days} 天
+                  </span>
+                </ReadonlyField>
+              </DialogField>
+              <DialogField label="日租金 / 押金单价">
+                <ReadonlyField>
+                  {fmtRate(o.unitPrice)} / {o.goods.unit} / 天
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    押金 {fmtRate(o.deposit)} / {o.goods.unit}
+                  </span>
+                </ReadonlyField>
+              </DialogField>
+              <DialogField label="合同总额（租金 + 押金 + 运费）">
+                <ReadonlyField>{fmtMoney(total)}</ReadonlyField>
+              </DialogField>
+              <DialogField label="履约方式">
+                <ReadonlyField>{rentTermLabel(o.payTerm)}</ReadonlyField>
+              </DialogField>
+              {mode === "线上" ? (
+                <>
+                  <DialogField
+                    label="甲方签署人"
+                    required
+                    hint="承租方负责签署合同的联系人"
+                  >
+                    <DialogInput
+                      label="甲方签署人"
+                      value={signer}
+                      onChange={setSigner}
+                      placeholder="请输入姓名"
+                    />
+                  </DialogField>
+                  <DialogField
+                    label="签署人手机号"
+                    required
+                    hint="电子签署链接与验证码将发送至该手机号"
+                  >
+                    <DialogInput
+                      label="签署人手机号"
+                      value={phone}
+                      onChange={setPhone}
+                      placeholder="请输入手机号"
+                    />
+                  </DialogField>
+                </>
+              ) : (
+                <>
+                  <DialogField label="签署日期" required>
+                    <input
+                      type="date"
+                      aria-label="签署日期"
+                      value={signedAt}
+                      onChange={(e) => setSignedAt(e.target.value)}
+                      className={INPUT_CLS}
+                    />
+                  </DialogField>
+                  <DialogField
+                    label="合同扫描件"
+                    required
+                    hint="支持 PDF / JPG / PNG，需含双方盖章页"
+                  >
+                    {file ? (
+                      <div className="flex h-9 items-center justify-between rounded border border-border bg-background px-3 text-sm">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <FileText className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{file}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="text-xs text-muted-foreground hover:text-foreground"
+                          onClick={() => setFile("")}
+                        >
+                          移除
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setFile(`${no || "合同"}-盖章扫描件.pdf`)}
+                        className="flex h-9 items-center justify-center gap-2 rounded border border-dashed border-border text-sm text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]"
+                      >
+                        <Upload className="size-4" />
+                        上传扫描件
+                      </button>
+                    )}
+                  </DialogField>
+                </>
+              )}
+              <div className="sm:col-span-2">
+                <DialogField label="备注">
+                  <textarea
+                    aria-label="备注"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={3}
+                    placeholder="补充租赁约定、进出场安排、验收标准等"
+                    className={TEXTAREA_CLS}
+                  />
+                </DialogField>
+              </div>
+            </div>
+          </Card>
+
+          <Card
+            title="主要条款预览"
+            extra={
+              <span className="text-xs text-muted-foreground">
+                {template.name}
+              </span>
+            }
+          >
+            <p className="text-xs text-muted-foreground">{template.desc}</p>
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed">
+              {template.clauses.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+              <li>
+                租金按「数量 × 日租金 × 实际租期天数」计算，自承租方签收之日起至出租方确认收回之日止；约定租期 {days}{" "}
+                天，到期未归还按同等日租金续计并视为逾期。
+              </li>
+              <li>
+                押金 {fmtMoney(deposit)} 于归还验收后 3 个工作日内无息退还，丢失、损坏按合同约定折价赔偿并从押金中扣除
+                {o.freight ? `；进出场运费 ${fmtMoney(o.freight)} 由承租方承担` : ""}。
+              </li>
+            </ol>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="合同摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                [
+                  "合同编号",
+                  <span key="no" className="font-mono">
+                    {no || "—"}
+                  </span>,
+                ],
+                ["签署方式", mode === "线上" ? "线上电子签" : "线下纸质签"],
+                ["合同模板", template.name],
+                [
+                  "标的",
+                  `${o.goods.name} ${o.quantity.toLocaleString()} ${o.goods.unit}`,
+                ],
+                ["租期", `${days} 天`],
+                ["履约方式", o.payTerm === "先款后货" ? "预付" : "后付"],
+              ]}
+            />
+            <div className="flex flex-col gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
+              <div className="flex items-baseline justify-between">
+                <span>合同总额</span>
+                <span className="text-lg font-semibold tabular-nums text-foreground">
+                  {fmtMoney(total)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span>全租期租金</span>
+                <span className="tabular-nums">{fmtMoney(rent)}</span>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span>押金</span>
+                <span className="tabular-nums">{fmtMoney(deposit)}</span>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span>进场运费</span>
+                <span className="tabular-nums">
+                  {o.freight ? fmtMoney(o.freight) : "免运费"}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {mode === "线上"
+                ? "发起后合同状态为「待签署」，承租方完成电子签后自动变为「已签署」。"
+                : "登记后合同状态为「待签署」，承租方核对扫描件并确认后变为「已签署」。"}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit({
+                    no: no.trim(),
+                    mode,
+                    template: template.name,
+                    signer,
+                    phone,
+                    signedAt,
+                    file,
+                    note,
+                  })
+                }
+              >
+                {mode === "线上" ? "发起线上签署" : "登记线下合同"}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 确认合同（承租方）
+ * ===================================================================== */
+
+export type RentContractConfirmSubmit = { signer: string; note: string };
+
+export function RentContractConfirmPage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentContractConfirmSubmit) => void;
+}) {
+  const offline = o.contractSign === "线下";
+  const template =
+    RENT_TEMPLATES.find((t) => t.payTerm === o.payTerm) ?? RENT_TEMPLATES[0];
+  const [signer, setSigner] = useState("");
+  const [code, setCode] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [note, setNote] = useState("");
+  const days = rentDays(o);
+  const total = rentAmount(o) + depositTotal(o) + o.freight;
+  const valid = agree && (offline || (signer.trim() && code.trim().length >= 4));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar
+        title={offline ? "确认线下合同" : "签署租赁合同"}
+        order={o}
+        onBack={onBack}
+      />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} amountLabel="合同总额" />
+
+          <Card
+            title="合同内容"
+            extra={
+              <span className="font-mono text-xs text-muted-foreground">
+                {o.contractNo}
+              </span>
+            }
+          >
+            <InfoGrid
+              rows={[
+                ["合同模板", template.name],
+                ["签署方式", offline ? "线下纸质签" : "线上电子签"],
+                ["出租方（乙方）", o.provider ?? o.seller],
+                ["承租方（甲方）", o.buyer],
+                ["租期", `${o.startDate} ~ ${o.dueDate}（${days} 天）`],
+                ["合同总额", fmtMoney(total)],
+              ]}
+            />
+            <ol className="flex list-decimal flex-col gap-1.5 rounded border border-border bg-muted/30 px-4 py-3 pl-8 text-sm leading-relaxed">
+              {template.clauses.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+              <li>
+                租金按「数量 × 日租金 × 实际租期天数」计算，到期未归还按同等日租金续计；押金{" "}
+                {fmtMoney(depositTotal(o))} 于归还验收后无息退还，损耗按约定折价从押金扣除。
+              </li>
+            </ol>
+            {offline && (
+              <div className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm">
+                <span className="flex items-center gap-2">
+                  <Paperclip className="size-4 text-muted-foreground" />
+                  {o.contractNo}-盖章扫描件.pdf
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  出租方已上传 · 点击预览
+                </span>
+              </div>
+            )}
+          </Card>
+
+          <Card title={offline ? "确认信息" : "电子签署"}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {!offline && (
+                <>
+                  <DialogField
+                    label="签署人姓名"
+                    required
+                    hint="须与出租方登记的甲方签署人一致"
+                  >
+                    <DialogInput
+                      label="签署人姓名"
+                      value={signer}
+                      onChange={setSigner}
+                      placeholder="请输入姓名"
+                    />
+                  </DialogField>
+                  <DialogField
+                    label="短信验证码"
+                    required
+                    hint="验证码已发送至签署人手机号"
+                  >
+                    <DialogInput
+                      label="短信验证码"
+                      value={code}
+                      onChange={setCode}
+                      placeholder="6 位验证码"
+                    />
+                  </DialogField>
+                </>
+              )}
+              <div className="sm:col-span-2">
+                <DialogField label="备注">
+                  <textarea
+                    aria-label="备注"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={2}
+                    placeholder="如有补充说明请填写"
+                    className={TEXTAREA_CLS}
+                  />
+                </DialogField>
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={agree}
+                onChange={(e) => setAgree(e.target.checked)}
+                className="mt-0.5 size-3.5 accent-[#1890ff]"
+              />
+              <span>
+                {offline
+                  ? "我已核对盖章扫描件与线下签署的纸质合同一致，确认合同生效。"
+                  : "我已阅读并同意上述租赁合同全部条款，同意使用电子签名签署本合同。"}
+              </span>
+            </label>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="签署摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                [
+                  "合同编号",
+                  <span key="no" className="font-mono">
+                    {o.contractNo}
+                  </span>,
+                ],
+                ["合同状态", o.contractState ?? "待签署"],
+                ["租期", `${days} 天`],
+                ["押金", fmtMoney(depositTotal(o))],
+              ]}
+            />
+            <div className="flex items-baseline justify-between border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">合同总额</span>
+              <span className="text-lg font-semibold tabular-nums">
+                {fmtMoney(total)}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {offline
+                ? "确认后合同归档生效，后续对账与付款以该合同为依据。"
+                : "签署完成后合同自动归档生效，双方均可在订单详情中下载。"}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() => onSubmit({ signer: signer.trim(), note })}
+              >
+                {offline ? "确认合同生效" : "完成电子签署"}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                稍后处理
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 发起对账（商家 / 服务商）
+ * ===================================================================== */
+
+function addMonths(date: string, n: number) {
+  const d = new Date(`${date}T00:00:00`);
+  d.setMonth(d.getMonth() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export type RentStatementDraft = Omit<Statement, "seq" | "state" | "createdAt"> & {
+  /** 金额构成，写入时间线说明 */
+  breakdown: string;
+};
+
+export function RentReconcilePage({
+  order: o,
+  onBack,
+  onCreate,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onCreate: (d: RentStatementDraft) => void;
+}) {
+  const history = o.statements ?? [];
+  const latest = history[history.length - 1];
+  const redo = latest?.state === "有异议";
+  const seq = redo ? latest.seq : history.length + 1;
+  const prepay = o.payTerm === "先款后货";
+  const first = history.filter((s) => s.state === "已确认").length === 0;
+  const settling = o.returnDate !== undefined;
+  const defaultStart = redo
+    ? (latest.periodStart ?? o.startDate)
+    : (latest?.periodEnd ?? o.startDate);
+
+  const [cycle, setCycle] = useState<StatementCycle>(
+    redo && latest.cycle ? latest.cycle : prepay ? "按月" : "按月",
+  );
+  const [start, setStart] = useState(defaultStart);
+  const [end, setEnd] = useState(() =>
+    redo && latest.periodEnd ? latest.periodEnd : addMonths(defaultStart, 1),
+  );
+  const [withDeposit, setWithDeposit] = useState(prepay && first);
+  const [withFreight, setWithFreight] = useState(first && o.freight > 0);
+  const [withDeduction, setWithDeduction] = useState(
+    settling && (o.deduction ?? 0) > 0,
+  );
+  const [contact, setContact] = useState(redo ? (latest.contact ?? "") : "");
+  const [phone, setPhone] = useState(redo ? (latest.phone ?? "") : "");
+  const [settleDue, setSettleDue] = useState("");
+  const [note, setNote] = useState("");
+  const [attachment, setAttachment] = useState("");
+
+  const pickCycle = (c: StatementCycle) => {
+    setCycle(c);
+    if (c === "一次性") {
+      setStart(o.startDate);
+      setEnd(o.returnDate ?? o.dueDate);
+    } else if (c === "按月") setEnd(addMonths(start, 1));
+    else if (c === "按季度") setEnd(addMonths(start, 3));
+  };
+
+  const days = Math.max(1, daysBetween(start, end) || 0);
+  const rent = o.unitPrice * o.quantity * days;
+  const deposit = withDeposit ? depositTotal(o) : 0;
+  const freight = withFreight ? o.freight : 0;
+  const deduction = withDeduction ? (o.deduction ?? 0) : 0;
+  const amount = rent + deposit + freight - deduction;
+  const no = `DZ${o.id.slice(2)}-${String(seq).padStart(2, "0")}`;
+  const periodLabel =
+    cycle === "一次性"
+      ? `全租期 ${start} ~ ${end}`
+      : `${first ? "首期" : `第 ${seq} 期`} ${start} ~ ${end}`;
+  const extras = [
+    withDeposit && "押金",
+    withFreight && "进场运费",
+    withDeduction && "损耗扣款",
+  ].filter(Boolean) as string[];
+  const period = extras.length
+    ? `${periodLabel}（含${extras.join("、")}）`
+    : periodLabel;
+  const breakdown = [
+    `租金 ${fmtMoney(rent)}`,
+    withDeposit && `押金 ${fmtMoney(deposit)}`,
+    withFreight && `进场运费 ${fmtMoney(freight)}`,
+    withDeduction && `损耗扣款 −${fmtMoney(deduction)}`,
+  ]
+    .filter(Boolean)
+    .join(" + ")
+    .replace("+ 损耗", "− 损耗");
+
+  const valid = start && end && daysBetween(start, end) > 0 && amount > 0;
+  const exceeds = o.returnDate ? false : end > o.dueDate;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar
+        title={redo ? "重新发起对账" : "发起对账"}
+        order={o}
+        onBack={onBack}
+      />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          {redo && latest.reply && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
+            >
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                承租方对 {latest.no} 提出异议：{latest.reply}
+                。请核对后重新发送对账单。
+              </span>
+            </div>
+          )}
+
+          <Card title="对账周期">
+            <div
+              role="radiogroup"
+              aria-label="对账方式"
+              className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              {statementCycles.map((c) => (
+                <ModeOption
+                  key={c}
+                  active={cycle === c}
+                  icon={CalendarRange}
+                  title={c}
+                  desc={
+                    c === "一次性"
+                      ? "全租期租金一次结清"
+                      : c === "按月"
+                        ? "每月对账一次"
+                        : c === "按季度"
+                          ? "每季度对账一次"
+                          : "自行指定起止日期"
+                  }
+                  onClick={() => pickCycle(c)}
+                />
+              ))}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <DialogField label="本期起始日" required>
+                <input
+                  type="date"
+                  aria-label="本期起始日"
+                  value={start}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setStart(v);
+                    if (cycle === "按月") setEnd(addMonths(v, 1));
+                    if (cycle === "按季度") setEnd(addMonths(v, 3));
+                  }}
+                  className={INPUT_CLS}
+                />
+              </DialogField>
+              <DialogField
+                label="本期截止日"
+                required
+                hint={exceeds ? "超出约定到期日，将按逾期续计租金" : undefined}
+              >
+                <input
+                  type="date"
+                  aria-label="本期截止日"
+                  value={end}
+                  min={start}
+                  onChange={(e) => setEnd(e.target.value)}
+                  className={cn(INPUT_CLS, exceeds && "border-amber-400")}
+                />
+              </DialogField>
+              <DialogField label="计租天数">
+                <ReadonlyField>
+                  {days} 天
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {o.quantity.toLocaleString()} {o.goods.unit} ×{" "}
+                    {fmtRate(o.unitPrice)}
+                  </span>
+                </ReadonlyField>
+              </DialogField>
+            </div>
+          </Card>
+
+          <Card title="本期金额">
+            <div className="overflow-hidden rounded border border-border text-sm">
+              <div className="flex items-center justify-between px-4 py-2.5">
+                <span>
+                  本期租金
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.unitPrice)} × {days} 天
+                  </span>
+                </span>
+                <span className="tabular-nums">{fmtMoney(rent)}</span>
+              </div>
+              <label className="flex cursor-pointer items-center justify-between border-t border-border px-4 py-2.5">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={withDeposit}
+                    onChange={(e) => setWithDeposit(e.target.checked)}
+                    className="size-3.5 accent-[#1890ff]"
+                  />
+                  收取押金
+                  <span className="text-xs text-muted-foreground">
+                    {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.deposit)}
+                    {prepay ? "" : " · 后付订单通常不收押金"}
+                  </span>
+                </span>
+                <span className={cn("tabular-nums", !withDeposit && "text-muted-foreground")}>
+                  {fmtMoney(depositTotal(o))}
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-center justify-between border-t border-border px-4 py-2.5">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={withFreight}
+                    disabled={!o.freight}
+                    onChange={(e) => setWithFreight(e.target.checked)}
+                    className="size-3.5 accent-[#1890ff]"
+                  />
+                  收取进场运费
+                  {!o.freight && (
+                    <span className="text-xs text-muted-foreground">免运费</span>
+                  )}
+                </span>
+                <span className={cn("tabular-nums", !withFreight && "text-muted-foreground")}>
+                  {fmtMoney(o.freight)}
+                </span>
+              </label>
+              {settling && (
+                <label className="flex cursor-pointer items-center justify-between border-t border-border px-4 py-2.5">
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={withDeduction}
+                      disabled={!o.deduction}
+                      onChange={(e) => setWithDeduction(e.target.checked)}
+                      className="size-3.5 accent-[#1890ff]"
+                    />
+                    扣除验收损耗
+                    <span className="text-xs text-muted-foreground">
+                      {o.deductionNote ?? (o.deduction ? "验收登记的损耗扣款" : "验收无损耗")}
+                    </span>
+                  </span>
+                  <span className={cn("tabular-nums", withDeduction ? "text-red-600" : "text-muted-foreground")}>
+                    −{fmtMoney(o.deduction ?? 0)}
+                  </span>
+                </label>
+              )}
+              <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5 font-medium">
+                <span>本期对账金额</span>
+                <span className="text-base tabular-nums">{fmtMoney(amount)}</span>
+              </div>
+            </div>
+          </Card>
+
+          <Card title="对账信息">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <DialogField label="对账单号">
+                <ReadonlyField>
+                  <span className="font-mono">{no}</span>
+                </ReadonlyField>
+              </DialogField>
+              <DialogField label="对账联系人">
+                <DialogInput label="对账联系人" value={contact} onChange={setContact} placeholder="姓名" />
+              </DialogField>
+              <DialogField label="联系电话">
+                <DialogInput label="联系电话" value={phone} onChange={setPhone} placeholder="手机号" />
+              </DialogField>
+              <DialogField label="付款期限" hint="承租方应在该日期前付清本期款项">
+                <input
+                  type="date"
+                  aria-label="付款期限"
+                  value={settleDue}
+                  onChange={(e) => setSettleDue(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </DialogField>
+              <DialogField label="附件" hint="对账明细 / 签收单 / 验收单">
+                {attachment ? (
+                  <div className="flex h-9 items-center justify-between rounded border border-border px-3 text-sm">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Paperclip className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{attachment}</span>
+                    </span>
+                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setAttachment("")}>
+                      移除
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAttachment(`${no}-对账明细.xlsx`)}
+                    className="flex h-9 items-center justify-center gap-2 rounded border border-dashed border-border text-sm text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]"
+                  >
+                    <Upload className="size-4" />
+                    上传附件
+                  </button>
+                )}
+              </DialogField>
+              <div className="sm:col-span-3">
+                <DialogField label="对账说明">
+                  <textarea
+                    aria-label="对账说明"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={3}
+                    placeholder="说明本期计租口径、逾期天数、损耗情况等"
+                    className={TEXTAREA_CLS}
+                  />
+                </DialogField>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="对账单摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["对账单号", <span key="no" className="font-mono">{no}</span>],
+                ["期数", redo ? `第 ${seq} 期（重发）` : `第 ${seq} 期`],
+                ["对账方式", cycle],
+                ["计租天数", `${days} 天`],
+              ]}
+            />
+            <p className="truncate text-xs text-muted-foreground" title={period}>
+              {period}
+            </p>
+            <div className="flex flex-col gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
+              <div className="flex items-baseline justify-between">
+                <span>本期金额</span>
+                <span className="text-lg font-semibold tabular-nums text-foreground">
+                  {fmtMoney(amount)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span>租金</span>
+                <span className="tabular-nums">{fmtMoney(rent)}</span>
+              </div>
+              {withDeposit && (
+                <div className="flex items-baseline justify-between">
+                  <span>押金</span>
+                  <span className="tabular-nums">{fmtMoney(deposit)}</span>
+                </div>
+              )}
+              {withFreight && (
+                <div className="flex items-baseline justify-between">
+                  <span>进场运费</span>
+                  <span className="tabular-nums">{fmtMoney(freight)}</span>
+                </div>
+              )}
+              {withDeduction && (
+                <div className="flex items-baseline justify-between text-red-600">
+                  <span>损耗扣款</span>
+                  <span className="tabular-nums">−{fmtMoney(deduction)}</span>
+                </div>
+              )}
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              发送后等待承租方确认；确认后订单转「待付款」，承租方可按对账金额付款。
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onCreate({
+                    no,
+                    amount,
+                    cycle,
+                    period,
+                    periodStart: start,
+                    periodEnd: end,
+                    lines: [{ code: o.goods.code, quantity: o.quantity }],
+                    contact: contact || undefined,
+                    phone: phone || undefined,
+                    settleDue: settleDue || undefined,
+                    note: note || undefined,
+                    attachment: attachment || undefined,
+                    breakdown,
+                  })
+                }
+              >
+                {redo ? "重新发送对账单" : "发送对账单"}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+          <Card title={`历史对账单（${history.length}）`}>
+            <StatementHistory list={history} />
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 确认对账（承租方）
+ * ===================================================================== */
+
+export type RentStatementReply =
+  | { result: "confirm"; note: string }
+  | { result: "dispute"; reason: string };
+
+export function RentStatementConfirmPage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentStatementReply) => void;
+}) {
+  const history = o.statements ?? [];
+  const s = history[history.length - 1];
+  const [result, setResult] = useState<"confirm" | "dispute">("confirm");
+  const [note, setNote] = useState("");
+  const [reason, setReason] = useState("");
+
+  const amount = s?.amount ?? o.statementAmount ?? settleAmount(o);
+  const days =
+    s?.periodStart && s.periodEnd
+      ? Math.max(1, daysBetween(s.periodStart, s.periodEnd))
+      : rentDays(o);
+  const rent = o.unitPrice * o.quantity * days;
+  const others = amount - rent;
+  const valid = result === "confirm" || reason.trim().length > 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title="确认对账单" order={o} onBack={onBack} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          <Card
+            title={s ? `对账单 ${s.no}` : "对账单"}
+            extra={
+              s && (
+                <span className="text-xs text-muted-foreground">
+                  {o.provider ?? o.seller} 发送于 {s.createdAt}
+                </span>
+              )
+            }
+          >
+            <InfoGrid
+              rows={[
+                ["期数 / 方式", s ? `第 ${s.seq} 期 · ${s.cycle ?? "一次性"}` : "—"],
+                ["对账周期", s?.period ?? `${o.startDate} ~ ${o.dueDate}`],
+                ["计租天数", `${days} 天`],
+                ["对账联系人", s?.contact ? `${s.contact}${s.phone ? ` · ${s.phone}` : ""}` : "—"],
+                ["付款期限", s?.settleDue ?? "—"],
+                [
+                  "附件",
+                  s?.attachment ? (
+                    <span key="att" className="flex items-center gap-1 text-[#1890ff]">
+                      <Paperclip className="size-3.5" />
+                      {s.attachment}
+                    </span>
+                  ) : (
+                    "—"
+                  ),
+                ],
+              ]}
+            />
+            <div className="overflow-hidden rounded border border-border text-sm">
+              <div className="flex items-center justify-between px-4 py-2.5">
+                <span>
+                  本期租金
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.unitPrice)} × {days} 天
+                  </span>
+                </span>
+                <span className="tabular-nums">{fmtMoney(rent)}</span>
+              </div>
+              {others !== 0 && (
+                <div className="flex items-center justify-between border-t border-border px-4 py-2.5">
+                  <span>
+                    {others > 0 ? "押金 / 运费等" : "损耗扣款等"}
+                    {s?.note && (
+                      <span className="ml-2 text-xs text-muted-foreground">{s.note}</span>
+                    )}
+                  </span>
+                  <span className={cn("tabular-nums", others < 0 && "text-red-600")}>
+                    {others < 0 ? "−" : ""}
+                    {fmtMoney(Math.abs(others))}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5 font-medium">
+                <span>本期应付金额</span>
+                <span className="text-base tabular-nums">{fmtMoney(amount)}</span>
+              </div>
+            </div>
+          </Card>
+
+          <Card title="对账结果">
+            <div role="radiogroup" aria-label="对账结果" className="flex flex-col gap-3 sm:flex-row">
+              <ModeOption
+                active={result === "confirm"}
+                icon={CheckCircle2}
+                title="确认无误"
+                desc="核对租期、数量与金额无误，确认后订单转待付款，可按本期金额付款。"
+                onClick={() => setResult("confirm")}
+              />
+              <ModeOption
+                active={result === "dispute"}
+                icon={XCircle}
+                tone="danger"
+                title="提出异议"
+                desc="租期、数量或金额存在差异，填写异议内容退回出租方修改后重新对账。"
+                onClick={() => setResult("dispute")}
+              />
+            </div>
+            {result === "confirm" ? (
+              <DialogField label="备注">
+                <textarea aria-label="备注" value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="可选" className={TEXTAREA_CLS} />
+              </DialogField>
+            ) : (
+              <DialogField label="异议内容" required>
+                <textarea
+                  aria-label="异议内容"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  rows={3}
+                  placeholder="例如：实际起租日为 11-10，本期计租天数应为 28 天"
+                  className={TEXTAREA_CLS}
+                />
+              </DialogField>
+            )}
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="确认摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["对账单号", <span key="no" className="font-mono">{s?.no ?? "—"}</span>],
+                ["期数", s ? `第 ${s.seq} 期` : "—"],
+                ["计租天数", `${days} 天`],
+                ["处理结果", result === "confirm" ? "确认无误" : <span key="r" className="text-red-600">提出异议</span>],
+              ]}
+            />
+            <div className="flex items-baseline justify-between border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">本期应付</span>
+              <span className="text-lg font-semibold tabular-nums">{fmtMoney(amount)}</span>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={cn(result === "dispute" ? "bg-red-600 hover:bg-red-600/90" : PRIMARY_BTN)}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit(result === "confirm" ? { result, note } : { result, reason: reason.trim() })
+                }
+              >
+                {result === "confirm" ? "确认对账" : "提交异议"}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                稍后处理
+              </Button>
+            </div>
+          </Card>
+          <Card title={`历史对账单（${history.length}）`}>
+            <StatementHistory list={history} />
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 支付（承租方）
+ * ===================================================================== */
+
+export type RentPaySubmit = {
+  amount: number;
+  method: PayMethod;
+  channel?: string;
+  payer: string;
+  ref: string;
+  note: string;
+};
+
+const CHANNELS = ["企业网银", "支付宝", "微信支付"];
+const RECEIVER = {
+  name: "演示商户（上海）有限公司",
+  bank: "中国工商银行上海市临港支行",
+  account: "1001 2345 6789 0123 456",
+};
+
+export function RentPayPage({
+  order: o,
+  skipReconcile,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  /** 免对账直接付款 */
+  skipReconcile?: boolean;
+  onBack: () => void;
+  onSubmit: (v: RentPaySubmit) => void;
+}) {
+  const s = o.statements?.[o.statements.length - 1];
+  const amount = skipReconcile
+    ? settleAmount(o) + (o.payTerm === "先款后货" ? o.freight : 0)
+    : (o.statementAmount ?? s?.amount ?? settleAmount(o));
+  const [method, setMethod] = useState<PayMethod>(
+    o.payMethod === "账期结算" ? "对公转账" : o.payMethod,
+  );
+  const [channel, setChannel] = useState(CHANNELS[0]);
+  const [payer, setPayer] = useState(o.buyer);
+  const [ref, setRef] = useState("");
+  const [note, setNote] = useState("");
+  const online = method === "在线支付";
+  const valid = payer.trim() && (online || ref.trim());
+
+  const title = skipReconcile
+    ? "支付租金与押金（免对账）"
+    : o.payTerm === "先款后货"
+      ? "支付租金与押金"
+      : "支付租金";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title={title} order={o} onBack={onBack} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          <Card title="付款依据">
+            {skipReconcile ? (
+              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  未经对账直接付款，金额按「全租期租金 + 押金 + 进场运费」计算，付款后订单标记为「免对账」。
+                </span>
+              </div>
+            ) : (
+              <InfoGrid
+                rows={[
+                  ["对账单号", <span key="no" className="font-mono">{s?.no ?? "—"}</span>],
+                  ["对账周期", s?.period ?? "—"],
+                  ["确认时间", s?.repliedAt ?? "—"],
+                  ["付款期限", s?.settleDue ?? "—"],
+                  ["收款方", o.provider ?? o.seller],
+                  ["金额构成", s?.note ?? "—"],
+                ]}
+              />
+            )}
+          </Card>
+
+          <Card title="支付方式">
+            <div role="radiogroup" aria-label="支付方式" className="flex flex-col gap-3 sm:flex-row">
+              <ModeOption
+                active={online}
+                icon={CreditCard}
+                title="在线支付"
+                desc="通过企业网银 / 支付宝 / 微信即时支付，到账后自动确认，订单立即进入下一环节。"
+                onClick={() => setMethod("在线支付")}
+              />
+              <ModeOption
+                active={!online}
+                icon={Landmark}
+                title="对公转账"
+                desc="线下向收款账户转账后登记付款流水，出租方确认到账后订单进入下一环节。"
+                onClick={() => setMethod("对公转账")}
+              />
+            </div>
+            {online ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <DialogField label="支付渠道" required>
+                  <select aria-label="支付渠道" value={channel} onChange={(e) => setChannel(e.target.value)} className={INPUT_CLS}>
+                    {CHANNELS.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </DialogField>
+                <DialogField label="付款方" required>
+                  <DialogInput label="付款方" value={payer} onChange={setPayer} />
+                </DialogField>
+              </div>
+            ) : (
+              <>
+                <div className="rounded border border-border bg-muted/30 px-4 py-3 text-sm">
+                  <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                    <Banknote className="size-4" />
+                    收款账户
+                  </div>
+                  <InfoGrid
+                    rows={[
+                      ["户名", RECEIVER.name],
+                      ["开户行", RECEIVER.bank],
+                      ["账号", <span key="acc" className="font-mono">{RECEIVER.account}</span>],
+                    ]}
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <DialogField label="付款方（账户名）" required>
+                    <DialogInput label="付款方" value={payer} onChange={setPayer} />
+                  </DialogField>
+                  <DialogField label="转账流水号" required hint="银行回单上的交易流水号，供出租方核对到账">
+                    <DialogInput label="转账流水号" value={ref} onChange={setRef} placeholder="如 CMB2024102600001" />
+                  </DialogField>
+                </div>
+              </>
+            )}
+            <DialogField label="付款备注">
+              <textarea aria-label="付款备注" value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="可选，如开票要求" className={TEXTAREA_CLS} />
+            </DialogField>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="付款摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["支付方式", online ? `在线支付 · ${channel}` : "对公转账"],
+                ["收款方", o.provider ?? o.seller],
+                ["依据", skipReconcile ? "免对账" : (s?.no ?? "—")],
+                ["付款后", o.payTerm === "先款后货" ? "待出租方发货" : "订单完成"],
+              ]}
+            />
+            <div className="flex items-baseline justify-between border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">应付金额</span>
+              <span className="text-lg font-semibold tabular-nums">{fmtMoney(amount)}</span>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {online
+                ? "支付成功后自动确认到账，无需出租方再次确认。"
+                : "登记后付款状态为「待确认」，出租方确认到账后订单进入下一环节。"}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit({ amount, method, channel: online ? channel : undefined, payer: payer.trim(), ref: ref.trim(), note })
+                }
+              >
+                {online ? `立即支付 ${fmtMoney(amount)}` : "登记转账信息"}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 确认收款（商家 / 服务商）
+ * ===================================================================== */
+
+export type RentConfirmPaySubmit = {
+  amount: number;
+  receivedAt: string;
+  ref: string;
+  note: string;
+};
+
+export function RentConfirmPayPage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentConfirmPaySubmit) => void;
+}) {
+  const pending = pendingPayment(o);
+  const s = o.statements?.[o.statements.length - 1];
+  const expected = o.statementAmount ?? s?.amount ?? settleAmount(o);
+  const [amount, setAmount] = useState(String(pending?.amount ?? expected));
+  const [receivedAt, setReceivedAt] = useState(TODAY);
+  const [ref, setRef] = useState(pending?.ref ?? "");
+  const [note, setNote] = useState("");
+  const received = Number(amount) || 0;
+  const diff = received - expected;
+  const valid = received > 0 && receivedAt && (diff === 0 || note.trim());
+
+  const statusAfter = o.payTerm === "先款后货" ? "待发货" : "已完成";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title="确认收款" order={o} onBack={onBack} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          <Card title="承租方付款信息">
+            {pending ? (
+              <InfoGrid
+                rows={[
+                  ["付款单号", <span key="no" className="font-mono">{pending.no}</span>],
+                  ["付款方式", pending.method],
+                  ["付款时间", pending.at],
+                  ["付款金额", fmtMoney(pending.amount)],
+                  ["转账流水号", <span key="ref" className="font-mono">{pending.ref ?? "—"}</span>],
+                  ["对应对账单", <span key="st" className="font-mono">{pending.statementNo ?? "—"}</span>],
+                ]}
+              />
+            ) : (
+              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  承租方尚未在线登记付款。若已通过线下渠道收到款项，可在下方登记实收信息并确认收款。
+                </span>
+              </div>
+            )}
+          </Card>
+
+          <Card title="到账登记">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <DialogField label="应收金额">
+                <ReadonlyField>
+                  {fmtMoney(expected)}
+                  {s && <span className="ml-2 font-mono text-xs text-muted-foreground">{s.no}</span>}
+                </ReadonlyField>
+              </DialogField>
+              <DialogField
+                label="实收金额"
+                required
+                hint={diff !== 0 ? `与应收相差 ${diff > 0 ? "+" : "−"}${fmtMoney(Math.abs(diff))}，请在说明中注明原因` : undefined}
+              >
+                <DialogInput label="实收金额" type="number" prefix="¥" value={amount} onChange={setAmount} invalid={diff !== 0} />
+              </DialogField>
+              <DialogField label="到账日期" required>
+                <input type="date" aria-label="到账日期" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} className={INPUT_CLS} />
+              </DialogField>
+              <DialogField label="收款凭证 / 流水号">
+                <DialogInput label="收款凭证" value={ref} onChange={setRef} placeholder="银行流水号" />
+              </DialogField>
+              <div className="sm:col-span-2">
+                <DialogField label="收款说明" required={diff !== 0}>
+                  <textarea aria-label="收款说明" value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="如金额差异原因、手续费等" className={TEXTAREA_CLS} />
+                </DialogField>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="收款摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["付款方", o.buyer],
+                ["付款方式", pending?.method ?? o.payMethod],
+                ["应收", fmtMoney(expected)],
+                ["确认后状态", statusAfter],
+              ]}
+            />
+            <div className="flex items-baseline justify-between border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">实收金额</span>
+              <span className={cn("text-lg font-semibold tabular-nums", diff !== 0 && "text-amber-700")}>
+                {fmtMoney(received)}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {o.payTerm === "先款后货"
+                ? "确认到账后订单转「待发货」，请及时安排材料出场。"
+                : "确认到账后本期租金结清；租赁中的订单可继续按期对账。"}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() => onSubmit({ amount: received, receivedAt, ref: ref.trim(), note })}
+              >
+                确认收款 {fmtMoney(received)}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** 供列表 / 详情复用：对账单状态标签 */
+export function RentStatementTag({ state }: { state: StatementState }) {
+  return <Tag className={STATEMENT_TAG[state]}>{state}</Tag>;
+}
