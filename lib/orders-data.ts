@@ -153,6 +153,7 @@ type OrderBase = {
 };
 
 export type RentStatus =
+  | "negotiating"
   | "toReconcile"
   | "unpaid"
   | "toShip"
@@ -190,6 +191,10 @@ export type RentOrder = OrderBase & {
   deduction?: number;
   /** 验收说明 */
   deductionNote?: string;
+  /** 承租方议价出价（元/单位/天） */
+  bidPrice?: number;
+  /** 议价记录（按时间升序） */
+  bargains?: Bargain[];
   /** 合同签署方式 / 状态 */
   contractSign?: "线上" | "线下";
   contractState?: "待签署" | "已签署";
@@ -373,6 +378,7 @@ const teal = "bg-teal-50 text-teal-700 ring-teal-200";
 export const payTermOptions: PayTerm[] = ["先款后货", "货到付款"];
 
 export const rentStatusOrder: RentStatus[] = [
+  "negotiating",
   "toReconcile",
   "unpaid",
   "toShip",
@@ -384,6 +390,7 @@ export const rentStatusOrder: RentStatus[] = [
   "cancelled",
 ];
 export const rentStatusMeta: Record<RentStatus, Meta> = {
+  negotiating: { label: "议价中", className: violet },
   toReconcile: { label: "待对账", className: teal },
   unpaid: { label: "待付款", className: amber },
   toShip: { label: "待发货", className: blue },
@@ -744,6 +751,67 @@ const ADDR = {
 /* ---------- 租赁订单 ---------- */
 
 export const rentOrdersData: RentOrder[] = [
+  // 商家自营 · 预付 · 议价中：承租方两轮出价，商家已还价，待承租方回应
+  {
+    kind: "rent",
+    id: "RO2024110201",
+    shop: "苏州分公司模板租赁店",
+    status: "negotiating",
+    payTerm: "先款后货",
+    goods: G.scaffold,
+    quantity: 3000,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.052,
+    bidPrice: 0.045,
+    deposit: 18,
+    freight: 4200,
+    startDate: "2024-11-15",
+    dueDate: "2025-05-14",
+    address: ADDR.shanghai,
+    payMethod: "对公转账",
+    invoice: "待开票",
+    remark: "主体结构施工期 6 个月，希望按整半年租期给予优惠",
+    createdAt: "2024-11-02 09:20",
+    updatedAt: "2024-11-02 15:05",
+    bargains: [
+      {
+        at: "2024-11-02 09:20",
+        by: "买/租方",
+        action: "出价",
+        price: 0.042,
+        note: "3000 根租满 6 个月，希望按 ¥0.042/根/天 成交",
+      },
+      {
+        at: "2024-11-02 11:10",
+        by: "商家",
+        action: "还价",
+        price: 0.048,
+        note: "半年期可让至 ¥0.048/根/天，押金与运费不变",
+      },
+      {
+        at: "2024-11-02 15:05",
+        by: "买/租方",
+        action: "出价",
+        price: 0.045,
+        note: "后续二期项目可继续合作，希望再让一点",
+      },
+    ],
+    timeline: [
+      { at: "2024-11-02 09:20", label: "承租方提交订单并发起议价", by: "买/租方" },
+      {
+        at: "2024-11-02 11:10",
+        label: "商家还价 ¥0.048/根/天",
+        by: "商家",
+        note: "半年期可让至 ¥0.048/根/天，押金与运费不变",
+      },
+      {
+        at: "2024-11-02 15:05",
+        label: "承租方再次出价 ¥0.045/根/天，待商家处理",
+        by: "买/租方",
+      },
+    ],
+  },
   // 服务商代理 · 预付 · 租赁中，第 2 期（按月）对账单待承租方确认
   {
     kind: "rent",
@@ -1850,7 +1918,7 @@ export const saleOrdersData: SaleOrder[] = [
   {
     kind: "sale",
     id: "SO2024102201",
-    shop: "华东建设工程有限公司周转材��店",
+    shop: "华东建设工程有限公司周转材料店",
     status: "shipped",
     payTerm: "货到付款",
     goods: G.formwork,
@@ -2453,7 +2521,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-09-20 09:00", label: "买方提交订单", by: "买/租方" },
       {
         at: "2024-09-21 10:00",
-        label: "服务商确认订单，��到付款",
+        label: "服务商确认订单，货到付款",
         by: "服务商",
       },
       { at: "2024-09-21 15:30", label: "商家发货", by: "商家" },
@@ -2853,7 +2921,7 @@ export const saleOrdersData: SaleOrder[] = [
     timeline: [
       {
         at: "2024-04-15 09:00",
-        label: "买方提交订单，按��度分期对账",
+        label: "买方提交订单，按季度分期对账",
         by: "买/租方",
       },
       {
@@ -2953,7 +3021,7 @@ export const saleOrdersData: SaleOrder[] = [
     timeline: [
       {
         at: "2024-07-01 08:40",
-        label: "买方提交订单，按施工节��自定义对账",
+        label: "买方提交订单，按施工节点自定义对账",
         by: "买/租方",
       },
       {

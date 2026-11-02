@@ -265,7 +265,7 @@ const RENT_TEMPLATES: RentContractTemplate[] = [
     id: "T-RENT-POSTPAY",
     name: "周转材料租赁合同（后付）",
     payTerm: "货到付款",
-    desc: "出租方先发货，���租方签收起租后按对账周期结算租金，归还验收后结清尾款并退还押金。",
+    desc: "出租方先发货，承租方签收起租后按对账周期结算租金，归还验收后结清尾款并退还押金。",
     clauses: [
       "出租方在合同生效后 5 个工作日内发货，材料到场经承租方签收之日起计租",
       "租金按对账周期结算，承租方在收到对账单后 3 个工作日内确认、7 个工作日内付清",
@@ -441,7 +441,7 @@ export function RentContractPage({
                   <DialogField
                     label="合同扫描件"
                     required
-                    hint="支持 PDF / JPG / PNG，��含双方盖章页"
+                    hint="支持 PDF / JPG / PNG，需含双方盖章页"
                   >
                     {file ? (
                       <div className="flex h-9 items-center justify-between rounded border border-border bg-background px-3 text-sm">
@@ -883,7 +883,7 @@ export function RentReconcilePage({
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
                 承租方对 {latest.no} 提出异议：{latest.reply}
-                。请核对后重新发送对账单���
+                。请核对后重新发送对账单。
               </span>
             </div>
           )}

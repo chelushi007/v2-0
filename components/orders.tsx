@@ -284,15 +284,15 @@ function addPayment(
   };
 }
 
-/** 销售订单追加一条议价记录 */
+/** 销售 / 租赁订单追加一条议价记录 */
 function addBargain(
-  x: SaleOrder,
+  x: { bargains?: Bargain[] },
   b: Omit<Bargain, "at">,
 ): { bargains: Bargain[] } {
   return { bargains: [...(x.bargains ?? []), { ...b, at: nowStamp() }] };
 }
 
-/** 对账与付款环节：先款后货在下单后、货到付款在交付后进入；买/租方可对账后付款，也可跳过对���直接付款 */
+/** 对账与付款环节：先款后货在下单后、货到付款在交付后进入；买/租方可对账后付款，也可跳过对账直接付款 */
 function replyStatement(
   x: RentOrder | SaleOrder,
   state: StatementState,
@@ -531,8 +531,180 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
     toast: () => "",
   });
 
+  // 议价：承租方出价 → 出租方接受 / 还价 / 拒绝 → 承租方可接受还价或继续出价
+  if (s === "negotiating") {
+    const unit = `¥/${o.goods.unit}/天`;
+    const fmtP = (n: number) =>
+      n.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
+    const latestBargain = o.bargains?.[o.bargains.length - 1];
+    const afterNegotiated = (x: RentOrder): RentStatus =>
+      x.payTerm === "先款后货" ? "toReconcile" : "toShip";
+    const settle = (x: RentOrder, price: number, label: string) =>
+      withEvent(
+        {
+          ...x,
+          status: afterNegotiated(x),
+          unitPrice: price,
+          bidPrice: undefined,
+          reconcile: x.payTerm === "先款后货" ? ("待对账" as const) : x.reconcile,
+          ...addBargain(x, { by, action: "接受", price }),
+        },
+        label,
+        by,
+      );
+
+    if (role === "buyer") {
+      if (latestBargain?.action === "还价")
+        list.push({
+          id: "acceptCounter",
+          group: "议价",
+          label: "接受还价",
+          tone: "primary",
+          confirmLabel: "确认按还价成交",
+          apply: (x) =>
+            settle(
+              x,
+              x.unitPrice,
+              `承租方接受还价，按 ${fmtP(x.unitPrice)} ${unit} 成交`,
+            ),
+          toast: () => "已成交",
+        });
+      list.push({
+        id: "bid",
+        group: "议价",
+        label: latestBargain?.action === "还价" ? "继续出价" : "修改出价",
+        fields: [
+          {
+            key: "price",
+            label: `出价（${unit}）`,
+            type: "number",
+            prefix: "¥",
+            required: true,
+            initial: String(o.bidPrice ?? o.unitPrice),
+          },
+          { key: "note", label: "说明", placeholder: "将同步给出租方" },
+        ],
+        apply: (x, v) => {
+          const price = Number(v.price) || x.bidPrice || x.unitPrice;
+          return withEvent(
+            {
+              ...x,
+              bidPrice: price,
+              ...addBargain(x, { by, action: "出价", price, note: v.note || undefined }),
+            },
+            `承租方出价 ${fmtP(price)} ${unit}`,
+            by,
+            v.note,
+          );
+        },
+        toast: () => "出价已发送",
+      });
+    } else {
+      const bid = o.bidPrice ?? o.unitPrice;
+      list.push({
+        id: "negotiate",
+        group: "议价",
+        label: "处理议价",
+        title: "处理承租方议价",
+        tone: "primary",
+        fields: [
+          {
+            key: "decision",
+            label: "处理方式",
+            type: "choice",
+            required: true,
+            initial: "accept",
+            options: [
+              {
+                value: "accept",
+                label: "接受出价",
+                description: `按 ¥${fmtP(bid)}/${o.goods.unit}/天 成交`,
+              },
+              { value: "counter", label: "还价", description: "向承租方提出新日租金" },
+              {
+                value: "reject",
+                label: "拒绝议价",
+                description: "关闭订单并告知原因",
+                tone: "danger",
+              },
+            ],
+          },
+          {
+            key: "price",
+            label: `还价（${unit}）`,
+            type: "number",
+            prefix: "¥",
+            required: true,
+            initial: String(o.unitPrice),
+            visibleWhen: (v) => v.decision === "counter",
+          },
+          {
+            key: "note",
+            label: "说明",
+            placeholder: "将同步给承租方",
+            visibleWhen: (v) => v.decision === "counter",
+          },
+          {
+            key: "reason",
+            label: "拒绝原因",
+            required: true,
+            placeholder: "将同步给承租方",
+            visibleWhen: (v) => v.decision === "reject",
+          },
+        ],
+        confirmLabel: (v) =>
+          v.decision === "accept"
+            ? "确认成交"
+            : v.decision === "counter"
+              ? "发送还价"
+              : "确认拒绝",
+        confirmTone: (v) => (v.decision === "reject" ? "danger" : "primary"),
+        apply: (x, v) => {
+          const price = x.bidPrice ?? x.unitPrice;
+          if (v.decision === "counter") {
+            const counter = Number(v.price) || x.unitPrice;
+            return withEvent(
+              {
+                ...x,
+                unitPrice: counter,
+                ...addBargain(x, {
+                  by,
+                  action: "还价",
+                  price: counter,
+                  note: v.note || undefined,
+                }),
+              },
+              `${by}还价 ${fmtP(counter)} ${unit}`,
+              by,
+              v.note,
+            );
+          }
+          if (v.decision === "reject")
+            return withEvent(
+              {
+                ...x,
+                status: "cancelled",
+                ...addBargain(x, { by, action: "拒绝", price, note: v.reason }),
+              },
+              `${by}拒绝议价`,
+              by,
+              v.reason,
+            );
+          return settle(x, price, `${by}接受出价，按 ${fmtP(price)} ${unit} 成交`);
+        },
+        toast: (_x, v) =>
+          v.decision === "accept"
+            ? "已成交"
+            : v.decision === "counter"
+              ? "还价已发送"
+              : "已拒绝议价",
+      });
+    }
+    return list;
+  }
+
   if (s !== "cancelled" && s !== "done") {
-    if (lessor && !o.contractNo) list.push(page("contract", "发��合同", "合同"));
+    if (lessor && !o.contractNo) list.push(page("contract", "发起合同", "合同"));
     if (o.contractState === "待签署" && role === "buyer")
       list.push(page("sign", "确认合同", "合同"));
   }
@@ -593,7 +765,8 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
     toast: () => "订单已取消",
   };
   const beforeDelivery =
-    (s === "toReconcile" || s === "unpaid") && o.payTerm === "先款后货";
+    s === "negotiating" ||
+    ((s === "toReconcile" || s === "unpaid") && o.payTerm === "先款后货");
   if (beforeDelivery) list.push(cancel);
 
   if (role === "buyer") {
@@ -618,27 +791,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
           ),
         toast: () => "已确认收货",
       });
-    if (s === "renting") {
-      list.push({
-        id: "renew",
-        label: "申请续租",
-        fields: [
-          {
-            key: "dueDate",
-            label: "续租至",
-            type: "date",
-            required: true,
-            initial: o.dueDate,
-          },
-        ],
-        apply: (x, v) =>
-          withEvent(
-            { ...x, dueDate: v.dueDate },
-            `申请续租至 ${v.dueDate}`,
-            by,
-          ),
-        toast: (x) => `已续租至 ${x.dueDate}`,
-      });
+    if (s === "renting")
       list.push({
         id: "return",
         label: "申请归还",
@@ -654,15 +807,6 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
             `预计 ${v.date} 送达${v.note ? `，${v.note}` : ""}`,
           ),
         toast: () => "归还申请已提交",
-      });
-    }
-    if (s === "done")
-      list.push({
-        id: "review",
-        label: "评价",
-        instant: true,
-        apply: (x) => withEvent(x, "买/租方提交评价", by),
-        toast: () => "评价已提交",
       });
   }
 
@@ -798,10 +942,14 @@ function RentOrders({ role }: { role: OrderRole }) {
       },
     ],
     buyer: [
-      { label: "待对账", value: String(n("toReconcile")) },
       {
-        label: "待付款",
-        value: String(n("unpaid")),
+        label: "议价中",
+        value: String(n("negotiating")),
+        tone: n("negotiating") ? "warn" : "default",
+      },
+      {
+        label: "待对账 / 待付款",
+        value: String(n("toReconcile", "unpaid")),
         tone: n("unpaid") ? "warn" : "default",
       },
       {
@@ -1316,6 +1464,25 @@ function RentOrders({ role }: { role: OrderRole }) {
         ["损耗扣款", o.deduction ? fmtMoney(o.deduction) : "—"],
       ],
     },
+    ...(o.bargains?.length
+      ? [
+          {
+            title: "议价记录",
+            rows: o.bargains.map((b): [string, React.ReactNode] => [
+              `${b.at} · ${b.by}${b.action}`,
+              <span key={b.at} className="flex flex-col gap-0.5">
+                <span className="font-medium tabular-nums">
+                  ¥ {b.price.toLocaleString("zh-CN", { maximumFractionDigits: 3 })} /{" "}
+                  {o.goods.unit} / 天
+                </span>
+                {b.note && (
+                  <span className="text-xs text-muted-foreground">{b.note}</span>
+                )}
+              </span>,
+            ]),
+          },
+        ]
+      : []),
     {
       title: "合同",
       rows: [
