@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ActionLink, bizMeta } from "@/components/goods-list";
 import { Select } from "@/components/shop-form-fields";
 import { SaleDetailPage } from "@/components/sale-order-detail";
+import { RentDetailPage } from "@/components/rent-order-detail";
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
@@ -61,11 +62,14 @@ import {
   TODAY,
   actorOf,
   afterDelivered,
+  afterDeposit,
   afterOrdersData,
   afterPaid,
   afterStatusMeta,
   afterStatusOrder,
   afterTypeMeta,
+  collectorRole,
+  depositStateOf,
   depositTotal,
   fmtMoney,
   fullyShipped,
@@ -119,6 +123,8 @@ const RENT_PAGE_KINDS = [
   "ship",
   "collect",
   "return",
+  "depositPay",
+  "depositConfirm",
 ] as const;
 type RentPageKind = (typeof RENT_PAGE_KINDS)[number];
 
@@ -518,6 +524,8 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
   const s = o.status;
   const list: ActionDef<RentOrder>[] = [];
   const lessor = role === "seller" || role === "provider";
+  /** 押金 / 租金收款方：委托租赁为服务商，自营租赁为商家 */
+  const collector = collectorRole(o) === role;
   const latest = o.statements?.[o.statements.length - 1];
   const pending = pendingPayment(o);
   const page = (
@@ -541,16 +549,16 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
     const fmtP = (n: number) =>
       n.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
     const latestBargain = o.bargains?.[o.bargains.length - 1];
-    const afterNegotiated = (x: RentOrder): RentStatus =>
-      x.payTerm === "先款后货" ? "toReconcile" : "toShip";
+    // 议价成交后先签合同、缴押金，押金收讫后再进入对账 / 发货
+    const afterNegotiated = (): RentStatus => "toDeposit";
     const settle = (x: RentOrder, price: number, label: string) =>
       withEvent(
         {
           ...x,
-          status: afterNegotiated(x),
+          status: afterNegotiated(),
           unitPrice: price,
           bidPrice: undefined,
-          reconcile: x.payTerm === "先款后货" ? ("待对账" as const) : x.reconcile,
+          depositState: "待缴纳" as const,
           ...addBargain(x, { by, action: "接受", price }),
         },
         label,
@@ -713,6 +721,26 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
       list.push(page("sign", "确认合同", "合同"));
   }
 
+  // 押金：双方签署合同后，承租方缴纳 → 收款方（委托：服务商；自营：商家）确认收讫
+  if (s === "toDeposit" && o.contractState === "已签署") {
+    const ds = depositStateOf(o);
+    if (role === "buyer" && ds === "待缴纳") list.push(page("depositPay", "缴纳押金", "押金"));
+    if (collector) {
+      if (ds === "待确认") list.push(page("depositConfirm", "确认押金", "押金"));
+      if (ds === "待缴纳") {
+        list.push(page("depositConfirm", "登记押金到账", "押金"));
+        list.push({
+          id: "urgeDeposit",
+          group: "押金",
+          label: "催缴押金",
+          instant: true,
+          apply: (x) => withEvent(x, `${by}催促缴纳押金`, by),
+          toast: () => "已发送押金缴纳提醒",
+        });
+      }
+    }
+  }
+
   // 预付：下单后对账首期；租赁中按月 / 按季度对账后续期；后付在验收后再做尾款对账
   const periodic = s === "renting";
   if (s === "toReconcile" || periodic) {
@@ -739,7 +767,7 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
   if (s === "unpaid" || (periodic && due)) {
     if (role === "buyer") {
       if (!pending) list.push(page("pay", s === "unpaid" ? "去支付" : "支付本期租金", "支付"));
-    } else {
+    } else if (collector) {
       list.push(page("confirmPaid", "确认收款", "支付"));
       if (!pending)
         list.push({
@@ -770,6 +798,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
   };
   const beforeDelivery =
     s === "negotiating" ||
+    s === "toDeposit" ||
     ((s === "toReconcile" || s === "unpaid") && o.payTerm === "先款后货");
   if (beforeDelivery) list.push(cancel);
 
@@ -1173,12 +1202,106 @@ function RentOrders({ role }: { role: OrderRole }) {
     },
   ];
 
+  if (detailRow)
+    return (
+      <>
+        <RentDetailPage
+          key={detailRow.id}
+          order={detailRow}
+          role={role}
+          onBack={() => setDetailId(null)}
+        />
+        <Toast message={toast} />
+      </>
+    );
+
   if (page && pageRow) {
     const by = actorOf[role];
     const close = () => setPage(null);
     const latest = pageRow.statements?.[pageRow.statements.length - 1];
     const view =
-      page.kind === "return" ? (
+      page.kind === "depositPay" ? (
+        <RentPayPage
+          key={pageRow.id}
+          order={pageRow}
+          deposit
+          onBack={close}
+          onSubmit={(v) => {
+            const online = v.method === "在线支付";
+            const payment: Payment = {
+              no: `YJ${pageRow.id.slice(2)}-01`,
+              amount: v.amount,
+              method: v.method,
+              at: nowStamp(),
+              ref: v.ref || undefined,
+              state: online ? "已到账" : "待确认",
+            };
+            const collectorLabel = actorOf[collectorRole(pageRow)];
+            commit(
+              withEvent(
+                {
+                  ...pageRow,
+                  status: online ? afterDeposit(pageRow) : pageRow.status,
+                  depositState: online ? ("已收讫" as const) : ("待确认" as const),
+                  depositPayment: payment,
+                  reconcile:
+                    online && pageRow.payTerm === "先款后货"
+                      ? ("待对账" as const)
+                      : pageRow.reconcile,
+                },
+                online
+                  ? `承租方在线缴纳押金（${v.channel}）${fmtMoney(v.amount)}，押金收讫，订单转${
+                      pageRow.payTerm === "先款后货" ? "待对账" : "待发货"
+                    }`
+                  : `承租方对公转账缴纳押金 ${fmtMoney(v.amount)}，等待${collectorLabel}确认收讫`,
+                by,
+                [v.payer, v.ref, v.note].filter(Boolean).join(" · ") || undefined,
+              ),
+              online ? "押金缴纳成功" : `押金转账已登记，等待${collectorLabel}确认`,
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "depositConfirm" ? (
+        <RentConfirmPayPage
+          key={pageRow.id}
+          order={pageRow}
+          deposit
+          onBack={close}
+          onSubmit={(v) => {
+            const prior = pageRow.depositPayment;
+            const payment: Payment = prior
+              ? { ...prior, state: "已到账", amount: v.amount, ref: v.ref || prior.ref }
+              : {
+                  no: `YJ${pageRow.id.slice(2)}-01`,
+                  amount: v.amount,
+                  method: pageRow.payMethod,
+                  at: `${v.receivedAt} ${nowStamp().slice(11)}`,
+                  ref: v.ref || undefined,
+                  state: "已到账",
+                };
+            commit(
+              withEvent(
+                {
+                  ...pageRow,
+                  status: afterDeposit(pageRow),
+                  depositState: "已收讫" as const,
+                  depositPayment: payment,
+                  reconcile:
+                    pageRow.payTerm === "先款后货" ? ("待对账" as const) : pageRow.reconcile,
+                },
+                `${by}确认押金收讫 ${fmtMoney(v.amount)}，订单转${
+                  pageRow.payTerm === "先款后货" ? "待对账" : "待发货"
+                }`,
+                by,
+                [v.ref, v.note].filter(Boolean).join(" · ") || undefined,
+              ),
+              `已确认押金 ${fmtMoney(v.amount)}`,
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "return" ? (
         <RentReturnPage
           key={pageRow.id}
           order={pageRow}
@@ -1216,6 +1339,9 @@ function RentOrders({ role }: { role: OrderRole }) {
               status: afterDelivered(pageRow),
               returnDate: v.returnDate,
               reconcile: prepay ? pageRow.reconcile : ("待对账" as const),
+              ...(prepay
+                ? { depositState: "已退还" as const, depositRefundedAt: nowStamp() }
+                : {}),
             };
             const shortage = pageRow.quantity - v.receivedQty;
             const detail = [
@@ -1445,13 +1571,18 @@ function RentOrders({ role }: { role: OrderRole }) {
                     state: "已到账" as const,
                   },
                 ];
+            const nextStatus = periodic ? pageRow.status : afterPaid(pageRow);
             const next = withEvent(
               {
                 ...pageRow,
-                status: periodic ? pageRow.status : afterPaid(pageRow),
+                status: nextStatus,
                 payments,
+                // 后付订单尾款结清即完成，押金同步退还
+                ...(nextStatus === "done"
+                  ? { depositState: "已退还" as const, depositRefundedAt: nowStamp() }
+                  : {}),
               },
-              `${by}确认收款 ${fmtMoney(v.amount)}${pageRow.payTerm === "先款后货" && !periodic ? "，订单转待发货" : ""}`,
+              `${by}确认收款 ${fmtMoney(v.amount)}${pageRow.payTerm === "先款后货" && !periodic ? "，订单转待发货" : nextStatus === "done" ? "，租金结清并退还押金" : ""}`,
               by,
               [v.ref, v.note].filter(Boolean).join(" · ") || undefined,
             );
@@ -1467,140 +1598,6 @@ function RentOrders({ role }: { role: OrderRole }) {
       </>
     );
   }
-
-  const detailSections = (o: RentOrder): DetailSection[] => [
-    {
-      title: "租赁信息",
-      rows: [
-        ["商品", `${o.goods.name} · ${o.goods.spec}`],
-        ["数量", `${o.quantity.toLocaleString()} ${o.goods.unit}`],
-        [
-          "租金单价",
-          `¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 3 })} / ${o.goods.unit} / 天`,
-        ],
-        ...(role === "provider"
-          ? ([
-              [
-                "商家底价",
-                `¥ ${(o.basePrice ?? 0).toLocaleString("zh-CN", { maximumFractionDigits: 3 })} / ${o.goods.unit} / 天`,
-              ],
-            ] as [string, React.ReactNode][])
-          : []),
-        [
-          "押金",
-          `${fmtMoney(depositTotal(o))}（¥ ${o.deposit.toLocaleString()} / ${o.goods.unit}）`,
-        ],
-        [
-          "租期",
-          `${o.startDate} ~ ${o.returnDate ?? o.dueDate}（${rentDays(o)} 天）`,
-        ],
-        [
-          role === "provider"
-            ? "服务收益"
-            : role === "seller"
-              ? "应收租金"
-              : "应付租金",
-          <span key="amt" className="font-medium">
-            {fmtMoney(role === "provider" ? providerGain(o) : rentAmount(o))}
-          </span>,
-        ],
-        ["损耗扣款", o.deduction ? fmtMoney(o.deduction) : "—"],
-      ],
-    },
-    ...(o.bargains?.length
-      ? [
-          {
-            title: "议价记录",
-            rows: o.bargains.map((b): [string, React.ReactNode] => [
-              `${b.at} · ${b.by}${b.action}`,
-              <span key={b.at} className="flex flex-col gap-0.5">
-                <span className="font-medium tabular-nums">
-                  ¥ {b.price.toLocaleString("zh-CN", { maximumFractionDigits: 3 })} /{" "}
-                  {o.goods.unit} / 天
-                </span>
-                {b.note && (
-                  <span className="text-xs text-muted-foreground">{b.note}</span>
-                )}
-              </span>,
-            ]),
-          },
-        ]
-      : []),
-    {
-      title: "合同",
-      rows: [
-        ["合同编号", o.contractNo ?? "—"],
-        ["签署方式", o.contractSign ?? "—"],
-        ["合同状态", o.contractState ?? (o.contractNo ? "—" : "待发起")],
-      ],
-    },
-    {
-      title: "对账与付款",
-      rows: [
-        ["履约方式", o.payTerm === "先款后货" ? "预付（先款后货）" : "后付（货到付款）"],
-        ["对账状态", o.reconcile ?? "—"],
-        ["支付方式", o.payMethod],
-        ["发票", o.invoiceNo ? `${o.invoice} · ${o.invoiceNo}` : o.invoice],
-        [
-          "对账单",
-          o.statements?.length ? (
-            <span key="st" className="flex flex-col gap-0.5">
-              {o.statements.map((s) => (
-                <span key={s.no} className="flex items-center gap-2 text-xs">
-                  <span className="font-mono">{s.no}</span>
-                  <span className="text-muted-foreground">{s.period}</span>
-                  <span className="tabular-nums">{fmtMoney(s.amount)}</span>
-                  <RentStatementTag state={s.state} />
-                </span>
-              ))}
-            </span>
-          ) : (
-            "—"
-          ),
-        ],
-        [
-          "付款记录",
-          o.payments?.length ? (
-            <span key="pay" className="flex flex-col gap-0.5">
-              {o.payments.map((p) => (
-                <span key={p.no} className="flex items-center gap-2 text-xs">
-                  <span className="font-mono">{p.no}</span>
-                  <span className="text-muted-foreground">
-                    {p.method} · {p.at}
-                  </span>
-                  <span className="tabular-nums">{fmtMoney(p.amount)}</span>
-                  <span className={p.state === "已到账" ? "text-emerald-700" : "text-amber-700"}>
-                    {p.state}
-                  </span>
-                </span>
-              ))}
-            </span>
-          ) : (
-            "—"
-          ),
-        ],
-        ["应结金额", fmtMoney(settleAmount(o))],
-      ],
-    },
-    {
-      title: "交易方",
-      rows: [
-        ["商家（出租方）", o.seller],
-        ["所属店铺", o.shop],
-        ["承租方", o.buyer],
-        ["服务商", o.provider ?? "—"],
-      ],
-    },
-    {
-      title: "交付",
-      rows: [
-        ["使用地点", o.address],
-        ["进场运费", o.freight ? fmtMoney(o.freight) : "免运费"],
-        ["承运信息", [o.shipCompany, o.logistics].filter(Boolean).join(" · ") || "—"],
-        ["验收说明", o.deductionNote ?? "—"],
-      ],
-    },
-  ];
 
   return (
     <div className="flex flex-col gap-4">
@@ -1670,19 +1667,6 @@ function RentOrders({ role }: { role: OrderRole }) {
           }
           onClose={() => setDialog(null)}
           onConfirm={(v) => run(dialogRow, dialog.action, v)}
-        />
-      )}
-      {detailRow && (
-        <DetailModal
-          title={`租赁订单 ${detailRow.id}`}
-          status={
-            <Tag className={rentStatusMeta[detailRow.status].className}>
-              {rentStatusMeta[detailRow.status].label}
-            </Tag>
-          }
-          sections={detailSections(detailRow)}
-          timeline={detailRow.timeline}
-          onClose={() => setDetailId(null)}
         />
       )}
       <Toast message={toast} />

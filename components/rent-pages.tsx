@@ -9,6 +9,7 @@ import {
   CalendarRange,
   CheckCircle2,
   CreditCard,
+  FileCheck,
   FileSignature,
   FileText,
   Landmark,
@@ -36,7 +37,9 @@ import {
 } from "@/components/sale-page-shared";
 import {
   TODAY,
+  collectorName,
   daysBetween,
+  depositStateOf,
   depositTotal,
   fmtMoney,
   pendingPayment,
@@ -813,7 +816,9 @@ export function RentReconcilePage({
   const [end, setEnd] = useState(() =>
     redo && latest.periodEnd ? latest.periodEnd : addMonths(defaultStart, 1),
   );
-  const [withDeposit, setWithDeposit] = useState(prepay && first);
+  // 押金已于签约后单独缴纳，仅当押金尚未收讫时才允许随首期对账单一并收取
+  const depositOpen = depositStateOf(o) === "待缴纳";
+  const [withDeposit, setWithDeposit] = useState(prepay && first && depositOpen);
   const [withFreight, setWithFreight] = useState(first && o.freight > 0);
   const [withDeduction, setWithDeduction] = useState(
     settling && (o.deduction ?? 0) > 0,
@@ -971,13 +976,14 @@ export function RentReconcilePage({
                   <input
                     type="checkbox"
                     checked={withDeposit}
+                    disabled={!depositOpen}
                     onChange={(e) => setWithDeposit(e.target.checked)}
                     className="size-3.5 accent-[#1890ff]"
                   />
                   收取押金
                   <span className="text-xs text-muted-foreground">
                     {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.deposit)}
-                    {prepay ? "" : " · 后付订单通常不收押金"}
+                    {depositOpen ? "" : ` · 押金已于签约后单独${depositStateOf(o) ?? "收取"}，不再随租金收取`}
                   </span>
                 </span>
                 <span className={cn("tabular-nums", !withDeposit && "text-muted-foreground")}>
@@ -1373,19 +1379,24 @@ const RECEIVER = {
 export function RentPayPage({
   order: o,
   skipReconcile,
+  deposit = false,
   onBack,
   onSubmit,
 }: {
   order: RentOrder;
   /** 免对账直接付款 */
   skipReconcile?: boolean;
+  /** 押金缴纳模式：签约后单独缴纳押金，金额为押金合计 */
+  deposit?: boolean;
   onBack: () => void;
   onSubmit: (v: RentPaySubmit) => void;
 }) {
   const s = o.statements?.[o.statements.length - 1];
-  const amount = skipReconcile
-    ? settleAmount(o) + (o.payTerm === "先款后货" ? o.freight : 0)
-    : (o.statementAmount ?? s?.amount ?? settleAmount(o));
+  const amount = deposit
+    ? depositTotal(o)
+    : skipReconcile
+      ? settleAmount(o) + (o.payTerm === "先款后货" ? o.freight : 0)
+      : (o.statementAmount ?? s?.amount ?? settleAmount(o));
   const [method, setMethod] = useState<PayMethod>(
     o.payMethod === "账期结算" ? "对公转账" : o.payMethod,
   );
@@ -1395,12 +1406,17 @@ export function RentPayPage({
   const [note, setNote] = useState("");
   const online = method === "在线支付";
   const valid = payer.trim() && (online || ref.trim());
+  const collector = collectorName(o);
+  const collectorTitle = o.provider ? "服务商" : "商家";
+  const afterDepositLabel = o.payTerm === "先款后货" ? "待对账（首期租金）" : "待发货";
 
-  const title = skipReconcile
-    ? "支付租金与押金（免对账）"
-    : o.payTerm === "先款后货"
-      ? "支付租金与押金"
-      : "支付租金";
+  const title = deposit
+    ? "缴纳押金"
+    : skipReconcile
+      ? "支付租金（免对账）"
+      : o.payTerm === "先款后货"
+        ? "支付首期租金"
+        : "支付租金";
 
   return (
     <div className="flex flex-col gap-4">
@@ -1409,12 +1425,54 @@ export function RentPayPage({
         <div className="flex flex-col gap-4">
           <RentOrderInfoCard order={o} />
 
-          <Card title="付款依据">
-            {skipReconcile ? (
+          <Card title={deposit ? "押金依据" : "付款依据"}>
+            {deposit ? (
+              <>
+                <div className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+                  <FileCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  <span>
+                    租赁合同 <span className="font-mono">{o.contractNo}</span> 已由双方
+                    {o.contractSign === "线上" ? "电子签署" : "线下签署并确认"}
+                    ，请按合同约定缴纳押金。押金由{collectorTitle}代为保管，归还验收后无息退还。
+                  </span>
+                </div>
+                <div className="overflow-hidden rounded border border-border">
+                  <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+                    <span>租赁物</span>
+                    <span className="text-right">数量</span>
+                    <span className="text-right">押金标准</span>
+                    <span className="text-right">押金小计</span>
+                  </div>
+                  <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{o.goods.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">{o.goods.spec}</span>
+                    </span>
+                    <span className="text-right tabular-nums">
+                      {o.quantity.toLocaleString()} {o.goods.unit}
+                    </span>
+                    <span className="text-right tabular-nums">
+                      {fmtRate(o.deposit)} / {o.goods.unit}
+                    </span>
+                    <span className="text-right font-medium tabular-nums">{fmtMoney(amount)}</span>
+                  </div>
+                </div>
+                <InfoGrid
+                  rows={[
+                    ["合同编号", <span key="no" className="font-mono">{o.contractNo ?? "—"}</span>],
+                    ["签署方式", o.contractSign ?? "—"],
+                    ["收款方", `${collector}（${collectorTitle}）`],
+                    ["业务类型", o.provider ? "委托租赁 · 服务商收款" : "自营租赁 · 商家收款"],
+                    ["退还约定", "归还验收后 3 个工作日内无息退还，损耗按合同折价扣除"],
+                    ["缴纳后", afterDepositLabel],
+                  ]}
+                />
+              </>
+            ) : skipReconcile ? (
               <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span>
-                  未经对账直接付款，金额按「全租期租金 + 押金 + 进场运费」计算，付款后订单标记为「免对账」。
+                  未经对账直接付款，金额按「全租期租金 + 进场运费」计算（押金已单独缴纳），付款后订单标记为「免对账」。
                 </span>
               </div>
             ) : (
@@ -1424,7 +1482,7 @@ export function RentPayPage({
                   ["对账周期", s?.period ?? "—"],
                   ["确认时间", s?.repliedAt ?? "—"],
                   ["付款期限", s?.settleDue ?? "—"],
-                  ["收款方", o.provider ?? o.seller],
+                  ["收款方", `${collector}（${collectorTitle}）`],
                   ["金额构成", s?.note ?? "—"],
                 ]}
               />
@@ -1444,8 +1502,8 @@ export function RentPayPage({
                 active={!online}
                 icon={Landmark}
                 title="对公转账"
-                desc="线下向收款账户转账后登记付款流水，出租方确认到账后订单进入下一环节。"
-                onClick={() => setMethod("对公转���")}
+                desc={`线下向收款账户转账后登记付款流水，${collectorTitle}确认到账后订单进入下一环节。`}
+                onClick={() => setMethod("对公转账")}
               />
             </div>
             {online ? (
@@ -1493,24 +1551,33 @@ export function RentPayPage({
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
-          <Card title="付款摘要">
+          <Card title={deposit ? "押金摘要" : "付款摘要"}>
             <InfoGrid
               cols={2}
               rows={[
                 ["支付方式", online ? `在线支付 · ${channel}` : "对公转账"],
-                ["收款方", o.provider ?? o.seller],
-                ["依据", skipReconcile ? "免对账" : (s?.no ?? "—")],
-                ["付款后", o.payTerm === "先款后货" ? "待出租方发货" : "订单完成"],
+                ["收款方", collector],
+                ["依据", deposit ? (o.contractNo ?? "租赁合同") : skipReconcile ? "免对账" : (s?.no ?? "—")],
+                [
+                  deposit ? "缴纳后" : "付款后",
+                  deposit
+                    ? afterDepositLabel
+                    : o.payTerm === "先款后货"
+                      ? "待出租方发货"
+                      : "订单完成",
+                ],
               ]}
             />
             <div className="flex items-baseline justify-between border-t border-border pt-3">
-              <span className="text-xs text-muted-foreground">应付金额</span>
+              <span className="text-xs text-muted-foreground">
+                {deposit ? "应缴押金" : "应付金额"}
+              </span>
               <span className="text-lg font-semibold tabular-nums">{fmtMoney(amount)}</span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {online
-                ? "支付成功后自动确认到账，无需出租方再次确认。"
-                : "登记后付款状态为「待确认」，出租方确认到账后订单进入下一环节。"}
+                ? `支付成功后自动确认到账，无需${collectorTitle}再次确认。`
+                : `登记后状态为「待确认」，${collectorTitle}确认到账后订单进入下一环节。`}
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -1520,7 +1587,11 @@ export function RentPayPage({
                   onSubmit({ amount, method, channel: online ? channel : undefined, payer: payer.trim(), ref: ref.trim(), note })
                 }
               >
-                {online ? `立即支付 ${fmtMoney(amount)}` : "登记转账信息"}
+                {online
+                  ? `${deposit ? "立即缴纳" : "立即支付"} ${fmtMoney(amount)}`
+                  : deposit
+                    ? "登记押金转账"
+                    : "登记转账信息"}
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消
@@ -1546,16 +1617,25 @@ export type RentConfirmPaySubmit = {
 
 export function RentConfirmPayPage({
   order: o,
+  deposit = false,
   onBack,
   onSubmit,
 }: {
   order: RentOrder;
+  /** 押金确认模式：确认承租方缴纳的押金收讫 */
+  deposit?: boolean;
   onBack: () => void;
   onSubmit: (v: RentConfirmPaySubmit) => void;
 }) {
-  const pending = pendingPayment(o);
-  const s = o.statements?.[o.statements.length - 1];
-  const expected = o.statementAmount ?? s?.amount ?? settleAmount(o);
+  const pending = deposit
+    ? o.depositPayment?.state === "待确认"
+      ? o.depositPayment
+      : undefined
+    : pendingPayment(o);
+  const s = deposit ? undefined : o.statements?.[o.statements.length - 1];
+  const expected = deposit
+    ? depositTotal(o)
+    : (o.statementAmount ?? s?.amount ?? settleAmount(o));
   const [amount, setAmount] = useState(String(pending?.amount ?? expected));
   const [receivedAt, setReceivedAt] = useState(TODAY);
   const [ref, setRef] = useState(pending?.ref ?? "");
@@ -1563,33 +1643,70 @@ export function RentConfirmPayPage({
   const received = Number(amount) || 0;
   const diff = received - expected;
   const valid = received > 0 && receivedAt && (diff === 0 || note.trim());
+  const collectorTitle = o.provider ? "服务商" : "商家";
 
-  const statusAfter = o.payTerm === "先款后货" ? "待发货" : "已完成";
+  const statusAfter = deposit
+    ? o.payTerm === "先款后货"
+      ? "待对账"
+      : "待发货"
+    : o.payTerm === "先款后货"
+      ? "待发货"
+      : "已完成";
 
   return (
     <div className="flex flex-col gap-4">
-      <RentPageBar title="确认收款" order={o} onBack={onBack} />
+      <RentPageBar title={deposit ? "确认押金" : "确认收款"} order={o} onBack={onBack} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <RentOrderInfoCard order={o} />
 
-          <Card title="承租方付款信息">
+          {deposit && (
+            <Card title="押金依据">
+              <div className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+                <FileCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  租赁合同 <span className="font-mono">{o.contractNo}</span> 已由双方签署生效，
+                  {o.provider ? "本单为委托租赁，押金由服务商收取并确认；" : "本单为自营租赁，押金由商家收取并确认；"}
+                  确认收讫后订单转「{statusAfter}」。
+                </span>
+              </div>
+              <InfoGrid
+                rows={[
+                  ["合同编号", <span key="no" className="font-mono">{o.contractNo ?? "—"}</span>],
+                  [
+                    "押金标准",
+                    `${fmtRate(o.deposit)} / ${o.goods.unit} × ${o.quantity.toLocaleString()} ${o.goods.unit}`,
+                  ],
+                  ["应收押金", fmtMoney(expected)],
+                  ["收款方", `${collectorName(o)}（${collectorTitle}）`],
+                ]}
+              />
+            </Card>
+          )}
+
+          <Card title={deposit ? "承租方缴纳信息" : "承租方付款信息"}>
             {pending ? (
               <InfoGrid
                 rows={[
-                  ["付款单号", <span key="no" className="font-mono">{pending.no}</span>],
+                  [deposit ? "押金单号" : "付款单号", <span key="no" className="font-mono">{pending.no}</span>],
                   ["付款方式", pending.method],
                   ["付款时间", pending.at],
-                  ["付款金额", fmtMoney(pending.amount)],
+                  [deposit ? "缴纳金额" : "付款金额", fmtMoney(pending.amount)],
                   ["转账流水号", <span key="ref" className="font-mono">{pending.ref ?? "—"}</span>],
-                  ["对应对账单", <span key="st" className="font-mono">{pending.statementNo ?? "—"}</span>],
+                  ...(deposit
+                    ? []
+                    : ([
+                        ["对应对账单", <span key="st" className="font-mono">{pending.statementNo ?? "—"}</span>],
+                      ] as [string, React.ReactNode][])),
                 ]}
               />
             ) : (
               <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span>
-                  承租方尚未在线登记付款。若已通过线下渠道收到款项，可在下方登记实收信息并确认收款。
+                  {deposit
+                    ? "承租方尚未在线登记押金缴纳。若已通过线下渠道收到押金，可在下方登记实收信息并确认收讫。"
+                    : "承租方尚未在线登记付款。若已通过线下渠道收到款项，可在下方登记实收信息并确认收款。"}
                 </span>
               </div>
             )}
@@ -1597,7 +1714,7 @@ export function RentConfirmPayPage({
 
           <Card title="到账登记">
             <div className="grid gap-4 sm:grid-cols-2">
-              <DialogField label="应收金额">
+              <DialogField label={deposit ? "应收押金" : "应收金额"}>
                 <ReadonlyField>
                   {fmtMoney(expected)}
                   {s && <span className="ml-2 font-mono text-xs text-muted-foreground">{s.no}</span>}
@@ -1643,9 +1760,13 @@ export function RentConfirmPayPage({
               </span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {o.payTerm === "先款后货"
-                ? "确认到账后订单转「待发货」，请及时安排材料出场。"
-                : "确认到账后本期租金结清；租赁中的订单可继续按期对账。"}
+              {deposit
+                ? o.payTerm === "先款后货"
+                  ? "确认押金收讫后订单转「待对账」，可向承租方发起首期租金对账。"
+                  : "确认押金收讫后订单转「待发货」，请安排租赁物出场。"
+                : o.payTerm === "先款后货"
+                  ? "确认到账后订单转「待发货」，请及时安排材料出场。"
+                  : "确认到账后本期租金结清；租赁中的订单可继续按期对账。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -1653,7 +1774,7 @@ export function RentConfirmPayPage({
                 disabled={!valid}
                 onClick={() => onSubmit({ amount: received, receivedAt, ref: ref.trim(), note })}
               >
-                确认收款 {fmtMoney(received)}
+                {deposit ? "确认押金收讫" : "确认收款"} {fmtMoney(received)}
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消

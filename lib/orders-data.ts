@@ -154,6 +154,7 @@ type OrderBase = {
 
 export type RentStatus =
   | "negotiating"
+  | "toDeposit"
   | "toReconcile"
   | "unpaid"
   | "toShip"
@@ -167,8 +168,10 @@ export type RentStatus =
 /**
  * 租赁订单。与销售共用合同 / 对账 / 支付三段流程，差异在于：
  * - 计价按「数量 × 日租金 × 租期天数」，并额外收取押金（归还验收后退还）；
- * - 先款后货 = 预付：对账（首期租金 + 押金）→ 付款 → 发货 → 起租；
- *   货到付款 = 后付：发货 → 起租 → 租赁中按期对账 → 归还验收 → 尾款对账 → 付款；
+ * - 押金环节：双方签署合同后，承租方缴纳押金 → 收款方确认收讫，订单才进入对账 / 发货。
+ *   收款方由业务类型决定：委托租赁（有服务商）由服务商确认，自营租赁由商家确认，租金同理；
+ * - 先款后货 = 预付：押金 → 对账（首期租金）→ 付款 → 发货 → 起租；
+ *   货到付款 = 后付：押金 → 发货 → 起租 → 租赁中按期对账 → 归还验收 → 尾款对账 → 付款；
  * - 对账单按租期分期（按月 / 按季度），期末验收时扣除损耗后结清。
  */
 export type RentOrder = OrderBase & {
@@ -178,6 +181,12 @@ export type RentOrder = OrderBase & {
   shop: string;
   /** 押金单价（元/单位） */
   deposit: number;
+  /** 押金环节状态；未设置时按订单状态推断（见 depositStateOf） */
+  depositState?: DepositState;
+  /** 押金缴纳记录 */
+  depositPayment?: Payment;
+  /** 押金退还时间 */
+  depositRefundedAt?: string;
   startDate: string;
   dueDate: string;
   returnDate?: string;
@@ -210,6 +219,34 @@ export type RentOrder = OrderBase & {
 /** 买/租方已登记、等待出租方确认到账的付款 */
 export function pendingPayment(o: { payments?: Payment[] }) {
   return o.payments?.find((p) => p.state === "待确认");
+}
+
+export type DepositState = "待缴纳" | "待确认" | "已收讫" | "已退还";
+
+/** 押金环节状态：显式字段优先，否则按订单所处阶段推断 */
+export function depositStateOf(o: RentOrder): DepositState | undefined {
+  if (o.depositState) return o.depositState;
+  if (o.status === "cancelled") return undefined;
+  if (o.status === "negotiating" || o.status === "toDeposit") return "待缴纳";
+  if (o.status === "done") return "已退还";
+  return "已收讫";
+}
+
+/**
+ * 押金与租金的收款方：委托租赁（有服务商参与）由服务商收款并确认，
+ * 自营租赁由商家收款并确认。
+ */
+export function collectorRole(o: { provider?: string }): OrderRole {
+  return o.provider ? "provider" : "seller";
+}
+
+export function collectorName(o: { seller: string; provider?: string }) {
+  return o.provider ?? o.seller;
+}
+
+/** 押金确认收讫后的下一状态 */
+export function afterDeposit(o: RentOrder): RentStatus {
+  return o.payTerm === "先款后货" ? "toReconcile" : "toShip";
 }
 
 export type SaleStatus =
@@ -379,6 +416,7 @@ export const payTermOptions: PayTerm[] = ["先款后货", "货到付款"];
 
 export const rentStatusOrder: RentStatus[] = [
   "negotiating",
+  "toDeposit",
   "toReconcile",
   "unpaid",
   "toShip",
@@ -391,6 +429,7 @@ export const rentStatusOrder: RentStatus[] = [
 ];
 export const rentStatusMeta: Record<RentStatus, Meta> = {
   negotiating: { label: "议价中", className: violet },
+  toDeposit: { label: "待缴押金", className: orange },
   toReconcile: { label: "待对账", className: teal },
   unpaid: { label: "待付款", className: amber },
   toShip: { label: "待发货", className: blue },
@@ -632,10 +671,11 @@ export function providerSettleView(o: SaleOrder): {
 }
 
 /** 应结算总额：租赁为租金 + 押金 − 损耗；销售为货款 + 运费 */
+/** 租金应结金额（押金于签约后单独缴纳，不计入） */
 export function settleAmount(o: RentOrder | SaleOrder) {
   if (o.kind === "sale") return saleAmount(o);
   return o.payTerm === "先款后货"
-    ? rentAmount(o) + depositTotal(o)
+    ? rentAmount(o)
     : rentAmount(o) - (o.deduction ?? 0);
 }
 
@@ -808,6 +848,103 @@ export const rentOrdersData: RentOrder[] = [
       {
         at: "2024-11-02 15:05",
         label: "承租方再次出价 ¥0.045/根/天，待商家处理",
+        by: "买/租方",
+      },
+    ],
+  },
+  // 服务商代理（委托租赁）· 预付 · 待缴押金：合同已签署，承租方已对公转账押金，待服务商确认收讫
+  {
+    kind: "rent",
+    id: "RO2024110102",
+    shop: "苏州分公司模板租赁店",
+    status: "toDeposit",
+    payTerm: "先款后货",
+    goods: G.support,
+    quantity: 40,
+    seller: DEMO.seller,
+    provider: DEMO.provider,
+    buyer: DEMO.buyer,
+    basePrice: 10,
+    unitPrice: 11.2,
+    deposit: 3000,
+    freight: 4800,
+    startDate: "2024-11-12",
+    dueDate: "2025-03-11",
+    address: ADDR.nanjing,
+    payMethod: "对公转账",
+    invoice: "待开票",
+    contractNo: "HT-2024-1101-02",
+    contractSign: "线上",
+    contractState: "已签署",
+    depositState: "待确认",
+    depositPayment: {
+      no: "YJ2024110102-01",
+      amount: 120000,
+      method: "对公转账",
+      at: "2024-11-02 10:30",
+      ref: "ICBC2024110200087",
+      state: "待确认",
+    },
+    remark: "基坑支护工程，需在 11 月 12 日前进场",
+    createdAt: "2024-11-01 09:40",
+    updatedAt: "2024-11-02 10:30",
+    timeline: [
+      { at: "2024-11-01 09:40", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-11-01 11:00",
+        label: "服务商发起线上租赁合同，待承租方电子签署",
+        by: "服务商",
+        note: "HT-2024-1101-02",
+      },
+      {
+        at: "2024-11-01 16:20",
+        label: "承租方完成电子签署，租赁合同生效，待缴纳押金",
+        by: "买/租方",
+      },
+      {
+        at: "2024-11-02 10:30",
+        label: "承租方对公转账缴纳押金 ¥120,000，等待服务商确认收讫",
+        by: "买/租方",
+        note: "ICBC2024110200087",
+      },
+    ],
+  },
+  // 商家自营 · 后付 · 待缴押金：线下合同已确认，承租方尚未缴纳押金
+  {
+    kind: "rent",
+    id: "RO2024103103",
+    shop: "苏州分公司模板租赁店",
+    status: "toDeposit",
+    payTerm: "货到付款",
+    goods: G.scaffold,
+    quantity: 1500,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.05,
+    deposit: 18,
+    freight: 2600,
+    startDate: "2024-11-10",
+    dueDate: "2025-02-08",
+    address: ADDR.hangzhou,
+    payMethod: "对公转账",
+    invoice: "待开票",
+    contractNo: "HT-2024-1031-03",
+    contractSign: "线下",
+    contractState: "已签署",
+    depositState: "待缴纳",
+    createdAt: "2024-10-31 14:10",
+    updatedAt: "2024-11-01 09:15",
+    timeline: [
+      { at: "2024-10-31 14:10", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-31 17:30",
+        label: "商家登记线下签署的租赁合同，待承租方确认",
+        by: "商家",
+        note: "HT-2024-1031-03",
+      },
+      {
+        at: "2024-11-01 09:15",
+        label: "承租方确认线下租赁合同，合同归档生效，待缴纳押金",
         by: "买/租方",
       },
     ],
