@@ -12,6 +12,8 @@ import {
   FileText,
   Landmark,
   Paperclip,
+  Store,
+  Truck,
   Upload,
   XCircle,
 } from "lucide-react";
@@ -45,6 +47,7 @@ import {
   type PayMethod,
   type PayTerm,
   type RentOrder,
+  type ShipMode,
   type Statement,
   type StatementCycle,
   type StatementState,
@@ -262,7 +265,7 @@ const RENT_TEMPLATES: RentContractTemplate[] = [
     id: "T-RENT-POSTPAY",
     name: "周转材料租赁合同（后付）",
     payTerm: "货到付款",
-    desc: "出租方先发货，承租方签收起租后按对账周期结算租金，归还验收后结清尾款并退还押金。",
+    desc: "出租方先发货，���租方签收起租后按对账周期结算租金，归还验收后结清尾款并退还押金。",
     clauses: [
       "出租方在合同生效后 5 个工作日内发货，材料到场经承租方签收之日起计租",
       "租金按对账周期结算，承租方在收到对账单后 3 个工作日内确认、7 个工作日内付清",
@@ -438,7 +441,7 @@ export function RentContractPage({
                   <DialogField
                     label="合同扫描件"
                     required
-                    hint="支持 PDF / JPG / PNG，需含双方盖章页"
+                    hint="支持 PDF / JPG / PNG，��含双方盖章页"
                   >
                     {file ? (
                       <div className="flex h-9 items-center justify-between rounded border border-border bg-background px-3 text-sm">
@@ -880,7 +883,7 @@ export function RentReconcilePage({
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
                 承租方对 {latest.no} 提出异议：{latest.reply}
-                。请核对后重新发送对账单。
+                。请核对后重新发送对账单���
               </span>
             </div>
           )}
@@ -1650,6 +1653,253 @@ export function RentConfirmPayPage({
                 onClick={() => onSubmit({ amount: received, receivedAt, ref: ref.trim(), note })}
               >
                 确认收款 {fmtMoney(received)}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 商家：发货（租赁物出场）
+ * ===================================================================== */
+
+export type RentShipSubmit = {
+  no: string;
+  mode: ShipMode;
+  company: string;
+  logisticsNo: string;
+  shippedAt: string;
+  arriveAt: string;
+  contact: string;
+  phone: string;
+  note: string;
+};
+
+export function RentShipPage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentShipSubmit) => void;
+}) {
+  const [no, setNo] = useState(`FH${o.id.slice(2)}`);
+  const [mode, setMode] = useState<ShipMode>("物流配送");
+  const [company, setCompany] = useState(o.shipCompany ?? "");
+  const [logisticsNo, setLogisticsNo] = useState("");
+  const [shippedAt, setShippedAt] = useState(TODAY);
+  const [arriveAt, setArriveAt] = useState(o.startDate);
+  const [contact, setContact] = useState("");
+  const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
+
+  const isPickup = mode === "买方自提";
+  const lateStart = arriveAt > o.startDate;
+  const valid =
+    no.trim().length > 0 &&
+    company.trim().length > 0 &&
+    logisticsNo.trim().length > 0 &&
+    shippedAt.length > 0 &&
+    arriveAt.length > 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title="发货" order={o} onBack={onBack} />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          <Card title="出场明细">
+            <div className="overflow-hidden rounded border border-border">
+              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+                <span>租赁物</span>
+                <span className="text-right">租赁数量</span>
+                <span className="text-right">本次出场</span>
+                <span className="text-right">约定起租日</span>
+              </div>
+              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{o.goods.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{o.goods.spec}</span>
+                  <span className="truncate font-mono text-[11px] text-muted-foreground">
+                    {o.goods.code}
+                  </span>
+                </span>
+                <span className="text-right tabular-nums">
+                  {o.quantity.toLocaleString()} {o.goods.unit}
+                </span>
+                <span className="text-right tabular-nums">
+                  {o.quantity.toLocaleString()} {o.goods.unit}
+                </span>
+                <span className="text-right tabular-nums">{o.startDate}</span>
+              </div>
+              <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+                <span>租赁物整单出场，承租方确认收货当日开始计租</span>
+                <span>
+                  在押押金{" "}
+                  <span className="text-sm font-semibold text-foreground">
+                    {fmtMoney(depositTotal(o))}
+                  </span>
+                </span>
+              </div>
+            </div>
+            {lateStart && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
+              >
+                <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                预计到场日期晚于约定起租日 {o.startDate}，请提前与承租方确认
+              </div>
+            )}
+          </Card>
+
+          <Card title="物流信息">
+            <div role="radiogroup" aria-label="发货方式" className="flex flex-col gap-3 sm:flex-row">
+              <ModeOption
+                active={mode === "物流配送"}
+                icon={Truck}
+                title="物流配送"
+                desc="由商家委托物流公司或自有车辆送至承租方使用地点，登记车辆与运单号。"
+                onClick={() => setMode("物流配送")}
+              />
+              <ModeOption
+                active={mode === "买方自提"}
+                icon={Store}
+                title="承租方自提"
+                desc="承租方凭提货单号到商家仓库自提，登记提货仓库与提货单号。"
+                onClick={() => setMode("买方自提")}
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <DialogField label="发货单号" required>
+                <DialogInput label="发货单号" value={no} onChange={setNo} />
+              </DialogField>
+              <DialogField label="发货日期" required>
+                <input
+                  type="date"
+                  aria-label="发货日期"
+                  value={shippedAt}
+                  onChange={(e) => setShippedAt(e.target.value)}
+                  className={cn(INPUT_CLS, "tabular-nums")}
+                />
+              </DialogField>
+              <DialogField label={isPickup ? "提货仓库" : "物流公司 / 车辆"} required>
+                <DialogInput
+                  label={isPickup ? "提货仓库" : "物流公司 / 车辆"}
+                  value={company}
+                  onChange={setCompany}
+                  placeholder={isPickup ? "如：上海青浦仓" : "如：德邦物流 或 自有车队"}
+                />
+              </DialogField>
+              <DialogField label={isPickup ? "提货单号" : "物流单号 / 车牌"} required>
+                <DialogInput
+                  label={isPickup ? "提货单号" : "物流单号 / 车牌"}
+                  value={logisticsNo}
+                  onChange={setLogisticsNo}
+                  placeholder={isPickup ? "请输入提货单号" : "如：沪A·D1286 或 运单号"}
+                />
+              </DialogField>
+              <DialogField label="预计到场日期" required hint="承租方据此安排卸车与验收">
+                <input
+                  type="date"
+                  aria-label="预计到场日期"
+                  value={arriveAt}
+                  onChange={(e) => setArriveAt(e.target.value)}
+                  className={cn(INPUT_CLS, "tabular-nums")}
+                />
+              </DialogField>
+              <DialogField label="发货联系人" hint="随车 / 仓库联系人">
+                <DialogInput
+                  label="发货联系人"
+                  value={contact}
+                  onChange={setContact}
+                  placeholder="请输入姓名"
+                />
+              </DialogField>
+              <DialogField label="联系电话">
+                <DialogInput
+                  label="联系电话"
+                  value={phone}
+                  onChange={setPhone}
+                  placeholder="请输入手机号"
+                />
+              </DialogField>
+              <DialogField label={isPickup ? "承租方" : "使用地点"}>
+                <ReadonlyField>
+                  <span className="truncate">{isPickup ? o.buyer : o.address}</span>
+                </ReadonlyField>
+              </DialogField>
+              <div className="sm:col-span-2">
+                <DialogField label="备注">
+                  <textarea
+                    aria-label="备注"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={3}
+                    placeholder="补充装车、到场时间、卸货要求等"
+                    className={TEXTAREA_CLS}
+                  />
+                </DialogField>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="发货摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["发货单号", <span key="no" className="font-mono">{no || "—"}</span>],
+                ["发货方式", isPickup ? "承租方自提" : "物流配送"],
+                ["发货日期", shippedAt || "—"],
+                ["预计到场", arriveAt || "—"],
+                [isPickup ? "提货仓库" : "物流公司", company || "—"],
+                [
+                  isPickup ? "提货单号" : "物流单号",
+                  <span key="ln" className="font-mono">{logisticsNo || "—"}</span>,
+                ],
+                ["出场数量", `${o.quantity.toLocaleString()} ${o.goods.unit}`],
+                ["约定起租日", o.startDate],
+              ]}
+            />
+            <div className="flex flex-col gap-1 border-t border-border pt-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-muted-foreground">全租期租金</span>
+                <span className="text-lg font-semibold tabular-nums">{fmtMoney(rentAmount(o))}</span>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              确认后订单状态变为「已发货」，承租方确认收货后开始计租，进入「租赁中」。
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit({
+                    no: no.trim(),
+                    mode,
+                    company: company.trim(),
+                    logisticsNo: logisticsNo.trim(),
+                    shippedAt,
+                    arriveAt,
+                    contact: contact.trim(),
+                    phone: phone.trim(),
+                    note: note.trim(),
+                  })
+                }
+              >
+                确认发货
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消

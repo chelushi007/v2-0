@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FileText } from "lucide-react";
 import { ActionLink, bizMeta } from "@/components/goods-list";
 import { Select } from "@/components/shop-form-fields";
 import { SaleDetailPage } from "@/components/sale-order-detail";
@@ -19,6 +18,7 @@ import {
   RentContractPage,
   RentPayPage,
   RentReconcilePage,
+  RentShipPage,
   RentStatementConfirmPage,
   RentStatementTag,
 } from "@/components/rent-pages";
@@ -114,6 +114,7 @@ const RENT_PAGE_KINDS = [
   "pay",
   "payDirect",
   "confirmPaid",
+  "ship",
 ] as const;
 type RentPageKind = (typeof RENT_PAGE_KINDS)[number];
 
@@ -291,7 +292,7 @@ function addBargain(
   return { bargains: [...(x.bargains ?? []), { ...b, at: nowStamp() }] };
 }
 
-/** 对账与付款环节：先款后货在下单后、货到付款在交付后进入；买/租方可对账后付款，也可跳过对账直接付款 */
+/** 对账与付款环节：先款后货在下单后、货到付款在交付后进入；买/租方可对账后付款，也可跳过对���直接付款 */
 function replyStatement(
   x: RentOrder | SaleOrder,
   state: StatementState,
@@ -493,18 +494,6 @@ function Summary({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ContractLink({ no }: { no?: string }) {
-  if (!no) return null;
-  return (
-    <ActionLink>
-      <span className="inline-flex items-center gap-1">
-        <FileText className="size-3" aria-hidden />
-        合同
-      </span>
-    </ActionLink>
-  );
-}
-
 /* =====================================================================
  * 租赁订单
  * ===================================================================== */
@@ -543,19 +532,9 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
   });
 
   if (s !== "cancelled" && s !== "done") {
-    if (lessor && !o.contractNo) list.push(page("contract", "发起合同", "合同"));
-    if (o.contractState === "待签署") {
-      if (role === "buyer") list.push(page("sign", "确认合同", "合同"));
-      else
-        list.push({
-          id: "urgeSign",
-          group: "合同",
-          label: "催签合同",
-          instant: true,
-          apply: (x) => withEvent(x, `${by}催促承租方签署合同`, by, x.contractNo),
-          toast: () => "已发送签署提醒",
-        });
-    }
+    if (lessor && !o.contractNo) list.push(page("contract", "发��合同", "合同"));
+    if (o.contractState === "待签署" && role === "buyer")
+      list.push(page("sign", "确认合同", "合同"));
   }
 
   // 预付：下单后对账首期；租赁中按月 / 按季度对账后续期；后付在验收后再做尾款对账
@@ -690,25 +669,13 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
   if (role === "seller" || role === "provider") {
     if (s === "toShip") {
       if (role === "seller")
+        // 发货在本地页面（RentShipPage）中完成，此处仅声明入口
         list.push({
           id: "ship",
           label: "发货",
-          fields: [
-            {
-              key: "logistics",
-              label: "承运信息",
-              placeholder: "车牌 / 司机 / 联系电话",
-              required: true,
-            },
-          ],
-          apply: (x, v) =>
-            withEvent(
-              { ...x, status: "shipped", logistics: v.logistics },
-              "商家发货",
-              by,
-              v.logistics,
-            ),
-          toast: () => "已发货",
+          instant: true,
+          apply: (x) => x,
+          toast: () => "",
         });
       else
         list.push({
@@ -727,56 +694,32 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
         apply: (x) => withEvent(x, `${by}提醒承租方归还`, by),
         toast: () => "已发送归还提醒",
       });
-    if (s === "returning")
+    // 收回即完成清点：预付退还押金并完结，后付转入尾款对账
+    if (s === "returning" || s === "checking")
       list.push({
         id: "collect",
         label: "确认收回",
         confirmLabel: "确认收回",
-        apply: (x) =>
-          withEvent(
-            { ...x, status: "checking", returnDate: TODAY },
-            `${by}确认收回，待验收`,
-            by,
-          ),
-        toast: () => "已确认收回",
-      });
-    if (s === "checking")
-      list.push({
-        id: "settle",
-        label: o.payTerm === "先款后货" ? "验收并退押金" : "验收",
-        fields: [
-          {
-            key: "deduction",
-            label: "损耗扣款",
-            type: "number",
-            prefix: "¥",
-            initial: "0",
-          },
-          { key: "note", label: "验收说明" },
-        ],
-        apply: (x, v) => {
-          const d = Number(v.deduction) || 0;
+        apply: (x) => {
           const next = {
             ...x,
             status: afterDelivered(x),
-            deduction: d,
-            deductionNote: v.note || undefined,
             returnDate: x.returnDate ?? TODAY,
             reconcile:
               x.payTerm === "货到付款" ? ("待对账" as const) : x.reconcile,
           };
-          const label =
+          return withEvent(
+            next,
             x.payTerm === "先款后货"
-              ? d > 0
-                ? `验收完成，扣除损耗 ${fmtMoney(d)} 后退还押金`
-                : "验收完成，全额退还押金"
-              : `验收完成，应收租金 ${fmtMoney(settleAmount(next))}`;
-          return withEvent(next, label, by, v.note);
+              ? `${by}确认收回，退还押金 ${fmtMoney(depositTotal(x))}`
+              : `${by}确认收回，应收租金 ${fmtMoney(settleAmount(next))}，待对账`,
+            by,
+          );
         },
         toast: (x) =>
           x.payTerm === "先款后货"
-            ? `退还押金 ${fmtMoney(depositTotal(x) - (x.deduction ?? 0))}`
-            : "验收完成，待对账",
+            ? `已收回，退还押金 ${fmtMoney(depositTotal(x))}`
+            : "已收回，待对账",
       });
   }
   return list;
@@ -1098,12 +1041,7 @@ function RentOrders({ role }: { role: OrderRole }) {
               return setPage({ id: o.id, kind: a.id as RentPageKind });
             trigger(o, a);
           }}
-          extra={
-            <>
-              <ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>
-              <ContractLink no={o.contractNo} />
-            </>
-          }
+          extra={<ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>}
         />
       ),
     },
@@ -1114,7 +1052,31 @@ function RentOrders({ role }: { role: OrderRole }) {
     const close = () => setPage(null);
     const latest = pageRow.statements?.[pageRow.statements.length - 1];
     const view =
-      page.kind === "contract" ? (
+      page.kind === "ship" ? (
+        <RentShipPage
+          key={pageRow.id}
+          order={pageRow}
+          onBack={close}
+          onSubmit={(v) => {
+            const pickup = v.mode === "买方自提";
+            commit(
+              withEvent(
+                {
+                  ...pageRow,
+                  status: "shipped" as const,
+                  shipCompany: v.company,
+                  logistics: [v.logisticsNo, v.contact, v.phone].filter(Boolean).join(" / "),
+                },
+                pickup ? "商家出库，待承租方自提" : "商家发货",
+                by,
+                `${v.no} · ${v.company} ${v.logisticsNo} · 预计 ${v.arriveAt} 到场${v.note ? ` · ${v.note}` : ""}`,
+              ),
+              pickup ? "已登记提货信息" : "已发货",
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "contract" ? (
         <RentContractPage
           key={pageRow.id}
           order={pageRow}
