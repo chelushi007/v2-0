@@ -11,11 +11,11 @@ import { OrdersPage, type OrdersKind } from '@/components/orders'
 import type { OrderRole } from '@/lib/orders-data'
 import type { MenuNode } from '@/lib/menu'
 
-const ORDER_KINDS: Record<string, OrdersKind> = { rent: 'rent', sale: 'sale', after: 'after' }
+const ORDER_KINDS: Record<string, OrdersKind> = { rent: 'rent', sale: 'sale' }
 
 /** 解析 `${role}-orders-${kind}` 形式的菜单 id */
 function parseOrdersRoute(id: string): { role: OrderRole; kind: OrdersKind } | null {
-  const m = /^(seller|buyer|provider)-orders-(rent|sale|after)$/.exec(id)
+  const m = /^(seller|buyer|provider)-orders-(rent|sale)$/.exec(id)
   return m ? { role: m[1] as OrderRole, kind: ORDER_KINDS[m[2]] } : null
 }
 

@@ -193,6 +193,8 @@ export type RentOrder = OrderBase & {
   shipments?: RentShipment[];
   /** 委托租赁：商家按底价向服务商发起的租金结算单（服务商确认后支付） */
   sellerSettle?: SellerSettlement;
+  /** 售后管理：承租方申请全部退租 */
+  afterSale?: AfterRequest;
   startDate: string;
   dueDate: string;
   returnDate?: string;
@@ -439,42 +441,31 @@ export type SaleOrder = OrderBase & {
   bargains?: Bargain[];
   /** 商家已结束订单（归档） */
   closed?: boolean;
+  /** 售后管理：买方申请全部退货 */
+  afterSale?: AfterRequest;
 };
 
-export type AfterType = "refund" | "return" | "exchange" | "repair" | "deposit";
-export type AfterStatus =
-  | "pending"
-  | "processing"
-  | "awaitReturn"
-  | "awaitRefund"
-  | "done"
-  | "rejected"
-  | "withdrawn"
-  | "platform";
-export type Respondent = "商家" | "服务商";
+/** 售后申请（退租 / 退货）的处理状态 */
+export type AfterRequestState = "待受理" | "处理中" | "已完成" | "已拒绝" | "已撤销";
 
-export type AfterOrder = {
-  id: string;
-  orderId: string;
-  orderKind: BizType;
-  goods: OrderGoods;
-  quantity: number;
-  type: AfterType;
+/** 售后申请：租赁订单为全部退租，销售订单为全部退货 */
+export type AfterRequest = {
+  no: string;
+  state: AfterRequestState;
+  /** 申请原因 */
   reason: string;
+  /** 申请数量（当前仅支持全部） */
+  quantity: number;
+  /** 涉及金额：退租为应退押金，退货为应退货款 */
   amount: number;
-  status: AfterStatus;
-  applicant: string;
-  /** 当前负责处理的一方：代理订单默认由服务商受理，可转交商家 */
-  respondent: Respondent;
-  seller: string;
-  buyer: string;
-  provider?: string;
+  appliedAt: string;
+  /** 受理方处理人 */
   handler?: string;
+  /** 处理说明 / 拒绝原因 */
   note?: string;
+  /** 退货 / 退租归还物流 */
   returnLogistics?: string;
-  createdAt: string;
-  updatedAt: string;
-  timeline: TimelineItem[];
+  doneAt?: string;
 };
 
 /* ---------- 状态与类型字典 ---------- */
@@ -544,35 +535,6 @@ export const saleStatusMeta: Record<SaleStatus, Meta> = {
   done: { label: "已完成", className: green },
   afterSale: { label: "售后中", className: rose },
   cancelled: { label: "已取消", className: gray },
-};
-
-export const afterStatusOrder: AfterStatus[] = [
-  "pending",
-  "processing",
-  "awaitReturn",
-  "awaitRefund",
-  "done",
-  "rejected",
-  "platform",
-  "withdrawn",
-];
-export const afterStatusMeta: Record<AfterStatus, Meta> = {
-  pending: { label: "待处理", className: amber },
-  processing: { label: "处理中", className: blue },
-  awaitReturn: { label: "待退货", className: violet },
-  awaitRefund: { label: "待退款", className: orange },
-  done: { label: "已完成", className: green },
-  rejected: { label: "已拒绝", className: red },
-  platform: { label: "平台介入", className: rose },
-  withdrawn: { label: "已撤销", className: gray },
-};
-
-export const afterTypeMeta: Record<AfterType, Meta> = {
-  refund: { label: "退款", className: orange },
-  return: { label: "退货退款", className: violet },
-  exchange: { label: "换货", className: sky },
-  repair: { label: "维修", className: blue },
-  deposit: { label: "押金争议", className: rose },
 };
 
 /* ---------- 计算工具 ---------- */
@@ -3545,6 +3507,15 @@ export const saleOrdersData: SaleOrder[] = [
     payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1008-03",
+    afterSale: {
+      no: "TH2024100806-01",
+      state: "待受理",
+      reason:
+        "到货后抽检发现横杆焊缝开裂，不符合 Q355 验收标准，申请全部退货退款。",
+      quantity: 12000,
+      amount: 92600,
+      appliedAt: "2024-10-26 15:00",
+    },
     createdAt: "2024-10-08 09:30",
     updatedAt: "2024-10-26 15:00",
     timeline: [
@@ -3554,8 +3525,9 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-14 09:00", label: "买方确认收货", by: "买/租方" },
       {
         at: "2024-10-26 15:00",
-        label: "买方申请售后（退货退款）",
+        label: "买方申请全部退货，待服务商受理",
         by: "买/租方",
+        note: "TH2024100806-01 · 12,000 根 · 应退货款 ¥92,600",
       },
     ],
   },
@@ -3912,217 +3884,6 @@ export const saleOrdersData: SaleOrder[] = [
         by: "买/租方",
         note: "改为租赁",
       },
-    ],
-  },
-];
-
-/* ---------- 售后单 ---------- */
-
-export const afterOrdersData: AfterOrder[] = [
-  {
-    id: "AS2024102601",
-    orderId: "SO2024100806",
-    orderKind: "sale",
-    goods: G.scaffold,
-    quantity: 300,
-    type: "return",
-    reason:
-      "到货后抽检发现 300 根横杆焊缝开裂，不符合 Q355 验收标准，申请退货退款。",
-    amount: 2250,
-    status: "pending",
-    applicant: P.scg4,
-    respondent: "服务商",
-    seller: DEMO.seller,
-    provider: DEMO.provider,
-    buyer: P.scg4,
-    createdAt: "2024-10-26 15:00",
-    updatedAt: "2024-10-26 15:00",
-    timeline: [
-      { at: "2024-10-26 15:00", label: "买方提交售后申请", by: "买/租方" },
-    ],
-  },
-  {
-    id: "AS2024102002",
-    orderId: "RO2024050107",
-    orderKind: "rent",
-    goods: G.support,
-    quantity: 30,
-    type: "deposit",
-    reason:
-      "归还验收扣除损耗 ¥4,500，我方认为属于正常使用磨损，申请复核并退回扣款。",
-    amount: 4500,
-    status: "processing",
-    applicant: DEMO.buyer,
-    respondent: "商家",
-    seller: DEMO.seller,
-    buyer: DEMO.buyer,
-    handler: "商家 · 王经理",
-    createdAt: "2024-10-20 10:30",
-    updatedAt: "2024-10-22 09:15",
-    timeline: [
-      { at: "2024-10-20 10:30", label: "买/租方提交押金争议", by: "买/租方" },
-      {
-        at: "2024-10-22 09:15",
-        label: "商家受理，安排复核验收记录",
-        by: "商家",
-        note: "已调取 08-06 验收照片",
-      },
-    ],
-  },
-  {
-    id: "AS2024101803",
-    orderId: "SO2024092003",
-    orderKind: "sale",
-    goods: G.fence,
-    quantity: 12,
-    type: "exchange",
-    reason: "12 片彩钢板在运输中被压变形，无法安装，申请换货。",
-    amount: 0,
-    status: "awaitReturn",
-    applicant: P.cscec8,
-    respondent: "服务商",
-    seller: DEMO.seller,
-    provider: DEMO.provider,
-    buyer: P.cscec8,
-    handler: "服务商 · 李工",
-    createdAt: "2024-10-18 14:00",
-    updatedAt: "2024-10-19 10:00",
-    timeline: [
-      { at: "2024-10-18 14:00", label: "买方提交换货申请", by: "买/租方" },
-      {
-        at: "2024-10-19 10:00",
-        label: "服务商同意换货，等待买方寄回",
-        by: "服务商",
-      },
-    ],
-  },
-  {
-    id: "AS2024101204",
-    orderId: "RO2024092004",
-    orderKind: "rent",
-    goods: G.box,
-    quantity: 2,
-    type: "repair",
-    reason: "2 个箱体门锁损坏无法闭合，申请上门维修。",
-    amount: 0,
-    status: "done",
-    applicant: DEMO.buyer,
-    respondent: "商家",
-    seller: P.dingli,
-    buyer: DEMO.buyer,
-    handler: "商家 · 张工",
-    note: "10-15 上门更换门锁 2 套",
-    createdAt: "2024-10-12 09:00",
-    updatedAt: "2024-10-15 17:30",
-    timeline: [
-      { at: "2024-10-12 09:00", label: "买/租方提交维修申请", by: "买/租方" },
-      { at: "2024-10-12 11:20", label: "商家受理，安排上门", by: "商家" },
-      { at: "2024-10-15 17:30", label: "维修完成，买/租方确认", by: "买/租方" },
-    ],
-  },
-  {
-    id: "AS2024100905",
-    orderId: "SO2024101505",
-    orderKind: "sale",
-    goods: G.support,
-    quantity: 0.4,
-    type: "refund",
-    reason: "过磅实际到货 14.6 吨，较订单少 0.4 吨，申请退还差价。",
-    amount: 1720,
-    status: "awaitRefund",
-    applicant: P.crec12,
-    respondent: "商家",
-    seller: DEMO.seller,
-    buyer: P.crec12,
-    handler: "商家 · 财务部",
-    createdAt: "2024-10-20 16:00",
-    updatedAt: "2024-10-21 10:00",
-    timeline: [
-      {
-        at: "2024-10-20 16:00",
-        label: "买方提交退款申请",
-        by: "买/租方",
-        note: "附过磅单",
-      },
-      { at: "2024-10-21 10:00", label: "商家同意退款 ¥1,720", by: "商家" },
-    ],
-  },
-  {
-    id: "AS2024092806",
-    orderId: "SO2024102201",
-    orderKind: "sale",
-    goods: G.formwork,
-    quantity: 400,
-    type: "refund",
-    reason: "运费与报价单不符，多收 ¥600，申请退回差额。",
-    amount: 600,
-    status: "rejected",
-    applicant: DEMO.buyer,
-    respondent: "服务商",
-    seller: P.hengchang,
-    provider: DEMO.provider,
-    buyer: DEMO.buyer,
-    handler: "服务商 · 客服部",
-    note: "运费按实际里程结算，已提供运单及计费明细",
-    createdAt: "2024-10-25 18:00",
-    updatedAt: "2024-10-26 09:40",
-    timeline: [
-      { at: "2024-10-25 18:00", label: "买方提交退款申请", by: "买/租方" },
-      {
-        at: "2024-10-26 09:40",
-        label: "服务商拒绝申请",
-        by: "服务商",
-        note: "运费按实际里程结算",
-      },
-    ],
-  },
-  {
-    id: "AS2024102707",
-    orderId: "RO2024102101",
-    orderKind: "rent",
-    goods: G.support,
-    quantity: 5,
-    type: "exchange",
-    reason: "5 吨钢支撑法兰盘螺栓孔位偏差，无法与现场既有节段对接，申请调换。",
-    amount: 0,
-    status: "pending",
-    applicant: P.crec12,
-    respondent: "服务商",
-    seller: DEMO.seller,
-    provider: DEMO.provider,
-    buyer: P.crec12,
-    createdAt: "2024-10-27 09:30",
-    updatedAt: "2024-10-27 09:30",
-    timeline: [
-      { at: "2024-10-27 09:30", label: "买/租方提交换货申请", by: "买/租方" },
-    ],
-  },
-  {
-    id: "AS2024101808",
-    orderId: "RO2024081505",
-    orderKind: "rent",
-    goods: G.fence,
-    quantity: 300,
-    type: "deposit",
-    reason: "因台风停工导致归还延迟，申请减免逾期期间租金并全额退还押金。",
-    amount: 1980,
-    status: "platform",
-    applicant: P.scg4,
-    respondent: "商家",
-    seller: DEMO.seller,
-    buyer: P.scg4,
-    handler: "平台 · 客服专员",
-    createdAt: "2024-10-18 11:00",
-    updatedAt: "2024-10-24 14:20",
-    timeline: [
-      { at: "2024-10-18 11:00", label: "买/租方提交押金争议", by: "买/租方" },
-      {
-        at: "2024-10-21 09:00",
-        label: "商家拒绝减免",
-        by: "商家",
-        note: "合同未约定不可抗力免租",
-      },
-      { at: "2024-10-24 14:20", label: "买/租方申请平台介入", by: "买/租方" },
     ],
   },
 ];

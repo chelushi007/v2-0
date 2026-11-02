@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid } from "@/components/sale-page-shared";
+import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-tab";
 import { AttachmentGallery, VoucherPreview } from "@/components/payment-voucher";
 import {
   RentPageBar,
@@ -35,6 +36,7 @@ const TABS = [
   "对账单",
   "支付/发票",
   "物流/归还",
+  "售后管理",
   "业务日记",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -593,10 +595,12 @@ export function RentDetailPage({
   order: o,
   role,
   onBack,
+  onChange,
 }: {
   order: RentOrder;
   role: OrderRole;
   onBack: () => void;
+  onChange: AfterSaleChange<RentOrder>;
 }) {
   const [tab, setTab] = useState<Tab>("租赁信息");
   const deposit = depositStateOf(o);
@@ -608,6 +612,7 @@ export function RentDetailPage({
     对账单: Boolean(o.statements?.length),
     "支付/发票": Boolean(o.payments?.length) || o.invoice === "已开票",
     "物流/归还": Boolean(o.shipCompany || o.logistics),
+    售后管理: Boolean(o.afterSale),
     业务日记: true,
   };
   const amountLabel =
@@ -658,6 +663,7 @@ export function RentDetailPage({
             {tab === "对账单" && <StatementTab o={o} />}
             {tab === "支付/发票" && <PaymentTab o={o} />}
             {tab === "物流/归还" && <LogisticsTab o={o} />}
+            {tab === "售后管理" && <AfterSalesTab order={o} role={role} onChange={onChange} />}
             {tab === "业务日记" && <Timeline items={o.timeline} />}
           </div>
         </section>

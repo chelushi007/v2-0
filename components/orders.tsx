@@ -66,11 +66,7 @@ import {
   actorOf,
   afterDelivered,
   afterDeposit,
-  afterOrdersData,
   afterPaid,
-  afterStatusMeta,
-  afterStatusOrder,
-  afterTypeMeta,
   collectorRole,
   depositStateOf,
   depositTotal,
@@ -98,9 +94,7 @@ import {
   taxLabel,
   taxRatesOf,
   settleAmount,
-  type AfterOrder,
   type SellerSettlement,
-  type AfterStatus,
   type Bargain,
   type OrderRole,
   type Payment,
@@ -113,7 +107,7 @@ import {
   type StatementState,
 } from "@/lib/orders-data";
 
-export type OrdersKind = "rent" | "sale" | "after";
+export type OrdersKind = "rent" | "sale";
 
 /** 租赁订单中以本地页面承载的动作 */
 const RENT_PAGE_KINDS = [
@@ -1272,6 +1266,7 @@ function RentOrders({ role }: { role: OrderRole }) {
           order={detailRow}
           role={role}
           onBack={() => setDetailId(null)}
+          onChange={commit}
         />
         <Toast message={toast} />
       </>
@@ -2041,20 +2036,6 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         toast: () => "",
       });
     if (s === "done") {
-      list.push({
-        id: "after",
-        group: "退货",
-        label: "申请退货 / 售后",
-        fields: [{ key: "reason", label: "售后原因", required: true }],
-        apply: (x, v) =>
-          withEvent(
-            { ...x, status: "afterSale" },
-            "买方申请售后",
-            by,
-            v.reason,
-          ),
-        toast: () => "售后申请已提交",
-      });
       if (o.invoice === "已开票")
         list.push({
           id: "invoice",
@@ -2075,39 +2056,6 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         instant: true,
         apply: (x) => x,
         toast: () => "",
-      });
-    if (s === "afterSale")
-      list.push({
-        id: "returnDone",
-        group: "退货",
-        label: "确认退货",
-        title: "确认退货",
-        fields: [
-          {
-            key: "qty",
-            label: `退货数量（${o.goods.unit}）`,
-            type: "number",
-            required: true,
-            initial: String(o.quantity),
-          },
-          {
-            key: "refund",
-            label: "退款金额",
-            type: "number",
-            prefix: "¥",
-            required: true,
-            initial: String(saleAmount(o)),
-          },
-          { key: "note", label: "验收说明" },
-        ],
-        apply: (x, v) =>
-          withEvent(
-            { ...x, status: "done" },
-            `商家确认退货 ${v.qty}${x.goods.unit}，退款 ${fmtMoney(Number(v.refund) || 0)}`,
-            by,
-            v.note,
-          ),
-        toast: () => "已确认退货",
       });
     if (s === "done" && o.invoice === "待开票")
       list.push({
@@ -2545,6 +2493,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
           order={detailRow}
           role={role}
           onBack={() => setDetailId(null)}
+          onChange={commit}
         />
         <Toast message={toast} />
       </>
@@ -2969,570 +2918,6 @@ function SaleOrders({ role }: { role: OrderRole }) {
   );
 }
 
-/* =====================================================================
- * 售后处理
- * ===================================================================== */
-
-/** 当前角色是否为该售后单的责任处理方 */
-function isRespondent(o: AfterOrder, role: OrderRole) {
-  return (
-    (role === "seller" && o.respondent === "商家") ||
-    (role === "provider" && o.respondent === "服务商")
-  );
-}
-
-function afterActions(o: AfterOrder, role: OrderRole): ActionDef<AfterOrder>[] {
-  const by = actorOf[role];
-  const s = o.status;
-  const list: ActionDef<AfterOrder>[] = [];
-  const money =
-    o.type === "refund" || o.type === "return" || o.type === "deposit";
-
-  if (role === "buyer") {
-    if (s === "pending")
-      list.push({
-        id: "withdraw",
-        label: "撤销申请",
-        tone: "danger",
-        confirmLabel: "确认撤销",
-        apply: (x) =>
-          withEvent({ ...x, status: "withdrawn" }, "买/租方撤销申请", by),
-        toast: () => "售后申请已撤销",
-      });
-    if (s === "awaitReturn")
-      list.push({
-        id: "returnShip",
-        label: "填写退货物流",
-        fields: [
-          { key: "company", label: "物流公司", required: true },
-          { key: "no", label: "运单号", required: true },
-        ],
-        apply: (x, v) =>
-          withEvent(
-            { ...x, returnLogistics: `${v.company} ${v.no}` },
-            "买/租方寄回商品",
-            by,
-            `${v.company} ${v.no}`,
-          ),
-        toast: () => "退货物流已提交",
-      });
-    if (s === "processing" || s === "awaitRefund")
-      list.push({
-        id: "urge",
-        label: "催处理",
-        instant: true,
-        apply: (x) => withEvent(x, "买/租方催促处理", by),
-        toast: () => "已发送处理提醒",
-      });
-    if (s === "rejected")
-      list.push({
-        id: "platform",
-        label: "申请平台介入",
-        fields: [{ key: "reason", label: "申诉说明", required: true }],
-        apply: (x, v) =>
-          withEvent(
-            { ...x, status: "platform", handler: "平台 · 客服专员" },
-            "买/租方申请平台介入",
-            by,
-            v.reason,
-          ),
-        toast: () => "已提交平台介入",
-      });
-    return list;
-  }
-
-  if (!isRespondent(o, role)) return list;
-
-  if (s === "pending") {
-    list.push({
-      id: "accept",
-      label: "同意",
-      title: `同意${afterTypeMeta[o.type].label}`,
-      fields: [
-        ...(money
-          ? [
-              {
-                key: "amount",
-                label: "退款金额",
-                type: "number" as const,
-                prefix: "¥",
-                required: true,
-                initial: String(o.amount),
-              },
-            ]
-          : []),
-        { key: "note", label: "处理说明" },
-      ],
-      apply: (x, v) => {
-        const next: AfterStatus =
-          x.type === "return"
-            ? "awaitReturn"
-            : money
-              ? "awaitRefund"
-              : "processing";
-        const amount = money ? Number(v.amount) || x.amount : x.amount;
-        return withEvent(
-          {
-            ...x,
-            status: next,
-            amount,
-            handler: `${by} · ${role === "seller" ? "售后专员" : "李工"}`,
-          },
-          `${by}同意${afterTypeMeta[x.type].label}${money ? ` ${fmtMoney(amount)}` : ""}`,
-          by,
-          v.note,
-        );
-      },
-      toast: () => "已同意",
-    });
-    list.push({
-      id: "reject",
-      label: "拒绝",
-      tone: "danger",
-      fields: [{ key: "reason", label: "拒绝原因", required: true }],
-      apply: (x, v) =>
-        withEvent(
-          {
-            ...x,
-            status: "rejected",
-            note: v.reason,
-            handler: `${by} · 售后专员`,
-          },
-          `${by}拒绝申请`,
-          by,
-          v.reason,
-        ),
-      toast: () => "已拒绝该售后申请",
-    });
-    if (role === "provider")
-      list.push({
-        id: "forward",
-        label: "转交商家",
-        confirmLabel: "确认转交",
-        apply: (x) =>
-          withEvent(
-            { ...x, respondent: "商家", handler: "商家 · 待分配" },
-            "服务商转交委托商家处理",
-            by,
-          ),
-        toast: () => "已转交商家",
-      });
-  }
-  if (s === "awaitReturn")
-    list.push({
-      id: "received",
-      label: "确认收到退货",
-      confirmLabel: "确认签收",
-      apply: (x) =>
-        withEvent(
-          { ...x, status: x.type === "return" ? "awaitRefund" : "processing" },
-          `${by}确认收到退货`,
-          by,
-        ),
-      toast: () => "已签收",
-    });
-  if (s === "awaitRefund")
-    list.push({
-      id: "refund",
-      label: "确认退款",
-      confirmLabel: `确认退款 ${fmtMoney(o.amount)}`,
-      apply: (x) =>
-        withEvent(
-          { ...x, status: "done" },
-          `${by}完成退款 ${fmtMoney(x.amount)}`,
-          by,
-        ),
-      toast: () => "退款已完成",
-    });
-  if (s === "processing")
-    list.push({
-      id: "finish",
-      label: "处理完成",
-      fields: [{ key: "note", label: "处理结果", required: true }],
-      apply: (x, v) =>
-        withEvent(
-          { ...x, status: "done", note: v.note },
-          `${by}处理完成`,
-          by,
-          v.note,
-        ),
-      toast: () => "售后已处理完成",
-    });
-  return list;
-}
-
-function AfterOrders({ role }: { role: OrderRole }) {
-  const own = afterOrdersData.filter((o) => ownsOrder(o, role));
-  const {
-    rows,
-    dialog,
-    dialogRow,
-    detailRow,
-    toast,
-    run,
-    trigger,
-    setDialog,
-    setDetailId,
-  } = useOrderList(own);
-  const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
-  const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
-  const [typeDraft, setTypeDraft] = useState("");
-  const [typeApplied, setTypeApplied] = useState("");
-  const [status, setStatus] = useState<AfterStatus | "">("");
-
-  const other = (o: AfterOrder) =>
-    role === "buyer"
-      ? o.respondent === "服务商"
-        ? (o.provider ?? o.seller)
-        : o.seller
-      : o.applicant;
-  const match = (o: AfterOrder, f: BaseFilters, t: string) => {
-    const kw = f.keyword.trim().toLowerCase();
-    if (
-      kw &&
-      !o.id.toLowerCase().includes(kw) &&
-      !o.orderId.toLowerCase().includes(kw) &&
-      !o.goods.name.toLowerCase().includes(kw)
-    )
-      return false;
-    if (f.party && other(o) !== f.party) return false;
-    if (f.source && sourceOf(o) !== f.source) return false;
-    if (t && afterTypeMeta[o.type].label !== t) return false;
-    if (!inRange(o.createdAt, f.from, f.to)) return false;
-    return true;
-  };
-  const base = rows.filter((o) => match(o, applied, typeApplied));
-  const visible = status ? base.filter((o) => o.status === status) : base;
-  const countOf = (s: AfterStatus | "") =>
-    s ? base.filter((o) => o.status === s).length : base.length;
-  const parties = [...new Set(rows.map(other))];
-
-  const n = (...s: AfterStatus[]) =>
-    rows.filter((o) => s.includes(o.status)).length;
-  const mine = rows.filter((o) => isRespondent(o, role));
-  const kpis: Record<OrderRole, Kpi[]> = {
-    seller: [
-      {
-        label: "待我处理",
-        value: String(mine.filter((o) => o.status === "pending").length),
-        tone: mine.some((o) => o.status === "pending") ? "warn" : "default",
-      },
-      { label: "处理中", value: String(n("processing", "awaitReturn")) },
-      {
-        label: "待退款金额",
-        value: fmtMoney(
-          rows
-            .filter((o) => o.status === "awaitRefund")
-            .reduce((s, o) => s + o.amount, 0),
-        ),
-      },
-      {
-        label: "平台介入",
-        value: String(n("platform")),
-        tone: n("platform") ? "warn" : "default",
-      },
-    ],
-    buyer: [
-      {
-        label: "申请中",
-        value: String(n("pending", "processing", "awaitReturn", "awaitRefund")),
-      },
-      { label: "待我退货", value: String(n("awaitReturn")) },
-      { label: "已完成", value: String(n("done")), tone: "good" },
-      {
-        label: "已拒绝 / 介入",
-        value: String(n("rejected", "platform")),
-        tone: n("rejected") ? "warn" : "default",
-      },
-    ],
-    provider: [
-      {
-        label: "待我受理",
-        value: String(mine.filter((o) => o.status === "pending").length),
-        tone: mine.some((o) => o.status === "pending") ? "warn" : "default",
-      },
-      { label: "处理中", value: String(n("processing", "awaitReturn")) },
-      {
-        label: "已转交商家",
-        value: String(rows.filter((o) => o.respondent === "商家").length),
-      },
-      {
-        label: "本月售后金额",
-        value: fmtMoney(
-          rows
-            .filter((o) => o.createdAt.startsWith("2024-10"))
-            .reduce((s, o) => s + o.amount, 0),
-        ),
-      },
-    ],
-  };
-
-  const cols: Column<AfterOrder>[] = [
-    {
-      key: "id",
-      label: "售后单号",
-      width: "128px",
-      render: (o) => <IdCell id={o.id} />,
-    },
-    {
-      key: "order",
-      label: "关联订单",
-      width: "150px",
-      render: (o) => (
-        <span className="flex items-center gap-1.5">
-          <Tag
-            className={
-              bizMeta[o.orderKind === "rent" ? "rent" : "sale"].className
-            }
-          >
-            {o.orderKind === "rent" ? "租赁" : "销售"}
-          </Tag>
-          <span className="font-mono text-xs">{o.orderId}</span>
-        </span>
-      ),
-    },
-    {
-      key: "goods",
-      label: "商品",
-      width: "minmax(170px,1.2fr)",
-      render: (o) => (
-        <GoodsCell
-          name={o.goods.name}
-          spec={o.goods.spec}
-          qty={o.quantity}
-          unit={o.goods.unit}
-        />
-      ),
-    },
-    {
-      key: "type",
-      label: "售后类型",
-      width: "84px",
-      render: (o) => (
-        <Tag className={afterTypeMeta[o.type].className}>
-          {afterTypeMeta[o.type].label}
-        </Tag>
-      ),
-    },
-    {
-      key: "applicant",
-      label: "申请方",
-      width: "minmax(140px,1fr)",
-      roles: ["seller", "provider"],
-      render: (o) => (
-        <PartyCell
-          name={o.applicant}
-          sub={
-            o.provider
-              ? `${role === "seller" ? "代理" : "商家"}：${role === "seller" ? o.provider : o.seller}`
-              : "自营"
-          }
-          subTone={o.provider ? "primary" : "muted"}
-        />
-      ),
-    },
-    {
-      key: "respondentParty",
-      label: "处理方",
-      width: "minmax(140px,1fr)",
-      roles: ["buyer"],
-      render: (o) => <PartyCell name={other(o)} sub={o.respondent} />,
-    },
-    {
-      key: "reason",
-      label: "申请原因",
-      width: "minmax(180px,1.4fr)",
-      render: (o) => (
-        <span
-          className="line-clamp-2 text-xs leading-4 text-muted-foreground"
-          title={o.reason}
-        >
-          {o.reason}
-        </span>
-      ),
-    },
-    {
-      key: "amount",
-      label: "申请金额",
-      width: "92px",
-      align: "right",
-      render: (o) => <MoneyCell main={o.amount ? fmtMoney(o.amount) : "—"} />,
-    },
-    {
-      key: "status",
-      label: "状态",
-      width: "88px",
-      render: (o) => (
-        <span className="flex flex-col items-start gap-1">
-          <Tag className={afterStatusMeta[o.status].className}>
-            {afterStatusMeta[o.status].label}
-          </Tag>
-          {role !== "buyer" &&
-            !isRespondent(o, role) &&
-            o.status !== "done" &&
-            o.status !== "withdrawn" && (
-              <span className="text-[11px] text-muted-foreground">
-                {o.respondent}处理中
-              </span>
-            )}
-        </span>
-      ),
-    },
-    {
-      key: "handler",
-      label: "处理人",
-      width: "104px",
-      roles: ["seller", "provider"],
-      render: (o) => (
-        <span className="text-xs text-muted-foreground">
-          {o.handler ?? "待分配"}
-        </span>
-      ),
-    },
-    {
-      key: "created",
-      label: "申请时间",
-      width: "92px",
-      render: (o) => <Stamp value={o.createdAt} />,
-    },
-    {
-      key: "actions",
-      label: "操作",
-      width: "minmax(140px,1fr)",
-      render: (o) => (
-        <ActionCell
-          actions={afterActions(o, role)}
-          onAction={(a) => trigger(o, a)}
-          extra={
-            <ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>
-          }
-        />
-      ),
-    },
-  ];
-
-  const detailSections = (o: AfterOrder): DetailSection[] => [
-    {
-      title: "售后申请",
-      rows: [
-        [
-          "关联订单",
-          `${o.orderKind === "rent" ? "租赁订单" : "销售订单"} ${o.orderId}`,
-        ],
-        ["售后类型", afterTypeMeta[o.type].label],
-        [
-          "商品",
-          `${o.goods.name} · ${o.quantity.toLocaleString()} ${o.goods.unit}`,
-        ],
-        ["申请金额", o.amount ? fmtMoney(o.amount) : "—"],
-        ["申请原因", o.reason],
-        ["退货物流", o.returnLogistics ?? "—"],
-      ],
-    },
-    {
-      title: "处理",
-      rows: [
-        ["申请方", o.applicant],
-        [
-          "责任处理方",
-          `${o.respondent}${o.respondent === "服务商" ? ` · ${o.provider ?? ""}` : ` · ${o.seller}`}`,
-        ],
-        ["处理人", o.handler ?? "待分配"],
-        ["处理结果", o.note ?? "—"],
-      ],
-    },
-  ];
-
-  return (
-    <div className="flex flex-col gap-4">
-      <KpiStrip items={kpis[role]} />
-      <FilterPanel
-        draft={draft}
-        onChange={setDraft}
-        onSearch={() => {
-          setApplied(draft);
-          setTypeApplied(typeDraft);
-        }}
-        onReset={() => {
-          setDraft(emptyBaseFilters);
-          setApplied(emptyBaseFilters);
-          setTypeDraft("");
-          setTypeApplied("");
-          setStatus("");
-        }}
-        keywordLabel="单号"
-        keywordPlaceholder="售后单号 / 订单号 / 商品"
-        partyLabel={role === "buyer" ? "处理方" : "申请方"}
-        partyOptions={parties}
-        showSource={role === "seller"}
-        dateLabel="申请时间"
-        extra={
-          <FilterRow label="售后类型">
-            <Select
-              label="售后类型"
-              placeholder="全部"
-              value={typeDraft}
-              options={Object.values(afterTypeMeta).map((m) => m.label)}
-              onChange={setTypeDraft}
-            />
-          </FilterRow>
-        }
-      />
-      <div className="overflow-hidden rounded-md border border-border bg-card">
-        <StatusTabs
-          order={afterStatusOrder}
-          meta={afterStatusMeta}
-          active={status}
-          countOf={countOf}
-          onSelect={setStatus}
-          ariaLabel="售后状态"
-          right={`共 ${visible.length} 条`}
-        />
-        <OrderTable
-          columns={visibleColumns(cols, role)}
-          rows={visible}
-          minWidth="1240px"
-          emptyText="没有符合条件的售后单"
-        />
-      </div>
-
-      {dialog && dialogRow && (
-        <ActionDialog
-          key={dialog.action.id + dialogRow.id}
-          action={dialog.action}
-          summary={
-            <Summary>
-              <span className="font-mono text-xs text-muted-foreground">
-                {dialogRow.id}
-              </span>{" "}
-              · {afterTypeMeta[dialogRow.type].label} · {dialogRow.goods.name}
-              {dialogRow.amount ? ` · ${fmtMoney(dialogRow.amount)}` : ""}
-            </Summary>
-          }
-          onClose={() => setDialog(null)}
-          onConfirm={(v) => run(dialogRow, dialog.action, v)}
-        />
-      )}
-      {detailRow && (
-        <DetailModal
-          title={`售后单 ${detailRow.id}`}
-          status={
-            <Tag className={afterStatusMeta[detailRow.status].className}>
-              {afterStatusMeta[detailRow.status].label}
-            </Tag>
-          }
-          sections={detailSections(detailRow)}
-          timeline={detailRow.timeline}
-          onClose={() => setDetailId(null)}
-        />
-      )}
-      <Toast message={toast} />
-    </div>
-  );
-}
-
-/* ---------- 入口 ---------- */
-
 export function OrdersPage({
   role,
   kind,
@@ -3541,8 +2926,7 @@ export function OrdersPage({
   kind: OrdersKind;
 }) {
   if (kind === "rent") return <RentOrders key={role} role={role} />;
-  if (kind === "sale") return <SaleOrders key={role} role={role} />;
-  return <AfterOrders key={role} role={role} />;
+  return <SaleOrders key={role} role={role} />;
 }
 
 export const demoAccounts = DEMO;

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid, PageBar } from "@/components/sale-page-shared";
+import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-tab";
 import { VoucherPreview } from "@/components/payment-voucher";
 import { fmtSettleDue } from "@/components/sale-reconcile-page";
 import {
@@ -35,6 +36,7 @@ const TABS = [
   "对账单",
   "发货单",
   "支付/发票",
+  "售后管理",
   "业务日记",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -967,10 +969,12 @@ export function SaleDetailPage({
   order: o,
   role,
   onBack,
+  onChange,
 }: {
   order: SaleOrder;
   role: OrderRole;
   onBack: () => void;
+  onChange: AfterSaleChange<SaleOrder>;
 }) {
   const [tab, setTab] = useState<Tab>("订单商品");
   const ready: Record<Tab, boolean> = {
@@ -980,6 +984,7 @@ export function SaleDetailPage({
     对账单: Boolean(o.statements?.length || o.statementAmount || o.reconcile),
     发货单: Boolean(o.logistics || o.pickupNo),
     "支付/发票": Boolean(o.payments?.length) || o.invoice === "已开票",
+    售后管理: Boolean(o.afterSale),
     业务日记: true,
   };
 
@@ -1034,6 +1039,7 @@ export function SaleDetailPage({
             {tab === "对账单" && <StatementTab o={o} />}
             {tab === "发货单" && <ShipmentTab o={o} />}
             {tab === "支付/发票" && <PaymentInvoiceTab o={o} />}
+            {tab === "售后管理" && <AfterSalesTab order={o} role={role} onChange={onChange} />}
             {tab === "业务日记" && <Timeline items={o.timeline} />}
           </div>
         </section>

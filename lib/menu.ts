@@ -14,7 +14,6 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
     children: [
       { id: `${prefix}-orders-rent`, label: '租赁订单', description: '租赁类订单列表、状态流转与归还处理' },
       { id: `${prefix}-orders-sale`, label: '销售订单', description: '销售类订单列表、发货与签收' },
-      { id: `${prefix}-orders-after`, label: '售后处理', description: '退换货、退款与纠纷处理' },
     ],
   },
   {
