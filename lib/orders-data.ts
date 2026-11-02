@@ -127,7 +127,24 @@ export type Shipment = {
   note?: string;
   state: ShipmentState;
   createdAt: string;
+  /** 买方签收记录（state 为「已签收」时存在） */
+  receipt?: SaleReceipt;
 };
+
+/** 买/租方对某一批次的签收 / 验收记录（销售、租赁共用字段） */
+export type ShipmentReceipt = {
+  receiver: string;
+  phone?: string;
+  receivedAt: string;
+  /** 货物完好（false 表示存在差异或破损） */
+  intact: boolean;
+  note?: string;
+  /** 收货现场照片 / 签收单附图（非必填） */
+  attachments?: Attachment[];
+};
+
+/** 销售发货单的签收：按商品记录实收数量 */
+export type SaleReceipt = ShipmentReceipt & { lines: ShipmentLine[] };
 
 type OrderBase = {
   id: string;
@@ -279,17 +296,8 @@ export type RentShipment = {
   receipt?: RentReceipt;
 };
 
-/** 承租方对某一批次的签收 / 验收记录 */
-export type RentReceipt = {
-  receiver: string;
-  phone?: string;
-  receivedAt: string;
-  /** 实收数量 */
-  quantity: number;
-  /** 货物完好（false 表示存在差异或破损） */
-  intact: boolean;
-  note?: string;
-};
+/** 承租方对某一批次的签收 / 验收记录：记录本批实收数量 */
+export type RentReceipt = ShipmentReceipt & { quantity: number };
 
 /** 已累计出场数量 */
 export function rentShippedQty(o: RentOrder) {
@@ -486,7 +494,7 @@ export type AfterRequest = {
   state: AfterRequestState;
   /** 申请原因 */
   reason: string;
-  /** 申请数量（当前仅支持全部） */
+  /** ���请数量（当前仅支持全部） */
   quantity: number;
   /** 涉及金额：退租为应退押金，退货为应退货款 */
   amount: number;
@@ -608,6 +616,34 @@ export function shippedQty(o: SaleOrder, code: string) {
   return (o.shipments ?? []).reduce(
     (s, sh) =>
       s + (sh.lines.find((l) => l.code === code)?.quantity ?? 0),
+    0,
+  );
+}
+
+/** 在途（买方待签收）的发货单 */
+export function inTransitShipments(o: SaleOrder) {
+  return (o.shipments ?? []).filter((s) => s.state === "运输中");
+}
+
+/** 已签收的发货单 */
+export function receivedShipments(o: SaleOrder) {
+  return (o.shipments ?? []).filter((s) => s.state === "已签收");
+}
+
+/** 某商品本次待签收（在途发货单合计）数量 */
+export function inTransitQty(o: SaleOrder, code: string) {
+  return inTransitShipments(o).reduce(
+    (s, sh) => s + (sh.lines.find((l) => l.code === code)?.quantity ?? 0),
+    0,
+  );
+}
+
+/** 某商品已签收（实收）数量 */
+export function receivedQty(o: SaleOrder, code: string) {
+  return receivedShipments(o).reduce(
+    (s, sh) =>
+      s +
+      ((sh.receipt?.lines ?? sh.lines).find((l) => l.code === code)?.quantity ?? 0),
     0,
   );
 }
@@ -980,7 +1016,7 @@ export const rentOrdersData: RentOrder[] = [
       { at: "2024-10-28 09:10", label: "买/租方提交订单", by: "买/租方" },
       {
         at: "2024-10-28 10:00",
-        label: "服务商接受出价 ¥1.5/片/天，订单成交",
+        label: "���务商接受出价 ¥1.5/片/天，订单成交",
         by: "服务商",
         note: "商家底价 ¥1.2/片/天",
       },
@@ -1301,7 +1337,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-09-25",
     dueDate: "2025-03-23",
     address: ADDR.suzhou,
-    shipCompany: "自有车队",
+    shipCompany: "自��车队",
     logistics: "沪A·D1286 / 王师傅 138****2210",
     payMethod: "线下支付",
     invoice: "已开票",
@@ -1556,7 +1592,7 @@ export const rentOrdersData: RentOrder[] = [
       { at: "2024-10-20 11:00", label: "买/租方提交订单", by: "买/租方" },
       {
         at: "2024-10-20 16:30",
-        label: "商家发起线上合同，双方签署完成",
+        label: "商家发起线上合同，双方签署���成",
         by: "商家",
         note: "HT-2024-1020-11",
       },
@@ -1663,6 +1699,20 @@ export const rentOrdersData: RentOrder[] = [
           quantity: 2360,
           intact: false,
           note: "清点短少 40 根，另有 12 根横杆端头变形，已拍照留存，待商家补发",
+          attachments: [
+            {
+              name: "第2批-卸车清点.jpg",
+              url: "/vouchers/bank-receipt-sample.png",
+              size: 412_300,
+              uploadedAt: "2024-10-25 16:02",
+            },
+            {
+              name: "第2批-端头变形.jpg",
+              url: "/vouchers/bank-receipt-sample.png",
+              size: 388_900,
+              uploadedAt: "2024-10-25 16:03",
+            },
+          ],
         },
       },
       {
@@ -1796,7 +1846,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-18 15:00",
-        label: "商家发送对账单 ¥136,540（一次性）",
+        label: "��家发送对账单 ¥136,540（一次性）",
         by: "商家",
       },
       { at: "2024-10-19 09:10", label: "买/租方确认对账", by: "买/租方" },
@@ -2372,7 +2422,7 @@ export const rentOrdersData: RentOrder[] = [
     timeline: [
       {
         at: "2024-10-27 15:45",
-        label: "买/租方提交订单，待出租方发起合同与对账",
+        label: "买/租方提交订单，待出租方发起合��与对账",
         by: "买/租方",
       },
     ],
@@ -2895,6 +2945,121 @@ export const saleOrdersData: SaleOrder[] = [
       },
       { at: "2024-10-28 11:30", label: "商家还价 ¥180/块", by: "商家" },
       { at: "2024-10-28 15:40", label: "买方再次出价 ¥172/块", by: "买/租方" },
+    ],
+  },
+  // 商家自营 · 货到付款 · 分两批发货：第 1 批买方已签收（平模短少 4 块），第 2 批在途待签收（有历史收货记录示例）
+  {
+    kind: "sale",
+    id: "SO2024102601",
+    lines: [
+      { ...G.formwork, quantity: 600, unitPrice: 188 },
+      { ...G.scaffold, quantity: 3000, unitPrice: 24 },
+    ],
+    shop: "华东建设工程有限公司周转材料店",
+    status: "shipped",
+    payTerm: "货到付款",
+    goods: G.formwork,
+    quantity: 600,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 188,
+    freight: 3600,
+    address: ADDR.shanghai,
+    shipCompany: "自有车队",
+    logistics: "沪B·M2283 / 沪B·N0571",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-1026-01",
+    contractSign: "线上",
+    contractState: "已签署",
+    createdAt: "2024-10-26 09:10",
+    updatedAt: "2024-10-31 08:20",
+    shipments: [
+      {
+        no: "FH2024102601-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283",
+        shippedAt: "2024-10-28",
+        contact: "孙师傅",
+        phone: "137 0000 9012",
+        lines: [
+          { code: G.formwork.code, quantity: 300 },
+          { code: G.scaffold.code, quantity: 1500 },
+        ],
+        note: "首批平模 300 块 + 横杆 1500 根，随车附送货单",
+        state: "已签收",
+        createdAt: "2024-10-28 07:30",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139 0000 4410",
+          receivedAt: "2024-10-29",
+          intact: false,
+          lines: [
+            { code: G.formwork.code, quantity: 296 },
+            { code: G.scaffold.code, quantity: 1500 },
+          ],
+          note: "平模清点短少 4 块，横杆数量一致；短少部分随第 2 批补发",
+          attachments: [
+            {
+              name: "第1批-送货单签字.jpg",
+              url: "/vouchers/bank-receipt-sample.png",
+              size: 356_200,
+              uploadedAt: "2024-10-29 11:24",
+            },
+          ],
+        },
+      },
+      {
+        no: "FH2024102601-02",
+        seq: 2,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·N0571",
+        shippedAt: "2024-10-31",
+        contact: "孙师傅",
+        phone: "137 0000 9012",
+        lines: [
+          { code: G.formwork.code, quantity: 304 },
+          { code: G.scaffold.code, quantity: 1500 },
+        ],
+        note: "末批平模 304 块（含补发 4 块）+ 横杆 1500 根",
+        state: "运输中",
+        createdAt: "2024-10-31 08:20",
+      },
+    ],
+    timeline: [
+      { at: "2024-10-26 09:10", label: "买方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-26 15:30",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-1026-01",
+      },
+      {
+        at: "2024-10-27 09:00",
+        label: "商家确认订单，货到付款",
+        by: "商家",
+      },
+      {
+        at: "2024-10-28 07:30",
+        label: "商家发货（第 1 批）",
+        by: "商家",
+        note: "FH2024102601-01 · 自有车队 沪B·M2283 · 平模 300 块、横杆 1,500 根",
+      },
+      {
+        at: "2024-10-29 11:24",
+        label: "买方签收第 1 批，实收平模 296 块、横杆 1,500 根，存在差异",
+        by: "买/租方",
+        note: "收货人 刘材料员 · 平模短少 4 块，随第 2 批补发",
+      },
+      {
+        at: "2024-10-31 08:20",
+        label: "商家发货（第 2 批，全部发货完成）",
+        by: "商家",
+        note: "FH2024102601-02 · 自有车队 沪B·N0571 · 平模 304 块（含补发 4 块）、横杆 1,500 根",
+      },
     ],
   },
   {

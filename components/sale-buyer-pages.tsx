@@ -30,13 +30,21 @@ import {
   ReadonlyField,
   TEXTAREA_CLS,
 } from "@/components/sale-page-shared";
-import { VoucherUpload } from "@/components/payment-voucher";
+import {
+  AttachmentGallery,
+  AttachmentUpload,
+  VoucherUpload,
+} from "@/components/payment-voucher";
 import {
   TODAY,
   fmtMoney,
+  inTransitQty,
+  inTransitShipments,
   orderLines,
+  receivedQty,
+  receivedShipments,
   saleAmount,
-  shippedQty,
+  type Attachment,
   type PayMethod,
   type PaymentVoucher,
   type SaleOrder,
@@ -365,10 +373,12 @@ export type ReceiveSubmit = {
   lines: ShipmentLine[];
   intact: boolean;
   note: string;
+  /** 收货现场照片 / 签收单附图，非必填 */
+  attachments: Attachment[];
 };
 
 /** 老数据没有发货单时，用订单上的物流信息合成一张 */
-function shipmentsOf(o: SaleOrder): Shipment[] {
+export function shipmentsOf(o: SaleOrder): Shipment[] {
   if (o.shipments?.length) return o.shipments;
   const no = o.logistics ?? o.pickupNo;
   if (!no) return [];
@@ -396,18 +406,24 @@ export function SaleReceivePage({
   onBack: () => void;
   onSubmit: (v: ReceiveSubmit) => void;
 }) {
-  const lines = orderLines(o);
+  const allLines = orderLines(o);
   const shipments = shipmentsOf(o);
-  const shippedOf = (code: string) =>
-    o.shipments?.length
-      ? shippedQty(o, code)
-      : (lines.find((l) => l.code === code)?.quantity ?? 0);
+  const withAll: SaleOrder = { ...o, shipments };
+  const history = receivedShipments(withAll);
+  const pending = inTransitShipments(withAll);
+  /** 本次待签收：在途发货单合计 */
+  const shippedOf = (code: string) => inTransitQty(withAll, code);
+  const receivedBefore = (code: string) => receivedQty(withAll, code);
+  /** 只列出本次在途发货单涉及的商品 */
+  const lines = allLines.filter((l) => shippedOf(l.code) > 0);
 
-  const [receiver, setReceiver] = useState("");
-  const [phone, setPhone] = useState("");
+  const lastReceipt = history[history.length - 1]?.receipt;
+  const [receiver, setReceiver] = useState(lastReceipt?.receiver ?? "");
+  const [phone, setPhone] = useState(lastReceipt?.phone ?? "");
   const [receivedAt, setReceivedAt] = useState(TODAY);
   const [intact, setIntact] = useState(true);
   const [note, setNote] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [qty, setQty] = useState<Record<string, string>>(() =>
     Object.fromEntries(lines.map((l) => [l.code, String(shippedOf(l.code))])),
   );
@@ -421,23 +437,43 @@ export function SaleReceivePage({
   const totalReceived = lines.reduce((s, l) => s + qtyOf(l.code), 0);
   const needNote = !intact || diffs.length > 0;
   const valid =
+    pending.length > 0 &&
     receiver.trim().length > 0 &&
     receivedAt.length > 0 &&
     overflow.length === 0 &&
     (!needNote || note.trim().length > 0);
 
-  const cols = "grid-cols-[minmax(0,2fr)_1fr_1fr_140px_1fr]";
+  const cols = "grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_140px_1fr]";
+  const nameOf = (code: string) => allLines.find((x) => x.code === code);
+  const fmtLines = (ls: ShipmentLine[]) =>
+    ls
+      .map((l) => {
+        const g = nameOf(l.code);
+        return `${g?.name ?? l.code} ${l.quantity.toLocaleString()} ${g?.unit ?? ""}`;
+      })
+      .join("；");
 
   return (
     <div className="flex flex-col gap-4">
-      <PageBar title="确认收货" order={o} onBack={onBack} />
+      <PageBar
+        title={history.length > 0 ? `确认收货（已签收 ${history.length} 批）` : "确认收货"}
+        order={o}
+        onBack={onBack}
+      />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <OrderInfoCard order={o} />
 
-          <Card title="发货信息">
+          <Card
+            title={
+              history.length > 0
+                ? `发货信息（${shipments.length} 批 · 已签收 ${history.length} 批）`
+                : "发货信息"
+            }
+          >
             {shipments.map((s) => {
               const pickup = s.mode === "买方自提";
+              const r = s.receipt;
               return (
                 <div
                   key={s.no}
@@ -477,15 +513,7 @@ export function SaleReceivePage({
                           ? `${s.contact}${s.phone ? ` · ${s.phone}` : ""}`
                           : "—",
                       ],
-                      [
-                        "发货商品",
-                        s.lines
-                          .map((l) => {
-                            const g = lines.find((x) => x.code === l.code);
-                            return `${g?.name ?? l.code} ${l.quantity.toLocaleString()} ${g?.unit ?? ""}`;
-                          })
-                          .join("；"),
-                      ],
+                      ["发货商品", fmtLines(s.lines)],
                     ]}
                   />
                   {s.note && (
@@ -493,13 +521,56 @@ export function SaleReceivePage({
                       备注：{s.note}
                     </p>
                   )}
+                  {r && (
+                    <div className="flex flex-col gap-3 rounded bg-muted/40 px-3 py-3">
+                      <span className="flex items-center gap-1.5 text-xs font-medium">
+                        <PackageCheck className="size-3.5 text-emerald-700" aria-hidden />
+                        签收记录
+                      </span>
+                      <InfoGrid
+                        rows={[
+                          [
+                            "收货人",
+                            `${r.receiver}${r.phone ? ` · ${r.phone}` : ""}`,
+                          ],
+                          ["收货日期", r.receivedAt],
+                          ["实收商品", fmtLines(r.lines)],
+                          [
+                            "验收结果",
+                            r.intact ? (
+                              <span key="ok" className="text-emerald-700">
+                                货物完好
+                              </span>
+                            ) : (
+                              <span key="warn" className="text-amber-700">
+                                存在差异 / 破损
+                              </span>
+                            ),
+                          ],
+                          ...(r.note ? [["收货备注", r.note] as [string, string]] : []),
+                          ...(r.attachments?.length
+                            ? [
+                                [
+                                  "收货附件",
+                                  <AttachmentGallery key="att" items={r.attachments} />,
+                                ] as [string, React.ReactNode],
+                              ]
+                            : []),
+                        ]}
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}
           </Card>
 
           <Card
-            title="收货明细"
+            title={
+              pending.length > 0
+                ? `收货明细（本次签收 ${pending.map((s) => `第 ${s.seq} 批`).join("、")}）`
+                : "收货明细"
+            }
             extra={
               <label className="flex cursor-pointer items-center gap-2 text-xs">
                 <input
@@ -528,12 +599,19 @@ export function SaleReceivePage({
               >
                 <Th>商品</Th>
                 <Th align="right">订购数量</Th>
+                <Th align="right">已签收</Th>
                 <Th align="right">本次发货</Th>
                 <Th align="right">实收数量</Th>
                 <Th align="right">差异</Th>
               </div>
+              {lines.length === 0 && (
+                <p className="border-t border-border px-4 py-6 text-center text-sm text-muted-foreground">
+                  当前没有在途发货单，待卖方发出下一批后再签收
+                </p>
+              )}
               {lines.map((l) => {
                 const shipped = shippedOf(l.code);
+                const before = receivedBefore(l.code);
                 const got = qtyOf(l.code);
                 const diff = got - shipped;
                 const over = got > shipped;
@@ -553,6 +631,9 @@ export function SaleReceivePage({
                     </span>
                     <span className="text-right tabular-nums">
                       {l.quantity.toLocaleString()} {l.unit}
+                    </span>
+                    <span className="text-right tabular-nums text-muted-foreground">
+                      {before > 0 ? `${before.toLocaleString()} ${l.unit}` : "—"}
                     </span>
                     <span className="text-right tabular-nums">
                       {shipped.toLocaleString()} {l.unit}
@@ -667,6 +748,13 @@ export function SaleReceivePage({
                 className={TEXTAREA_CLS}
               />
             </DialogField>
+            <DialogField label="收货附件" hint="非必填，可上传送货单签字页、卸车清点或破损现场照片">
+              <AttachmentUpload
+                value={attachments}
+                onChange={setAttachments}
+                label="上传附件"
+              />
+            </DialogField>
           </Card>
         </div>
 
@@ -675,13 +763,18 @@ export function SaleReceivePage({
             <InfoGrid
               cols={2}
               rows={[
-                ["发货批次", `${shipments.length} 批`],
+                [
+                  "本次签收",
+                  pending.length ? pending.map((s) => `第 ${s.seq} 批`).join("、") : "—",
+                ],
+                ["历史签收", history.length ? `${history.length} 批` : "—"],
                 ["收货日期", receivedAt || "—"],
                 ["收货人", receiver || "—"],
                 [
                   "实收数量",
                   `${lines.length} 项 · ${totalReceived.toLocaleString()}`,
                 ],
+                ["收货附件", attachments.length ? `${attachments.length} 张` : "无"],
                 [
                   "验收结果",
                   intact && allSigned ? (
@@ -716,6 +809,7 @@ export function SaleReceivePage({
                     })),
                     intact,
                     note: note.trim(),
+                    attachments,
                   })
                 }
               >

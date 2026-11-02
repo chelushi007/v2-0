@@ -34,6 +34,7 @@ import {
   SaleContractConfirmPage,
   SalePayPage,
   SaleReceivePage,
+  shipmentsOf as saleShipmentsOf,
   SaleStatementConfirmPage,
 } from "@/components/sale-buyer-pages";
 import {
@@ -1448,10 +1449,11 @@ function RentOrders({ role }: { role: OrderRole }) {
                   receiver: v.receiver,
                   phone: v.phone || undefined,
                   receivedAt: v.receivedAt,
-                  quantity: got,
-                  intact: v.intact,
-                  note: v.note || undefined,
-                },
+                    quantity: got,
+                    intact: v.intact,
+                    note: v.note || undefined,
+                    attachments: v.attachments.length ? v.attachments : undefined,
+                  },
               };
             });
             const next = { ...pageRow, shipments };
@@ -2350,7 +2352,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
         tone: n("toReconcile", "unpaid") ? "warn" : "default",
       },
       {
-        label: "待付商家货款",
+        label: "待付商家���款",
         value: fmtMoney(
           rows
             .filter((o) => {
@@ -2659,6 +2661,34 @@ function SaleOrders({ role }: { role: OrderRole }) {
           onBack={close}
           onSubmit={(v) => {
             const total = v.lines.reduce((s, l) => s + l.quantity, 0);
+            // 本次实收按商品分摊到各在途发货单，形成每张发货单自己的签收记录
+            const remaining = new Map(v.lines.map((l) => [l.code, l.quantity]));
+            const pending = saleShipmentsOf(buyerRow).filter((s) => s.state === "运输中");
+            const pendingNos = pending.map((s) => s.no);
+            const shipments = saleShipmentsOf(buyerRow).map((s) => {
+              if (s.state !== "运输中") return s;
+              const lines = s.lines.map((l) => {
+                const left = remaining.get(l.code) ?? 0;
+                const got = Math.min(left, l.quantity);
+                remaining.set(l.code, left - got);
+                return { code: l.code, quantity: got };
+              });
+              return {
+                ...s,
+                state: "已签收" as const,
+                receipt: {
+                  receiver: v.receiver,
+                  phone: v.phone || undefined,
+                  receivedAt: v.receivedAt,
+                  intact: v.intact,
+                  note: v.note || undefined,
+                  attachments: v.attachments.length ? v.attachments : undefined,
+                  lines,
+                },
+              };
+            });
+            const multi = shipments.length > 1;
+            const seqs = pending.map((s) => `第 ${s.seq} 批`).join("、");
             const next = withEvent(
               {
                 ...buyerRow,
@@ -2667,16 +2697,18 @@ function SaleOrders({ role }: { role: OrderRole }) {
                   buyerRow.payTerm === "货到付款"
                     ? "待对账"
                     : buyerRow.reconcile,
-                shipments: buyerRow.shipments?.map((s) => ({
-                  ...s,
-                  state: "已签收" as const,
-                })),
+                shipments,
               },
-              v.intact
-                ? `买方确认收货，实收 ${total.toLocaleString()}，货物完好`
-                : `买方确认收货，实收 ${total.toLocaleString()}，存在差异 / 破损`,
+              `买方确认收货${multi ? `（签收${seqs}）` : ""}，实收 ${total.toLocaleString()}，${
+                v.intact ? "货物完好" : "存在差异 / 破损"
+              }`,
               by,
-              [`${v.receiver} · ${v.receivedAt}`, v.note]
+              [
+                pendingNos.join(" / "),
+                `${v.receiver} · ${v.receivedAt}`,
+                v.attachments.length ? `附件 ${v.attachments.length} 张` : "",
+                v.note,
+              ]
                 .filter(Boolean)
                 .join(" · "),
             );
