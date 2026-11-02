@@ -883,7 +883,7 @@ export function RentReconcilePage({
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
                 承租方对 {latest.no} 提出异议：{latest.reply}
-                。请核对后重新发送对账单。
+                ，请核对后重新发送对账单。
               </span>
             </div>
           )}
@@ -1900,6 +1900,240 @@ export function RentShipPage({
                 }
               >
                 确认发货
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 出租方：确认收回（租赁物回库）
+ * ===================================================================== */
+
+export type RentCollectSubmit = {
+  returnDate: string;
+  mode: "物流回运" | "承租方送回";
+  warehouse: string;
+  checker: string;
+  receivedQty: number;
+  note: string;
+};
+
+export function RentCollectPage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentCollectSubmit) => void;
+}) {
+  const [returnDate, setReturnDate] = useState(o.returnDate ?? TODAY);
+  const [mode, setMode] = useState<RentCollectSubmit["mode"]>("物流回运");
+  const [warehouse, setWarehouse] = useState("");
+  const [checker, setChecker] = useState("");
+  const [receivedQty, setReceivedQty] = useState(String(o.quantity));
+  const [note, setNote] = useState("");
+
+  const prepay = o.payTerm === "先款后货";
+  const qty = Math.max(0, Math.floor(Number(receivedQty) || 0));
+  const shortage = Math.max(0, o.quantity - qty);
+  const settled: RentOrder = { ...o, returnDate };
+  const days = rentDays(settled);
+  const rent = rentAmount(settled);
+  const deposit = depositTotal(o);
+  const overdue = Math.max(0, daysBetween(o.dueDate, returnDate));
+  const valid =
+    returnDate.length > 0 &&
+    returnDate >= o.startDate &&
+    warehouse.trim().length > 0 &&
+    checker.trim().length > 0 &&
+    qty > 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title="确认收回" order={o} onBack={onBack} />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          <Card title="归还明细">
+            <div className="overflow-hidden rounded border border-border">
+              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+                <span>租赁物</span>
+                <span className="text-right">租赁数量</span>
+                <span className="text-right">实收数量</span>
+                <span className="text-right">起租 / 到期</span>
+              </div>
+              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{o.goods.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{o.goods.spec}</span>
+                  <span className="truncate font-mono text-[11px] text-muted-foreground">
+                    {o.goods.code}
+                  </span>
+                </span>
+                <span className="text-right tabular-nums">
+                  {o.quantity.toLocaleString()} {o.goods.unit}
+                </span>
+                <span className="flex justify-end">
+                  <input
+                    type="number"
+                    min={0}
+                    max={o.quantity}
+                    step={1}
+                    aria-label="实收数量"
+                    value={receivedQty}
+                    onChange={(e) => setReceivedQty(e.target.value)}
+                    className={cn(INPUT_CLS, "w-28 text-right tabular-nums")}
+                  />
+                </span>
+                <span className="flex flex-col items-end text-xs tabular-nums">
+                  <span>{o.startDate}</span>
+                  <span className="text-muted-foreground">{o.dueDate}</span>
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+                <span>
+                  计租至收回日 {returnDate || "—"}，共 {days} 天
+                  {overdue > 0 && (
+                    <span className="ml-2 text-amber-700">（逾期 {overdue} 天）</span>
+                  )}
+                </span>
+                <span>
+                  应收租金{" "}
+                  <span className="text-sm font-semibold text-foreground">{fmtMoney(rent)}</span>
+                </span>
+              </div>
+            </div>
+            {shortage > 0 && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
+              >
+                <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                实收数量少于租赁数量 {shortage.toLocaleString()} {o.goods.unit}
+                ，请在备注中说明缺失情况，后续与承租方另行结算
+              </div>
+            )}
+          </Card>
+
+          <Card title="回库登记">
+            <div role="radiogroup" aria-label="收回方式" className="flex flex-col gap-3 sm:flex-row">
+              <ModeOption
+                active={mode === "物流回运"}
+                icon={Truck}
+                title="物流回运"
+                desc="由出租方安排车辆到使用地点装车回运，到库后清点入库。"
+                onClick={() => setMode("物流回运")}
+              />
+              <ModeOption
+                active={mode === "承租方送回"}
+                icon={Store}
+                title="承租方送回"
+                desc="承租方自行送至指定仓库，现场清点后签收入库。"
+                onClick={() => setMode("承租方送回")}
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <DialogField label="收回日期" required hint="作为计租截止日">
+                <input
+                  type="date"
+                  aria-label="收回日期"
+                  min={o.startDate}
+                  value={returnDate}
+                  onChange={(e) => setReturnDate(e.target.value)}
+                  className={cn(INPUT_CLS, "tabular-nums")}
+                />
+              </DialogField>
+              <DialogField label="回库仓库" required>
+                <DialogInput
+                  label="回库仓库"
+                  value={warehouse}
+                  onChange={setWarehouse}
+                  placeholder="如：上海青浦仓"
+                />
+              </DialogField>
+              <DialogField label="清点人" required>
+                <DialogInput
+                  label="清点人"
+                  value={checker}
+                  onChange={setChecker}
+                  placeholder="请输入姓名"
+                />
+              </DialogField>
+              <DialogField label="使用地点">
+                <ReadonlyField>
+                  <span className="truncate">{o.address}</span>
+                </ReadonlyField>
+              </DialogField>
+              <div className="sm:col-span-2">
+                <DialogField label="备注">
+                  <textarea
+                    aria-label="备注"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={3}
+                    placeholder="补充清点情况、缺失或损坏说明等"
+                    className={TEXTAREA_CLS}
+                  />
+                </DialogField>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="结算摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["收回方式", mode],
+                ["收回日期", returnDate || "—"],
+                ["计租天数", `${days} 天`],
+                ["实收数量", `${qty.toLocaleString()} ${o.goods.unit}`],
+                ["应收租金", fmtMoney(rent)],
+                ["在押押金", fmtMoney(deposit)],
+              ]}
+            />
+            <div className="flex flex-col gap-1 border-t border-border pt-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-muted-foreground">
+                  {prepay ? "应退押金" : "待对账租金"}
+                </span>
+                <span className="text-lg font-semibold tabular-nums">
+                  {fmtMoney(prepay ? deposit : rent)}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {prepay
+                ? "确认后订单完结，押金原路退还承租方。"
+                : "确认后订单进入「待对账」，按实际计租天数向承租方出具尾款结算单。"}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit({
+                    returnDate,
+                    mode,
+                    warehouse: warehouse.trim(),
+                    checker: checker.trim(),
+                    receivedQty: qty,
+                    note: note.trim(),
+                  })
+                }
+              >
+                确认收回
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消

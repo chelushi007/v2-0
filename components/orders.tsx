@@ -17,6 +17,7 @@ import {
   RentContractConfirmPage,
   RentContractPage,
   RentPayPage,
+  RentCollectPage,
   RentReconcilePage,
   RentShipPage,
   RentStatementConfirmPage,
@@ -115,6 +116,7 @@ const RENT_PAGE_KINDS = [
   "payDirect",
   "confirmPaid",
   "ship",
+  "collect",
 ] as const;
 type RentPageKind = (typeof RENT_PAGE_KINDS)[number];
 
@@ -838,32 +840,14 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
         apply: (x) => withEvent(x, `${by}提醒承租方归还`, by),
         toast: () => "已发送归还提醒",
       });
-    // 收回即完成清点：预付退还押金并完结，后付转入尾款对账
+    // 确认收回在本地页面（RentCollectPage）中完成，此处仅声明入口
     if (s === "returning" || s === "checking")
       list.push({
         id: "collect",
         label: "确认收回",
-        confirmLabel: "确认收回",
-        apply: (x) => {
-          const next = {
-            ...x,
-            status: afterDelivered(x),
-            returnDate: x.returnDate ?? TODAY,
-            reconcile:
-              x.payTerm === "货到付款" ? ("待对账" as const) : x.reconcile,
-          };
-          return withEvent(
-            next,
-            x.payTerm === "先款后货"
-              ? `${by}确认收回，退还押金 ${fmtMoney(depositTotal(x))}`
-              : `${by}确认收回，应收租金 ${fmtMoney(settleAmount(next))}，待对账`,
-            by,
-          );
-        },
-        toast: (x) =>
-          x.payTerm === "先款后货"
-            ? `已收回，退还押金 ${fmtMoney(depositTotal(x))}`
-            : "已收回，待对账",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
       });
   }
   return list;
@@ -1200,7 +1184,46 @@ function RentOrders({ role }: { role: OrderRole }) {
     const close = () => setPage(null);
     const latest = pageRow.statements?.[pageRow.statements.length - 1];
     const view =
-      page.kind === "ship" ? (
+      page.kind === "collect" ? (
+        <RentCollectPage
+          key={pageRow.id}
+          order={pageRow}
+          onBack={close}
+          onSubmit={(v) => {
+            const prepay = pageRow.payTerm === "先款后货";
+            const next = {
+              ...pageRow,
+              status: afterDelivered(pageRow),
+              returnDate: v.returnDate,
+              reconcile: prepay ? pageRow.reconcile : ("待对账" as const),
+            };
+            const shortage = pageRow.quantity - v.receivedQty;
+            const detail = [
+              `${v.mode} · ${v.warehouse} · 清点人 ${v.checker}`,
+              `实收 ${v.receivedQty.toLocaleString()} ${pageRow.goods.unit}${
+                shortage > 0 ? `（缺 ${shortage.toLocaleString()}）` : ""
+              }`,
+              v.note,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            commit(
+              withEvent(
+                next,
+                prepay
+                  ? `${by}确认收回，退还押金 ${fmtMoney(depositTotal(pageRow))}`
+                  : `${by}确认收回，应收租金 ${fmtMoney(settleAmount(next))}，待对账`,
+                by,
+                detail,
+              ),
+              prepay
+                ? `已收回，退还押金 ${fmtMoney(depositTotal(pageRow))}`
+                : "已收回，待对账",
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "ship" ? (
         <RentShipPage
           key={pageRow.id}
           order={pageRow}
