@@ -23,6 +23,7 @@ import {
   RentDepositSettlePage,
   RentReconcilePage,
   RentReturnPage,
+  RentSellerSettlePage,
   RentShipPage,
   RentStatementConfirmPage,
   RentStatementTag,
@@ -130,6 +131,7 @@ const RENT_PAGE_KINDS = [
   "depositConfirm",
   "depositRefund",
   "depositDeduct",
+  "sellerConfirm",
 ] as const;
 type RentPageKind = (typeof RENT_PAGE_KINDS)[number];
 
@@ -801,6 +803,10 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
         list.push(page("payDirect", "直接付款", "支付"));
     }
   }
+
+  // 委托租赁：商家按底价发起租金结算单 → 服务商确认（或提出异议）
+  if (role === "provider" && o.sellerSettle?.state === "待服务商确认")
+    list.push(page("sellerConfirm", "确认商家对账", "对账", "primary"));
 
   const due = rentPeriodDue(o);
   if (s === "unpaid" || (periodic && due)) {
@@ -1555,6 +1561,38 @@ function RentOrders({ role }: { role: OrderRole }) {
                 [pageRow.contractNo, v.note].filter(Boolean).join(" · "),
               ),
               offline ? "已确认线下合同" : "合同已签署",
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "sellerConfirm" ? (
+        <RentSellerSettlePage
+          key={pageRow.id}
+          order={pageRow}
+          onBack={close}
+          onSubmit={(v) => {
+            const ss = pageRow.sellerSettle;
+            if (!ss) return close();
+            const ok = v.result === "confirm";
+            const stamp = nowStamp();
+            commit(
+              withEvent(
+                {
+                  ...pageRow,
+                  sellerSettle: {
+                    ...ss,
+                    state: ok ? "待付款" : "有异议",
+                    confirmedAt: ok ? stamp : ss.confirmedAt,
+                    reply: (ok ? v.note : v.reason) || undefined,
+                  },
+                },
+                ok
+                  ? `服务商确认商家租金结算单 ${fmtMoney(ss.payable)}，待支付商家租金`
+                  : "服务商对商家租金结算单提出异议",
+                by,
+                [ss.no, ok ? v.note : v.reason].filter(Boolean).join(" · "),
+              ),
+              ok ? "已确认商家对账，待支付商家租金" : "异议已反馈给商家",
             );
             close();
           }}

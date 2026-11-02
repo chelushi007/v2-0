@@ -1389,6 +1389,251 @@ export function RentStatementConfirmPage({
 }
 
 /* =====================================================================
+ * 确认商家结算单（服务商 · 委托租赁）
+ * ===================================================================== */
+
+export type RentSellerSettleReply =
+  | { result: "confirm"; note: string }
+  | { result: "dispute"; reason: string };
+
+/**
+ * 委托租赁的双边结算：承租方按成交价付租金给服务商，服务商按商家底价结算给委托商家，
+ * 差额为服务商留存的服务费。本页由服务商核对商家发起的结算单并确认 / 提出异议。
+ */
+export function RentSellerSettlePage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentSellerSettleReply) => void;
+}) {
+  const ss = o.sellerSettle;
+  const days = rentDays(o);
+  const base = o.basePrice ?? o.unitPrice;
+  const baseRent = base * o.quantity * days;
+  const dealRent = o.unitPrice * o.quantity * days;
+  const fee = dealRent - baseRent;
+  const payableCalc = baseRent + o.freight;
+  const diff = ss ? ss.payable - payableCalc : 0;
+  const latest = o.statements?.[o.statements.length - 1];
+
+  const [result, setResult] = useState<"confirm" | "dispute">("confirm");
+  const [note, setNote] = useState("");
+  const [reason, setReason] = useState("");
+  const valid = result === "confirm" || reason.trim().length > 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title="确认商家对账" order={o} onBack={onBack} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          <Card
+            title="双边结算总览"
+            extra={
+              <span className="text-xs text-muted-foreground">
+                承租方按成交价付租金给服务商，服务商按商家底价结算给委托方
+              </span>
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="flex flex-col gap-1 rounded border border-sky-200 bg-sky-50/60 px-4 py-3">
+                <span className="text-xs text-sky-700">承租方应收（成交价）</span>
+                <span className="text-lg font-semibold tabular-nums">{fmtMoney(dealRent + o.freight)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.unitPrice)} × {days} 天 + 运费 {fmtMoney(o.freight)}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  与承租方对账：{latest ? `${latest.no} · ${latest.state}` : (o.reconcile ?? "待对账")}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 rounded border border-emerald-200 bg-emerald-50/60 px-4 py-3">
+                <span className="text-xs text-emerald-700">服务商留存服务费</span>
+                <span className="text-lg font-semibold tabular-nums text-emerald-700">{fmtMoney(fee)}</span>
+                <span className="text-xs text-muted-foreground">
+                  （成交价 − 底价）× 数量 × 天数
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 rounded border border-violet-200 bg-violet-50/60 px-4 py-3">
+                <span className="text-xs text-violet-700">应付委托商家（底价）</span>
+                <span className="text-lg font-semibold tabular-nums">{fmtMoney(payableCalc)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(base)} × {days} 天 + 转付运费 {fmtMoney(o.freight)}
+                </span>
+              </div>
+            </div>
+          </Card>
+
+          <Card
+            title={ss ? `商家结算单 ${ss.no}` : "商家结算单"}
+            extra={
+              ss && (
+                <span className="text-xs text-muted-foreground">
+                  {o.seller} 发起于 {ss.createdAt}
+                </span>
+              )
+            }
+          >
+            {ss ? (
+              <>
+                <InfoGrid
+                  rows={[
+                    ["结算期限", ss.settleDue ?? "—"],
+                    [
+                      "商家结算联系人",
+                      [ss.contact, ss.phone].filter(Boolean).join(" · ") || "—",
+                    ],
+                    ["结算依据", `租期 ${o.startDate} ~ ${o.returnDate ?? o.dueDate}（${days} 天）`],
+                    ["商家说明", ss.sellerNote ?? "—"],
+                  ]}
+                />
+                <div className="overflow-hidden rounded border border-border text-sm">
+                  <div className="flex items-center justify-between px-4 py-2.5">
+                    <span>
+                      底价租金
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        商家结算单 {fmtMoney(ss.goodsAmount)} · 系统核算 {fmtMoney(baseRent)}
+                      </span>
+                    </span>
+                    <span className="tabular-nums">{fmtMoney(ss.goodsAmount)}</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-border px-4 py-2.5">
+                    <span>
+                      转付运费
+                      <span className="ml-2 text-xs text-muted-foreground">承租方承担，服务商原额转付商家</span>
+                    </span>
+                    <span className="tabular-nums">{fmtMoney(ss.freight)}</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5 font-medium">
+                    <span>应付商家合计</span>
+                    <span className="text-base tabular-nums">{fmtMoney(ss.payable)}</span>
+                  </div>
+                </div>
+                <div
+                  className={cn(
+                    "flex items-center gap-2 rounded border px-3 py-2 text-sm",
+                    diff === 0
+                      ? "border-emerald-200 bg-emerald-50/60 text-emerald-700"
+                      : "border-amber-200 bg-amber-50/60 text-amber-700",
+                  )}
+                >
+                  {diff === 0 ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
+                  {diff === 0
+                    ? "商家结算单金额与系统按底价核算一致"
+                    : `商家结算单${diff > 0 ? "高于" : "低于"}系统核算 ${fmtMoney(Math.abs(diff))}，请核对后处理`}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">商家尚未发起结算单。</p>
+            )}
+          </Card>
+
+          <Card title="处理结果">
+            <div role="radiogroup" aria-label="处理结果" className="flex flex-col gap-3 sm:flex-row">
+              <ModeOption
+                active={result === "confirm"}
+                icon={CheckCircle2}
+                title="确认无误"
+                desc="认可商家结算单金额，结算单转为「待付款」，随后向商家支付底价租金。"
+                onClick={() => setResult("confirm")}
+              />
+              <ModeOption
+                active={result === "dispute"}
+                icon={XCircle}
+                tone="danger"
+                title="提出异议"
+                desc="租期、底价或运费口径有出入，反馈商家修改后重新发起结算单。"
+                onClick={() => setResult("dispute")}
+              />
+            </div>
+            {result === "confirm" ? (
+              <DialogField label="确认说明">
+                <textarea
+                  aria-label="确认说明"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  rows={2}
+                  placeholder="选填，如：已核对底价与运费"
+                  className={TEXTAREA_CLS}
+                />
+              </DialogField>
+            ) : (
+              <DialogField label="异议内容" required>
+                <textarea
+                  aria-label="异议内容"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  rows={3}
+                  placeholder="例如：进场运费合同约定由商家承担，不应转付"
+                  className={TEXTAREA_CLS}
+                />
+              </DialogField>
+            )}
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="结算摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["结算单号", <span key="no" className="font-mono">{ss?.no ?? "—"}</span>],
+                ["计租天数", `${days} 天`],
+                ["服务费", <span key="fee" className="text-emerald-700 tabular-nums">{fmtMoney(fee)}</span>],
+                [
+                  "处理结果",
+                  result === "confirm" ? "确认无误" : <span key="r" className="text-red-600">提出异议</span>,
+                ],
+              ]}
+            />
+            <div className="flex items-baseline justify-between border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">应付商家</span>
+              <span className="text-lg font-semibold tabular-nums">{fmtMoney(ss?.payable ?? payableCalc)}</span>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={cn(result === "dispute" ? "bg-red-600 hover:bg-red-600/90" : PRIMARY_BTN)}
+                disabled={!valid || !ss}
+                onClick={() =>
+                  onSubmit(result === "confirm" ? { result, note } : { result, reason: reason.trim() })
+                }
+              >
+                {result === "confirm" ? "确认商家对账" : "提交异议"}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                稍后处理
+              </Button>
+            </div>
+          </Card>
+          <Card title="结算流程">
+            <ol className="flex flex-col gap-2 text-sm">
+              {[
+                { label: "商家发起结算单", done: !!ss, at: ss?.createdAt },
+                { label: "服务商确认结算单", done: !!ss?.confirmedAt, at: ss?.confirmedAt },
+                { label: "服务商支付商家租金", done: ss?.state === "已结算", at: ss?.settledAt },
+              ].map((st) => (
+                <li key={st.label} className="flex items-start gap-2">
+                  <CheckCircle2
+                    className={cn("mt-0.5 size-4 shrink-0", st.done ? "text-emerald-600" : "text-muted-foreground/40")}
+                  />
+                  <span className="flex flex-col">
+                    <span className={cn(!st.done && "text-muted-foreground")}>{st.label}</span>
+                    {st.at && <span className="text-xs text-muted-foreground">{st.at}</span>}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
  * 支付（承租方）
  * ===================================================================== */
 
