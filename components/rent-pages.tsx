@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   AlertTriangle,
+  Info,
   ArrowLeft,
   Banknote,
   CalendarRange,
@@ -883,7 +884,7 @@ export function RentReconcilePage({
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
                 承租方对 {latest.no} 提出异议：{latest.reply}
-                ，请核对后重新发送对账单。
+                ��请核对后重新发送对账单。
               </span>
             </div>
           )}
@@ -1444,7 +1445,7 @@ export function RentPayPage({
                 icon={Landmark}
                 title="对公转账"
                 desc="线下向收款账户转账后登记付款流水，出租方确认到账后订单进入下一环节。"
-                onClick={() => setMethod("对公转账")}
+                onClick={() => setMethod("对公转���")}
               />
             </div>
             {online ? (
@@ -2134,6 +2135,228 @@ export function RentCollectPage({
                 }
               >
                 确认收回
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 承租方：申请归还
+ * ===================================================================== */
+
+export type RentReturnSubmit = {
+  mode: "出租方上门回收" | "自行送回";
+  date: string;
+  contact: string;
+  phone: string;
+  note: string;
+};
+
+export function RentReturnPage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentReturnSubmit) => void;
+}) {
+  const [mode, setMode] = useState<RentReturnSubmit["mode"]>("出租方上门回收");
+  const [date, setDate] = useState(TODAY >= o.startDate ? TODAY : o.startDate);
+  const [contact, setContact] = useState("");
+  const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
+
+  const prepay = o.payTerm === "先款后货";
+  const pickup = mode === "出租方上门回收";
+  const planned: RentOrder = { ...o, returnDate: date };
+  const days = rentDays(planned);
+  const rent = rentAmount(planned);
+  const deposit = depositTotal(o);
+  const early = date < o.dueDate ? daysBetween(date, o.dueDate) : 0;
+  const overdue = date > o.dueDate ? daysBetween(o.dueDate, date) : 0;
+  const valid =
+    date.length > 0 && date >= o.startDate && contact.trim().length > 0 && phone.trim().length > 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title="申请归还" order={o} onBack={onBack} />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          <Card title="归还明细">
+            <div className="overflow-hidden rounded border border-border">
+              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+                <span>租赁物</span>
+                <span className="text-right">租赁数量</span>
+                <span className="text-right">本次归还</span>
+                <span className="text-right">起租 / 到期</span>
+              </div>
+              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{o.goods.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{o.goods.spec}</span>
+                  <span className="truncate font-mono text-[11px] text-muted-foreground">
+                    {o.goods.code}
+                  </span>
+                </span>
+                <span className="text-right tabular-nums">
+                  {o.quantity.toLocaleString()} {o.goods.unit}
+                </span>
+                <span className="text-right tabular-nums">
+                  {o.quantity.toLocaleString()} {o.goods.unit}
+                </span>
+                <span className="flex flex-col items-end text-xs tabular-nums">
+                  <span>{o.startDate}</span>
+                  <span className="text-muted-foreground">{o.dueDate}</span>
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+                <span>整单归还，以出租方实际清点收回日为计租截止日</span>
+                <span>
+                  预计租金{" "}
+                  <span className="text-sm font-semibold text-foreground">{fmtMoney(rent)}</span>
+                </span>
+              </div>
+            </div>
+            {early > 0 && (
+              <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
+                <Info className="size-4 shrink-0" aria-hidden />
+                较约定到期日 {o.dueDate} 提前 {early} 天归还，租金按实际天数结算
+              </div>
+            )}
+            {overdue > 0 && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
+              >
+                <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                预计归还日已超过约定到期日 {o.dueDate}，逾期 {overdue} 天将按日租金继续计费
+              </div>
+            )}
+          </Card>
+
+          <Card title="归还安排">
+            <div role="radiogroup" aria-label="归还方式" className="flex flex-col gap-3 sm:flex-row">
+              <ModeOption
+                active={pickup}
+                icon={Truck}
+                title="出租方上门回收"
+                desc="出租方安排车辆到使用地点装车回运，请提前整理码放并预留装车场地。"
+                onClick={() => setMode("出租方上门回收")}
+              />
+              <ModeOption
+                active={!pickup}
+                icon={Store}
+                title="自行送回"
+                desc="自行运至出租方指定仓库，到库后由出租方清点签收。"
+                onClick={() => setMode("自行送回")}
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <DialogField
+                label={pickup ? "预计可装车日期" : "预计送达日期"}
+                required
+                hint="出租方据此安排车辆或仓库接收"
+              >
+                <input
+                  type="date"
+                  aria-label={pickup ? "预计可装车日期" : "预计送达日期"}
+                  min={o.startDate}
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className={cn(INPUT_CLS, "tabular-nums")}
+                />
+              </DialogField>
+              <DialogField label={pickup ? "装车地点" : "承租方"}>
+                <ReadonlyField>
+                  <span className="truncate">{pickup ? o.address : o.buyer}</span>
+                </ReadonlyField>
+              </DialogField>
+              <DialogField label="现场联系人" required>
+                <DialogInput
+                  label="现场联系人"
+                  value={contact}
+                  onChange={setContact}
+                  placeholder="请输入姓名"
+                />
+              </DialogField>
+              <DialogField label="联系电话" required>
+                <DialogInput
+                  label="联系电话"
+                  value={phone}
+                  onChange={setPhone}
+                  placeholder="请输入手机号"
+                />
+              </DialogField>
+              <div className="sm:col-span-2">
+                <DialogField label="归还说明">
+                  <textarea
+                    aria-label="归还说明"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={3}
+                    placeholder="补充码放位置、装车时段、损耗情况等"
+                    className={TEXTAREA_CLS}
+                  />
+                </DialogField>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="归还摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["归还方式", mode],
+                [pickup ? "可装车日期" : "送达日期", date || "—"],
+                ["归还数量", `${o.quantity.toLocaleString()} ${o.goods.unit}`],
+                ["预计租期", `${days} 天`],
+                ["预计租金", fmtMoney(rent)],
+                ["在押押金", fmtMoney(deposit)],
+              ]}
+            />
+            <div className="flex flex-col gap-1 border-t border-border pt-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-muted-foreground">
+                  {prepay ? "预计退还押金" : "预计应付租金"}
+                </span>
+                <span className="text-lg font-semibold tabular-nums">
+                  {fmtMoney(prepay ? deposit : rent)}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {prepay
+                ? "提交后订单进入「归还中」，出租方清点收回后押金原路退还。"
+                : "提交后订单进入「归还中」，出租方清点收回后按实际天数出具尾款结算单。"}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit({
+                    mode,
+                    date,
+                    contact: contact.trim(),
+                    phone: phone.trim(),
+                    note: note.trim(),
+                  })
+                }
+              >
+                提交归还申请
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消

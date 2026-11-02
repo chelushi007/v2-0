@@ -19,6 +19,7 @@ import {
   RentPayPage,
   RentCollectPage,
   RentReconcilePage,
+  RentReturnPage,
   RentShipPage,
   RentStatementConfirmPage,
   RentStatementTag,
@@ -117,6 +118,7 @@ const RENT_PAGE_KINDS = [
   "confirmPaid",
   "ship",
   "collect",
+  "return",
 ] as const;
 type RentPageKind = (typeof RENT_PAGE_KINDS)[number];
 
@@ -793,22 +795,14 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
           ),
         toast: () => "已确认收货",
       });
+    // 申请归还在本地页面（RentReturnPage）中完成，此处仅声明入口
     if (s === "renting")
       list.push({
         id: "return",
         label: "申请归还",
-        fields: [
-          { key: "date", label: "预计送达日期", type: "date", required: true },
-          { key: "note", label: "归还说明" },
-        ],
-        apply: (x, v) =>
-          withEvent(
-            { ...x, status: "returning" },
-            "买/租方申请归还",
-            by,
-            `预计 ${v.date} 送达${v.note ? `，${v.note}` : ""}`,
-          ),
-        toast: () => "归还申请已提交",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
       });
   }
 
@@ -1184,7 +1178,33 @@ function RentOrders({ role }: { role: OrderRole }) {
     const close = () => setPage(null);
     const latest = pageRow.statements?.[pageRow.statements.length - 1];
     const view =
-      page.kind === "collect" ? (
+      page.kind === "return" ? (
+        <RentReturnPage
+          key={pageRow.id}
+          order={pageRow}
+          onBack={close}
+          onSubmit={(v) => {
+            const pickup = v.mode === "出租方上门回收";
+            commit(
+              withEvent(
+                { ...pageRow, status: "returning" as const },
+                pickup ? "承租方申请归还，待出租方上门回收" : "承租方申请归还，自行送回",
+                by,
+                [
+                  `${pickup ? "预计可装车" : "预计送达"} ${v.date}`,
+                  `${pageRow.quantity.toLocaleString()} ${pageRow.goods.unit}`,
+                  `联系人 ${v.contact} ${v.phone}`,
+                  v.note,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              ),
+              "归还申请已提交",
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "collect" ? (
         <RentCollectPage
           key={pageRow.id}
           order={pageRow}
