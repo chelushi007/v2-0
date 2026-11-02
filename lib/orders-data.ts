@@ -211,6 +211,10 @@ export type RentOrder = OrderBase & {
   /** 合同签署方式 / 状态 */
   contractSign?: "线上" | "线下";
   contractState?: "待签署" | "已签署";
+  /** 线下签署：纸质合同签署日期 */
+  contractSignedAt?: string;
+  /** 线下签署：出租方上传的盖章扫描件 */
+  contractFile?: Attachment;
   /** 历史对账单（按创建时间升序，租赁按期对账） */
   statements?: Statement[];
   payMethod: PayMethod;
@@ -2074,6 +2078,54 @@ export const rentOrdersData: RentOrder[] = [
         label: "商家确认订单，先款后货，待发起合同与对账",
         by: "商家",
         note: "日租金 ¥9.2/吨，押金 ¥2,500/吨",
+      },
+    ],
+  },
+  // 商家自营 · 预付 · 线下纸质合同已签章并上传扫描件，待承租方在线确认
+  {
+    kind: "rent",
+    id: "RO2024102814",
+    shop: "苏州分公司模板租赁店",
+    status: "toDeposit",
+    payTerm: "先款后货",
+    reconcile: "待对账",
+    goods: G.scaffold,
+    quantity: 6000,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.08,
+    deposit: 25,
+    freight: 5200,
+    startDate: "2024-11-12",
+    dueDate: "2025-03-11",
+    address: ADDR.shanghai,
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-1028-14",
+    contractSign: "线下",
+    contractState: "待签署",
+    contractSignedAt: "2024-10-28",
+    contractFile: {
+      name: "HT-2024-1028-14_周转材料租赁合同_盖章扫描件.png",
+      url: "/vouchers/contract-scan-sample.png",
+      size: 1_284_600,
+      uploadedAt: "2024-10-28 17:20",
+    },
+    createdAt: "2024-10-26 09:40",
+    updatedAt: "2024-10-28 17:20",
+    timeline: [
+      { at: "2024-10-26 09:40", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-26 10:30",
+        label: "商家确认订单，先款后货，约定线下签署纸质合同",
+        by: "商家",
+        note: "日租金 ¥0.08/根，押金 ¥25/根",
+      },
+      {
+        at: "2024-10-28 17:20",
+        label: "商家登记线下签署的租赁合同，待承租方确认",
+        by: "商家",
+        note: "HT-2024-1028-14 · 周转材料租赁合同（预付） · 签署日期 2024-10-28 · 已上传盖章扫描件",
       },
     ],
   },

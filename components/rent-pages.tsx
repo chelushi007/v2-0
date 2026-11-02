@@ -651,6 +651,9 @@ export function RentContractConfirmPage({
                 ["承租方（甲方）", o.buyer],
                 ["租期", `${o.startDate} ~ ${o.dueDate}（${days} 天）`],
                 ["合同总额", fmtMoney(total)],
+                ...(offline
+                  ? ([["纸质签署日期", o.contractSignedAt ?? "—"]] as [string, React.ReactNode][])
+                  : []),
               ]}
             />
             <ol className="flex list-decimal flex-col gap-1.5 rounded border border-border bg-muted/30 px-4 py-3 pl-8 text-sm leading-relaxed">
@@ -663,14 +666,37 @@ export function RentContractConfirmPage({
               </li>
             </ol>
             {offline && (
-              <div className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm">
-                <span className="flex items-center gap-2">
-                  <Paperclip className="size-4 text-muted-foreground" />
-                  {o.contractNo}-盖章扫描件.pdf
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  出租方已上传 · 点击预览
-                </span>
+              <div className="flex flex-col gap-3 rounded border border-border p-3">
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Paperclip className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">
+                      {o.contractFile?.name ?? `${o.contractNo}-盖章扫描件.pdf`}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    出租方已上传{o.contractFile?.uploadedAt ? ` · ${o.contractFile.uploadedAt}` : ""}
+                  </span>
+                </div>
+                {o.contractFile && (
+                  <a
+                    href={o.contractFile.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group block overflow-hidden rounded border border-border bg-muted/30"
+                    aria-label="查看合同盖章扫描件原图"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- 静态示例扫描件 */}
+                    <img
+                      src={o.contractFile.url}
+                      alt="线下租赁合同签字盖章页扫描件"
+                      className="mx-auto max-h-96 w-auto object-contain transition-opacity group-hover:opacity-90"
+                    />
+                    <span className="block border-t border-border px-3 py-1.5 text-center text-xs text-muted-foreground">
+                      点击查看原图 · 请核对合同编号、双方签章与租赁条款是否与纸质合同一致
+                    </span>
+                  </a>
+                )}
               </div>
             )}
           </Card>
