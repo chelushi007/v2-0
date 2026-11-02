@@ -54,6 +54,8 @@ export type ActionDef<T> = {
   /** 履约环节分组 */
   group?: string
   fields?: ActionField[]
+  /** 表单字段之前的自定义内容（如待核对的付款信息与凭证） */
+  intro?: React.ReactNode
   confirmLabel?: string | ((values: Record<string, string>) => string)
   /** 根据已填写的值决定确认按钮语气（用于分支表单） */
   confirmTone?: (values: Record<string, string>) => 'primary' | 'danger'
@@ -103,6 +105,7 @@ export function ActionDialog<T>({
       }
     >
       {summary}
+      {action.intro}
       {fields.map((f) => (
         <DialogField key={f.key} label={f.label} required={f.required}>
           {f.type === 'choice' ? (

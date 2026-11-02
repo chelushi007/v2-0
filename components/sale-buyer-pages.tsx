@@ -30,6 +30,7 @@ import {
   ReadonlyField,
   TEXTAREA_CLS,
 } from "@/components/sale-page-shared";
+import { VoucherUpload } from "@/components/payment-voucher";
 import {
   TODAY,
   fmtMoney,
@@ -37,6 +38,7 @@ import {
   saleAmount,
   shippedQty,
   type PayMethod,
+  type PaymentVoucher,
   type SaleOrder,
   type Shipment,
   type ShipmentLine,
@@ -1000,6 +1002,8 @@ export type PaySubmit = {
   method: PayMethod;
   channel?: string;
   ref: string;
+  /** 线下支付凭证（线下支付必填） */
+  voucher?: PaymentVoucher;
   paidAt: string;
   note: string;
 };
@@ -1027,18 +1031,18 @@ export function SalePayPage({
     : (statement?.amount ?? o.statementAmount ?? saleAmount(o));
 
   const [amount, setAmount] = useState(String(due));
-  const [method, setMethod] = useState<PayMethod>(
-    o.payMethod === "账期结算" ? "对公转账" : o.payMethod,
-  );
+  const [method, setMethod] = useState<PayMethod>(o.payMethod);
   const [channel, setChannel] = useState(ONLINE_CHANNELS[0]);
   const [ref, setRef] = useState("");
+  const [voucher, setVoucher] = useState<PaymentVoucher | null>(null);
   const [paidAt, setPaidAt] = useState(TODAY);
   const [note, setNote] = useState("");
 
   const amt = Number(amount);
   const amountOk = Number.isFinite(amt) && amt > 0 && amt <= due;
-  const transfer = method === "对公转账";
-  const valid = amountOk && (!transfer || ref.trim().length > 0) && paidAt.length > 0;
+  const transfer = method === "线下支付";
+  const valid =
+    amountOk && (!transfer || (ref.trim().length > 0 && voucher !== null)) && paidAt.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -1115,9 +1119,9 @@ export function SalePayPage({
               <ModeOption
                 active={transfer}
                 icon={Landmark}
-                title="对公转账"
+                title="线下支付"
                 desc="向卖方对公账户汇款，登记转账流水号，卖方确认到账后流转。"
-                onClick={() => setMethod("对公转账")}
+                onClick={() => setMethod("线下支付")}
               />
             </div>
 
@@ -1150,6 +1154,13 @@ export function SalePayPage({
                     <ReadonlyField>{o.buyer}</ReadonlyField>
                   </DialogField>
                 </div>
+                <DialogField
+                  label="支付凭证"
+                  required
+                  hint="线下支付须上传银行回单或转账截图，卖方将据此核对并确认到账"
+                >
+                  <VoucherUpload value={voucher} onChange={setVoucher} />
+                </DialogField>
               </div>
             ) : (
               <DialogField label="支付渠道" required>
@@ -1190,7 +1201,7 @@ export function SalePayPage({
             <InfoGrid
               cols={2}
               rows={[
-                ["支付方式", transfer ? "对公转账" : `在线支付 · ${channel}`],
+                ["支付方式", transfer ? "线下支付" : `在线支付 · ${channel}`],
                 ["付款日期", paidAt || "—"],
                 [
                   "对账单",
@@ -1225,6 +1236,7 @@ export function SalePayPage({
                     method,
                     channel: transfer ? undefined : channel,
                     ref: ref.trim(),
+                    voucher: transfer ? (voucher ?? undefined) : undefined,
                     paidAt,
                     note: note.trim(),
                   })

@@ -258,8 +258,22 @@ export type SaleStatus =
   | "done"
   | "afterSale"
   | "cancelled";
-export type PayMethod = "对公转账" | "在线支付" | "账期结算";
+/**
+ * 支付方式仅两种：在线支付（网银 / 微信 / 支付宝，即时到账自动确认）
+ * 与线下支付（对公转账 / 承兑等，需上传支付凭证，由收款方确认到账）。
+ */
+export type PayMethod = "在线支付" | "线下支付";
 export type InvoiceState = "已开票" | "待开票" | "不开票";
+
+/** 线下支付上传的凭证（银行回单 / 转账截图 / 承兑汇票扫描件） */
+export type PaymentVoucher = {
+  name: string;
+  /** 预览地址（原型中为本地文件 URL） */
+  url: string;
+  /** 文件大小（字节） */
+  size?: number;
+  uploadedAt?: string;
+};
 
 /** 一笔支付记录 */
 export type Payment = {
@@ -270,6 +284,8 @@ export type Payment = {
   at: string;
   /** 流水号 / 凭证号 */
   ref?: string;
+  /** 线下支付凭证 */
+  voucher?: PaymentVoucher;
   /** 对应对账单号 */
   statementNo?: string;
   state: "待确认" | "已到账";
@@ -809,7 +825,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-15",
     dueDate: "2025-05-14",
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     remark: "主体结构施工期 6 个月，希望按整半年租期给予优惠",
     createdAt: "2024-11-02 09:20",
@@ -852,7 +868,7 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
-  // 服务商代理（委托租赁）· 预付 · 待缴押金：合同已签署，承租方已对公转账押金，待服务商确认收讫
+  // 服务商代理（委托租赁）· 预付 · 待缴押金：合同已签署，承租方已线下支付押金，待服务商确认收讫
   {
     kind: "rent",
     id: "RO2024110102",
@@ -871,7 +887,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-12",
     dueDate: "2025-03-11",
     address: ADDR.nanjing,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1101-02",
     contractSign: "线上",
@@ -880,9 +896,15 @@ export const rentOrdersData: RentOrder[] = [
     depositPayment: {
       no: "YJ2024110102-01",
       amount: 120000,
-      method: "对公转账",
+      method: "线下支付",
       at: "2024-11-02 10:30",
       ref: "ICBC2024110200087",
+      voucher: {
+        name: "工行电子回单_押金_20241102.png",
+        url: "/vouchers/bank-receipt-sample.png",
+        size: 486_200,
+        uploadedAt: "2024-11-02 10:30",
+      },
       state: "待确认",
     },
     remark: "基坑支护工程，需在 11 月 12 日前进场",
@@ -903,7 +925,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-11-02 10:30",
-        label: "承租方对公转账缴纳押金 ¥120,000，等待服务商确认收讫",
+        label: "承租方线下支付缴纳押金 ¥120,000，等待服务商确认收讫",
         by: "买/租方",
         note: "ICBC2024110200087",
       },
@@ -926,7 +948,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-10",
     dueDate: "2025-02-08",
     address: ADDR.hangzhou,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1031-03",
     contractSign: "线下",
@@ -971,7 +993,7 @@ export const rentOrdersData: RentOrder[] = [
     address: ADDR.suzhou,
     shipCompany: "自有车队",
     logistics: "沪A·D1286 / 王师傅 138****2210",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "已开票",
     invoiceNo: "03100024110000123456",
     contractNo: "HT-2024-0920-01",
@@ -1016,7 +1038,7 @@ export const rentOrdersData: RentOrder[] = [
       {
         no: "PAY2024102101-01",
         amount: 206700,
-        method: "对公转账",
+        method: "线下支付",
         at: "2024-09-20 16:40",
         ref: "ICBC20240920003311",
         statementNo: "DZ2024102101-01",
@@ -1059,7 +1081,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-25 09:30",
-        label: "服务商发送第 2 期对账单 ¥21,390",
+        label: "服务商发送��� 2 期对账单 ¥21,390",
         by: "服务商",
       },
     ],
@@ -1137,7 +1159,7 @@ export const rentOrdersData: RentOrder[] = [
     address: ADDR.shanghai,
     shipCompany: "自有车队",
     logistics: "沪B·K7721 / 李师傅 139****0876",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1018-03",
     contractSign: "线下",
@@ -1166,7 +1188,7 @@ export const rentOrdersData: RentOrder[] = [
       {
         no: "PAY2024101803-01",
         amount: 136540,
-        method: "对公转账",
+        method: "线下支付",
         at: "2024-10-19 10:00",
         ref: "CMB20241019002201",
         statementNo: "DZ2024101803-01",
@@ -1282,7 +1304,7 @@ export const rentOrdersData: RentOrder[] = [
     address: ADDR.hangzhou,
     shipCompany: "德邦物流",
     logistics: "DB20240816009",
-    payMethod: "账期结算",
+    payMethod: "线下支付",
     invoice: "已开票",
     invoiceNo: "03300024090000778899",
     contractNo: "HT-2024-0815-02",
@@ -1324,7 +1346,7 @@ export const rentOrdersData: RentOrder[] = [
       {
         no: "PAY2024081505-01",
         amount: 7380,
-        method: "账期结算",
+        method: "线下支付",
         at: "2024-09-25 10:00",
         statementNo: "DZ2024081505-01",
         state: "已到账",
@@ -1332,7 +1354,7 @@ export const rentOrdersData: RentOrder[] = [
       {
         no: "PAY2024081505-02",
         amount: 5400,
-        method: "账期结算",
+        method: "线下支付",
         at: "2024-10-25 10:00",
         statementNo: "DZ2024081505-02",
         state: "已到账",
@@ -1396,7 +1418,7 @@ export const rentOrdersData: RentOrder[] = [
     address: ADDR.nanjing,
     shipCompany: "自有车队",
     logistics: "苏E·M3309 / 孙师傅 136****7781",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "已开票",
     invoiceNo: "03200024100000112233",
     contractNo: "HT-2024-0701-05",
@@ -1426,7 +1448,7 @@ export const rentOrdersData: RentOrder[] = [
       {
         no: "PAY2024070106-01",
         amount: 25584,
-        method: "对公转账",
+        method: "线下支付",
         at: "2024-10-10 11:00",
         ref: "BOC20241010008802",
         statementNo: "DZ2024070106-01",
@@ -1487,7 +1509,7 @@ export const rentOrdersData: RentOrder[] = [
     address: ADDR.shanghai,
     shipCompany: "自有车队",
     logistics: "沪A·D1286 / 王师傅 138****2210",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "已开票",
     invoiceNo: "03100024050000998877",
     contractNo: "HT-2024-0501-09",
@@ -1500,7 +1522,7 @@ export const rentOrdersData: RentOrder[] = [
         seq: 1,
         amount: 118365,
         cycle: "一次性",
-        period: "全租期 2024-05-06 ~ 2024-08-04（含押金、进场运费）",
+        period: "全���期 2024-05-06 ~ 2024-08-04（含押金、进场运费）",
         periodStart: "2024-05-06",
         periodEnd: "2024-08-04",
         lines: [{ code: G.support.code, quantity: 30 }],
@@ -1517,7 +1539,7 @@ export const rentOrdersData: RentOrder[] = [
       {
         no: "PAY2024050107-01",
         amount: 118365,
-        method: "对公转账",
+        method: "线下支付",
         at: "2024-05-02 09:30",
         ref: "ICBC20240502001100",
         statementNo: "DZ2024050107-01",
@@ -1574,7 +1596,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-05",
     dueDate: "2025-05-04",
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     createdAt: "2024-10-27 15:45",
     updatedAt: "2024-10-27 15:45",
@@ -1605,7 +1627,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-10-12",
     dueDate: "2025-01-10",
     address: ADDR.hangzhou,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "不开票",
     createdAt: "2024-10-10 09:00",
     updatedAt: "2024-10-11 18:00",
@@ -1636,7 +1658,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-01",
     dueDate: "2025-02-28",
     address: ADDR.suzhou,
-    payMethod: "账期结算",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1026-12",
     contractSign: "线上",
@@ -1672,7 +1694,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-05",
     dueDate: "2025-02-03",
     address: ADDR.suzhou,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     createdAt: "2024-10-27 10:20",
     updatedAt: "2024-10-27 11:00",
@@ -1704,7 +1726,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-08",
     dueDate: "2025-05-07",
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1027-12",
     contractSign: "线上",
@@ -1746,7 +1768,7 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
-  // 商家自营 · 预付 · 承租方已对公转账，待商家确认收款
+  // 商家自营 · 预付 · 承租方已线下支付，待商家确认收款
   {
     kind: "rent",
     id: "RO2024102513",
@@ -1764,7 +1786,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-01",
     dueDate: "2025-01-30",
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1025-13",
     contractSign: "线上",
@@ -1793,9 +1815,15 @@ export const rentOrdersData: RentOrder[] = [
       {
         no: "PAY2024102513-01",
         amount: 232200,
-        method: "对公转账",
+        method: "线下支付",
         at: "2024-10-26 10:15",
         ref: "CMB20241026000731",
+        voucher: {
+          name: "招行转账回单_20241026.png",
+          url: "/vouchers/bank-receipt-sample.png",
+          size: 512_480,
+          uploadedAt: "2024-10-26 11:05",
+        },
         statementNo: "DZ2024102513-01",
         state: "待确认",
       },
@@ -1822,7 +1850,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-26 10:15",
-        label: "买/租方对公转账 ¥232,200，等待商家确认到账",
+        label: "买/租方线下支付 ¥232,200，等待商家确认到账",
         by: "买/租方",
         note: "CMB20241026000731",
       },
@@ -1848,7 +1876,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-03",
     dueDate: "2025-05-02",
     address: ADDR.hangzhou,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1024-14",
     contractSign: "线上",
@@ -1915,7 +1943,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-10",
     dueDate: "2025-05-09",
     address: ADDR.nanjing,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     createdAt: "2024-10-29 09:40",
     updatedAt: "2024-10-29 10:30",
@@ -1949,7 +1977,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-11-06",
     dueDate: "2025-05-05",
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1026-16",
     contractSign: "线上",
@@ -2015,7 +2043,7 @@ export const saleOrdersData: SaleOrder[] = [
     bidPrice: 172,
     freight: 1800,
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     createdAt: "2024-10-28 10:12",
     updatedAt: "2024-10-28 15:40",
@@ -2069,7 +2097,7 @@ export const saleOrdersData: SaleOrder[] = [
     address: ADDR.shanghai,
     shipCompany: "德邦物流",
     logistics: "DP88120935",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1022-04",
     contractSign: "线上",
@@ -2120,7 +2148,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 28,
     freight: 900,
     address: ADDR.suzhou,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1028-12",
     contractSign: "线上",
@@ -2151,7 +2179,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 4300,
     freight: 2400,
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1027-11",
     contractSign: "线下",
@@ -2185,7 +2213,7 @@ export const saleOrdersData: SaleOrder[] = [
     bidPrice: 9400,
     freight: 3600,
     address: ADDR.hangzhou,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     createdAt: "2024-10-28 14:30",
     updatedAt: "2024-10-28 16:10",
@@ -2227,7 +2255,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 27,
     freight: 1500,
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1026-14",
     contractSign: "线上",
@@ -2254,7 +2282,7 @@ export const saleOrdersData: SaleOrder[] = [
       {
         no: "PAY2024102614-01",
         amount: 136500,
-        method: "对公转账",
+        method: "线下支付",
         at: "2024-10-28 15:30",
         ref: "ICBC20241028006721",
         statementNo: "DZ2024102614-01",
@@ -2286,7 +2314,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-27 16:40", label: "买方确认对账", by: "买/租方" },
       {
         at: "2024-10-28 15:30",
-        label: "买方对公转账付款 ¥ 136,500",
+        label: "买方线下支付付款 ¥ 136,500",
         by: "买/租方",
         note: "ICBC20241028006721",
       },
@@ -2323,7 +2351,7 @@ export const saleOrdersData: SaleOrder[] = [
     address: ADDR.nanjing,
     shipCompany: "安能物流",
     logistics: "AN20241026113",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1024-15",
     contractSign: "线下",
@@ -2403,7 +2431,7 @@ export const saleOrdersData: SaleOrder[] = [
     address: ADDR.hangzhou,
     shipCompany: "德邦物流",
     logistics: "DB20241101026",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1030-02",
     contractSign: "线上",
@@ -2468,7 +2496,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 17900,
     freight: 6000,
     address: ADDR.nanjing,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     createdAt: "2024-11-01 14:10",
     updatedAt: "2024-11-02 09:05",
@@ -2505,7 +2533,7 @@ export const saleOrdersData: SaleOrder[] = [
     address: ADDR.hangzhou,
     shipCompany: "德邦物流",
     logistics: "DP88121916",
-    payMethod: "账期结算",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1019-16",
     contractSign: "线上",
@@ -2557,7 +2585,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 9800,
     freight: 1800,
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "不开票",
     createdAt: "2024-10-01 09:30",
     updatedAt: "2024-10-03 14:00",
@@ -2624,7 +2652,7 @@ export const saleOrdersData: SaleOrder[] = [
     address: ADDR.nanjing,
     shipCompany: "安能物流",
     logistics: "AN20240921887",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "已开票",
     invoiceNo: "FP2024092003",
     contractNo: "MM-2024-0920-06",
@@ -2634,7 +2662,7 @@ export const saleOrdersData: SaleOrder[] = [
       {
         no: "PAY2024092501",
         amount: 74200,
-        method: "对公转账",
+        method: "线下支付",
         at: "2024-09-25 14:20",
         ref: "CMB20240925001873",
         statementNo: "DZ2024092003-01",
@@ -2663,7 +2691,7 @@ export const saleOrdersData: SaleOrder[] = [
       },
       { at: "2024-09-21 15:30", label: "商家发货", by: "商家" },
       { at: "2024-09-24 10:00", label: "买方确认收货", by: "买/租方" },
-      { at: "2024-09-25 14:20", label: "买方对公转账付款", by: "买/租方" },
+      { at: "2024-09-25 14:20", label: "买方线下支付付款", by: "买/租方" },
       { at: "2024-09-26 11:30", label: "商家开具发票", by: "商家" },
       {
         at: "2024-09-27 09:30",
@@ -2691,7 +2719,7 @@ export const saleOrdersData: SaleOrder[] = [
     address: ADDR.shanghai,
     shipCompany: "德邦物流",
     logistics: "DP88091518",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "已开票",
     invoiceNo: "FP2024091518",
     contractNo: "MM-2024-0915-18",
@@ -2719,7 +2747,7 @@ export const saleOrdersData: SaleOrder[] = [
       {
         no: "PAY2024091518-01",
         amount: 79400,
-        method: "对公转账",
+        method: "线下支付",
         at: "2024-09-17 11:10",
         ref: "SPDB20240917002231",
         statementNo: "DZ2024091518-01",
@@ -2740,14 +2768,14 @@ export const saleOrdersData: SaleOrder[] = [
       createdAt: "2024-09-26 09:00",
       confirmedAt: "2024-09-26 14:00",
       settledAt: "2024-09-30 10:20",
-      method: "对公转账",
+      method: "线下支付",
       ref: "CMB20240930004419",
     },
     timeline: [
       { at: "2024-09-15 09:30", label: "买方提交订单", by: "买/租方" },
       { at: "2024-09-16 10:00", label: "服务商发送对账单 ¥ 79,400（第 1 期）", by: "服务商" },
       { at: "2024-09-16 15:20", label: "买方确认对账", by: "买/租方" },
-      { at: "2024-09-17 11:10", label: "买方对公转账付款 ¥ 79,400", by: "买/租方" },
+      { at: "2024-09-17 11:10", label: "买方线下支付付款 ¥ 79,400", by: "买/租方" },
       { at: "2024-09-18 08:40", label: "商家发货", by: "商家", note: "德邦物流 DP88091518" },
       { at: "2024-09-24 16:30", label: "买方确认收货", by: "买/租方" },
       {
@@ -2784,7 +2812,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 15800,
     freight: 3200,
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     createdAt: "2024-10-27 11:20",
     updatedAt: "2024-10-27 11:20",
@@ -2807,7 +2835,7 @@ export const saleOrdersData: SaleOrder[] = [
     freight: 0,
     address: ADDR.suzhou,
     pickupNo: "TH20241016001",
-    payMethod: "账期结算",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1015-01",
     createdAt: "2024-10-15 10:00",
@@ -2815,7 +2843,7 @@ export const saleOrdersData: SaleOrder[] = [
     timeline: [
       {
         at: "2024-10-15 10:00",
-        label: "买方提交订单（账期结算）",
+        label: "买方提交订单（线下支付）",
         by: "买/租方",
       },
       { at: "2024-10-16 08:30", label: "商家发货", by: "商家" },
@@ -2840,7 +2868,7 @@ export const saleOrdersData: SaleOrder[] = [
     address: ADDR.hangzhou,
     shipCompany: "跨越速运",
     logistics: "KY1008223",
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1008-03",
     createdAt: "2024-10-08 09:30",
@@ -2976,7 +3004,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 286000,
     freight: 6800,
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-1023-11",
     createdAt: "2024-10-23 10:30",
@@ -3049,7 +3077,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 4680,
     freight: 1400,
     address: ADDR.nanjing,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "HT-2024-0415-09",
     createdAt: "2024-04-15 09:00",
@@ -3198,7 +3226,7 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 330,
     freight: 500,
     address: ADDR.shanghai,
-    payMethod: "对公转账",
+    payMethod: "线下支付",
     invoice: "不开票",
     createdAt: "2024-09-30 10:00",
     updatedAt: "2024-10-02 09:00",
@@ -3301,7 +3329,7 @@ export const afterOrdersData: AfterOrder[] = [
     goods: G.box,
     quantity: 2,
     type: "repair",
-    reason: "2 个箱体门锁损坏无法闭合，申请上门维修。",
+    reason: "2 个箱体门锁损坏无法闭合，申请上门��修。",
     amount: 0,
     status: "done",
     applicant: DEMO.buyer,

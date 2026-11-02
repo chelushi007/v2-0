@@ -8,6 +8,7 @@ import { RentDetailPage } from "@/components/rent-order-detail";
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
+import { VoucherPreview } from "@/components/payment-voucher";
 import {
   ProviderSettlePage,
   type ProviderSettleMode,
@@ -451,12 +452,41 @@ function settleActions<T extends RentOrder | SaleOrder>(
           ),
         toast: () => "付款成功",
       });
-    else if (o.kind === "sale" && role === "seller")
+    else if (o.kind === "sale" && role === "seller") {
+      const pendingPay = pendingPayment(o);
       list.push({
         id: "confirmPaid",
         group: "支付",
         label: "确认收款",
         title: "确认收款",
+        intro: pendingPay ? (
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">买方已登记付款</span>
+              <span className="font-mono text-xs text-muted-foreground">{pendingPay.no}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+              <span className="text-muted-foreground">付款方式</span>
+              <span>{pendingPay.method}</span>
+              <span className="text-muted-foreground">付款时间</span>
+              <span>{pendingPay.at}</span>
+              <span className="text-muted-foreground">付款金额</span>
+              <span className="tabular-nums">{fmtMoney(pendingPay.amount)}</span>
+              <span className="text-muted-foreground">转账流水号</span>
+              <span className="font-mono">{pendingPay.ref ?? "—"}</span>
+            </div>
+            {pendingPay.method === "线下支付" && (
+              <div className="border-t border-border pt-2">
+                <div className="mb-1.5 text-xs text-muted-foreground">支付凭证</div>
+                <VoucherPreview voucher={pendingPay.voucher} />
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            买方尚未登记付款。若已通过线下渠道收到款项，请登记实收金额与凭证号后确认。
+          </p>
+        ),
         fields: [
           {
             key: "amount",
@@ -464,27 +494,32 @@ function settleActions<T extends RentOrder | SaleOrder>(
             type: "number",
             prefix: "¥",
             required: true,
-            initial: String(o.statementAmount ?? amount),
+            initial: String(pendingPay?.amount ?? o.statementAmount ?? amount),
           },
-          { key: "ref", label: "收款凭证 / 流水号" },
+          { key: "ref", label: "收款凭证 / 流水号", initial: pendingPay?.ref ?? "" },
         ],
-        apply: (x, v) =>
-          withEvent(
-            {
-              ...x,
-              status: afterPaid(x),
-              ...addPayment(x, {
-                amount: Number(v.amount) || amount,
-                ref: v.ref || undefined,
-                state: "已到账",
-              }),
-            },
-            `商家确认收款 ${fmtMoney(Number(v.amount) || amount)}`,
+        apply: (x, v) => {
+          const received = Number(v.amount) || amount;
+          const pend = pendingPayment(x);
+          const payments = pend
+            ? {
+                payments: (x.payments ?? []).map((p) =>
+                  p.no === pend.no
+                    ? { ...p, state: "已到账" as const, amount: received, ref: v.ref || p.ref }
+                    : p,
+                ),
+              }
+            : addPayment(x, { amount: received, ref: v.ref || undefined, state: "已到账" });
+          return withEvent(
+            { ...x, status: afterPaid(x), ...payments },
+            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收款 ${fmtMoney(received)}`,
             by,
             v.ref,
-          ),
+          );
+        },
         toast: () => "已确认收款",
       });
+    }
     else
       list.push({
         id: "urgePay",
@@ -1234,6 +1269,7 @@ function RentOrders({ role }: { role: OrderRole }) {
               method: v.method,
               at: nowStamp(),
               ref: v.ref || undefined,
+              voucher: v.voucher,
               state: online ? "已到账" : "待确认",
             };
             const collectorLabel = actorOf[collectorRole(pageRow)];
@@ -1253,7 +1289,7 @@ function RentOrders({ role }: { role: OrderRole }) {
                   ? `承租方在线缴纳押金（${v.channel}）${fmtMoney(v.amount)}，押金收讫，订单转${
                       pageRow.payTerm === "先款后货" ? "待对账" : "待发货"
                     }`
-                  : `承租方对公转账缴纳押金 ${fmtMoney(v.amount)}，等待${collectorLabel}确认收讫`,
+                  : `承租方线下支付缴纳押金 ${fmtMoney(v.amount)}，等待${collectorLabel}确认收讫`,
                 by,
                 [v.payer, v.ref, v.note].filter(Boolean).join(" · ") || undefined,
               ),
@@ -1526,6 +1562,7 @@ function RentOrders({ role }: { role: OrderRole }) {
               method: v.method,
               at: nowStamp(),
               ref: v.ref || undefined,
+              voucher: v.voucher,
               statementNo: direct ? undefined : latest?.no,
               state: online ? "已到账" : "待确认",
             };
@@ -1537,7 +1574,7 @@ function RentOrders({ role }: { role: OrderRole }) {
                 reconcile: direct ? "免对账" : pageRow.reconcile,
                 payments: [...(pageRow.payments ?? []), payment],
               },
-              `承租方${online ? `在线支付（${v.channel}）` : "对公转账"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}${online ? "" : "，等待出租方确认到账"}`,
+              `承租方${online ? `在线支付（${v.channel}）` : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}${online ? "" : "，等待出租方确认到账"}`,
               by,
               [v.payer, v.ref, v.note].filter(Boolean).join(" · ") || undefined,
             );
@@ -2436,7 +2473,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
                       ...ss,
                       state: "已结算",
                       settledAt: stamp,
-                      method: v.method === "对公转账" ? "对公转账" : "在线支付",
+                      method: v.method === "对公转账" ? "线下支付" : "在线支付",
                       ref: v.ref || undefined,
                     },
                   },
@@ -2571,6 +2608,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
               method: v.method,
               at: nowStamp(),
               ref: v.ref || undefined,
+              voucher: v.voucher,
               statementNo: direct ? undefined : latest?.no,
               state: online ? "已到账" : "待确认",
             };
@@ -2581,7 +2619,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
                 reconcile: direct ? "免对账" : buyerRow.reconcile,
                 payments: [...(buyerRow.payments ?? []), payment],
               },
-              `买方${online ? `在线支付（${v.channel}）` : "对公转账"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}`,
+              `买方${online ? `在线支付（${v.channel}）` : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}`,
               by,
               [v.ref, v.note].filter(Boolean).join(" · ") || undefined,
             );

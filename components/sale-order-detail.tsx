@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid, PageBar } from "@/components/sale-page-shared";
+import { VoucherPreview } from "@/components/payment-voucher";
 import { fmtSettleDue } from "@/components/sale-reconcile-page";
 import {
   belowMinOrderLines,
@@ -622,12 +623,13 @@ function PaymentSection({ o }: { o: SaleOrder }) {
       />
       {payments.length > 0 ? (
         <div className="overflow-x-auto rounded border border-border">
-          <div className="min-w-[640px]">
-            <div className="grid grid-cols-[minmax(140px,1fr)_110px_100px_minmax(160px,1.2fr)_minmax(130px,1fr)_80px] items-center gap-x-3 bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          <div className="min-w-[820px]">
+            <div className="grid grid-cols-[minmax(140px,1fr)_110px_90px_minmax(150px,1fr)_minmax(170px,1.2fr)_minmax(130px,1fr)_80px] items-center gap-x-3 bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
               <span>支付单号</span>
               <span className="text-right">金额</span>
               <span>支付方式</span>
               <span>流水 / 凭证号</span>
+              <span>支付凭证</span>
               <span>支付时间</span>
               <span>状态</span>
             </div>
@@ -635,7 +637,7 @@ function PaymentSection({ o }: { o: SaleOrder }) {
               {[...payments].reverse().map((p) => (
                 <li
                   key={p.no}
-                  className="grid grid-cols-[minmax(140px,1fr)_110px_100px_minmax(160px,1.2fr)_minmax(130px,1fr)_80px] items-center gap-x-3 px-3 py-2.5 text-sm"
+                  className="grid grid-cols-[minmax(140px,1fr)_110px_90px_minmax(150px,1fr)_minmax(170px,1.2fr)_minmax(130px,1fr)_80px] items-center gap-x-3 px-3 py-2.5 text-sm"
                 >
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate font-mono text-xs">{p.no}</span>
@@ -651,6 +653,13 @@ function PaymentSection({ o }: { o: SaleOrder }) {
                   <span className="text-xs">{p.method}</span>
                   <span className="truncate font-mono text-xs text-muted-foreground">
                     {p.ref ?? "—"}
+                  </span>
+                  <span className="min-w-0">
+                    {p.method === "线下支付" ? (
+                      <VoucherPreview voucher={p.voucher} size="sm" />
+                    ) : (
+                      <span className="text-xs text-muted-foreground">在线支付 · 无需凭证</span>
+                    )}
                   </span>
                   <span className="text-xs tabular-nums text-muted-foreground">
                     {p.at}

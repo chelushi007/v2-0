@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid } from "@/components/sale-page-shared";
+import { VoucherPreview } from "@/components/payment-voucher";
 import { RentPageBar, RentStatementTag, rentTermLabel } from "@/components/rent-pages";
 import {
   collectorName,
@@ -243,6 +244,16 @@ function DepositTab({ o }: { o: RentOrder }) {
             ["缴纳时间", p?.at ?? "—"],
             ["实缴金额", p ? fmtMoney(p.amount) : "—"],
             ["转账流水号", p?.ref ? <Mono key="ref">{p.ref}</Mono> : "—"],
+            [
+              "支付凭证",
+              p?.method === "线下支付" ? (
+                <VoucherPreview key="voucher" voucher={p.voucher} size="sm" />
+              ) : p ? (
+                "在线支付 · 无需凭证"
+              ) : (
+                "—"
+              ),
+            ],
             ["退还时间", o.depositRefundedAt ?? "—"],
             ["退还约定", "归还验收后 3 个工作日内无息退还，损耗按合同约定折价从押金扣除"],
           ]}
@@ -321,23 +332,31 @@ function PaymentTab({ o }: { o: RentOrder }) {
         <h3 className="text-sm font-medium">租金支付记录</h3>
         {list.length ? (
           <div className="overflow-hidden rounded border border-border">
-            <div className="grid grid-cols-[1.4fr_1fr_1.2fr_1fr_1fr_0.8fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+            <div className="grid grid-cols-[1.4fr_1fr_1.2fr_1fr_1.4fr_1fr_0.8fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
               <span>付款单号</span>
               <span>方式</span>
               <span>时间</span>
               <span>对应对账单</span>
+              <span>支付凭证</span>
               <span className="text-right">金额</span>
               <span className="text-right">状态</span>
             </div>
             {list.map((p) => (
               <div
                 key={p.no}
-                className="grid grid-cols-[1.4fr_1fr_1.2fr_1fr_1fr_0.8fr] items-center border-t border-border px-4 py-2.5 text-sm"
+                className="grid grid-cols-[1.4fr_1fr_1.2fr_1fr_1.4fr_1fr_0.8fr] items-center border-t border-border px-4 py-2.5 text-sm"
               >
                 <Mono>{p.no}</Mono>
                 <span>{p.method}</span>
                 <span className="text-xs text-muted-foreground">{p.at}</span>
                 <span className="font-mono text-xs text-muted-foreground">{p.statementNo ?? "—"}</span>
+                <span className="min-w-0 pr-2">
+                  {p.method === "线下支付" ? (
+                    <VoucherPreview voucher={p.voucher} size="sm" />
+                  ) : (
+                    <span className="text-xs text-muted-foreground">在线支付 · 无需凭证</span>
+                  )}
+                </span>
                 <span className="text-right tabular-nums">{fmtMoney(p.amount)}</span>
                 <span className={cn("text-right text-xs", p.state === "已到账" ? "text-emerald-700" : "text-amber-700")}>
                   {p.state}

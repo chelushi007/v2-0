@@ -35,6 +35,7 @@ import {
   ReadonlyField,
   TEXTAREA_CLS,
 } from "@/components/sale-page-shared";
+import { VoucherPreview, VoucherUpload } from "@/components/payment-voucher";
 import {
   TODAY,
   collectorName,
@@ -49,6 +50,7 @@ import {
   settleAmount,
   statementCycles,
   type PayMethod,
+  type PaymentVoucher,
   type PayTerm,
   type RentOrder,
   type ShipMode,
@@ -443,7 +445,7 @@ export function RentContractPage({
                     />
                   </DialogField>
                   <DialogField
-                    label="合同扫描件"
+                    label="合��扫描件"
                     required
                     hint="支持 PDF / JPG / PNG，需含双方盖章页"
                   >
@@ -1366,6 +1368,8 @@ export type RentPaySubmit = {
   channel?: string;
   payer: string;
   ref: string;
+  /** 线下支付凭证（线下支付必填） */
+  voucher?: PaymentVoucher;
   note: string;
 };
 
@@ -1397,15 +1401,14 @@ export function RentPayPage({
     : skipReconcile
       ? settleAmount(o) + (o.payTerm === "先款后货" ? o.freight : 0)
       : (o.statementAmount ?? s?.amount ?? settleAmount(o));
-  const [method, setMethod] = useState<PayMethod>(
-    o.payMethod === "账期结算" ? "对公转账" : o.payMethod,
-  );
+  const [method, setMethod] = useState<PayMethod>(o.payMethod);
   const [channel, setChannel] = useState(CHANNELS[0]);
   const [payer, setPayer] = useState(o.buyer);
   const [ref, setRef] = useState("");
+  const [voucher, setVoucher] = useState<PaymentVoucher | null>(null);
   const [note, setNote] = useState("");
   const online = method === "在线支付";
-  const valid = payer.trim() && (online || ref.trim());
+  const valid = payer.trim() && (online || (ref.trim() && voucher));
   const collector = collectorName(o);
   const collectorTitle = o.provider ? "服务商" : "商家";
   const afterDepositLabel = o.payTerm === "先款后货" ? "待对账（首期租金）" : "待发货";
@@ -1440,7 +1443,7 @@ export function RentPayPage({
                   <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
                     <span>租赁物</span>
                     <span className="text-right">数量</span>
-                    <span className="text-right">押金标准</span>
+                    <span className="text-right">押金���准</span>
                     <span className="text-right">押金小计</span>
                   </div>
                   <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
@@ -1501,9 +1504,9 @@ export function RentPayPage({
               <ModeOption
                 active={!online}
                 icon={Landmark}
-                title="对公转账"
+                title="线下支付"
                 desc={`线下向收款账户转账后登记付款流水，${collectorTitle}确认到账后订单进入下一环节。`}
-                onClick={() => setMethod("对公转账")}
+                onClick={() => setMethod("线下支付")}
               />
             </div>
             {online ? (
@@ -1538,10 +1541,17 @@ export function RentPayPage({
                   <DialogField label="付款方（账户名）" required>
                     <DialogInput label="付款方" value={payer} onChange={setPayer} />
                   </DialogField>
-                  <DialogField label="转账流水号" required hint="银行回单上的交易流水号，供出租方核对到账">
+                  <DialogField label="转账流水号" required hint={`银行回单上的交易流水号，供${collectorTitle}核对到账`}>
                     <DialogInput label="转账流水号" value={ref} onChange={setRef} placeholder="如 CMB2024102600001" />
                   </DialogField>
                 </div>
+                <DialogField
+                  label="支付凭证"
+                  required
+                  hint={`线下支付须上传银行回单或转账截图，${collectorTitle}将据此核对并确认到账`}
+                >
+                  <VoucherUpload value={voucher} onChange={setVoucher} />
+                </DialogField>
               </>
             )}
             <DialogField label="付款备注">
@@ -1555,7 +1565,7 @@ export function RentPayPage({
             <InfoGrid
               cols={2}
               rows={[
-                ["支付方式", online ? `在线支付 · ${channel}` : "对公转账"],
+                ["支付方式", online ? `在线支付 · ${channel}` : "线下支付"],
                 ["收款方", collector],
                 ["依据", deposit ? (o.contractNo ?? "租赁合同") : skipReconcile ? "免对账" : (s?.no ?? "—")],
                 [
@@ -1584,7 +1594,15 @@ export function RentPayPage({
                 className={PRIMARY_BTN}
                 disabled={!valid}
                 onClick={() =>
-                  onSubmit({ amount, method, channel: online ? channel : undefined, payer: payer.trim(), ref: ref.trim(), note })
+                  onSubmit({
+                    amount,
+                    method,
+                    channel: online ? channel : undefined,
+                    payer: payer.trim(),
+                    ref: ref.trim(),
+                    voucher: online ? undefined : (voucher ?? undefined),
+                    note,
+                  })
                 }
               >
                 {online
@@ -1698,6 +1716,12 @@ export function RentConfirmPayPage({
                     : ([
                         ["对应对账单", <span key="st" className="font-mono">{pending.statementNo ?? "—"}</span>],
                       ] as [string, React.ReactNode][])),
+                  ...(pending.method === "线下支付"
+                    ? ([["支付凭证", <VoucherPreview key="v" voucher={pending.voucher} />]] as [
+                        string,
+                        React.ReactNode,
+                      ][])
+                    : []),
                 ]}
               />
             ) : (
