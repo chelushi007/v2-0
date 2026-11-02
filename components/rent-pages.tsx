@@ -35,7 +35,7 @@ import {
   ReadonlyField,
   TEXTAREA_CLS,
 } from "@/components/sale-page-shared";
-import { VoucherPreview, VoucherUpload } from "@/components/payment-voucher";
+import { AttachmentUpload, VoucherPreview, VoucherUpload } from "@/components/payment-voucher";
 import {
   TODAY,
   collectorName,
@@ -46,9 +46,13 @@ import {
   pendingPayment,
   rentAmount,
   rentDays,
+  rentRemainingQty,
+  rentShippedQty,
   rentStatusMeta,
   settleAmount,
   statementCycles,
+  type Attachment,
+  type DepositSettlement,
   type PayMethod,
   type PaymentVoucher,
   type PayTerm,
@@ -445,7 +449,7 @@ export function RentContractPage({
                     />
                   </DialogField>
                   <DialogField
-                    label="合��扫描件"
+                    label="合同扫描件"
                     required
                     hint="支持 PDF / JPG / PNG，需含双方盖章页"
                   >
@@ -891,7 +895,7 @@ export function RentReconcilePage({
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
                 承租方对 {latest.no} 提出异议：{latest.reply}
-                ��请核对后重新发送对账单。
+                ，请核对后重新发送对账单。
               </span>
             </div>
           )}
@@ -1443,7 +1447,7 @@ export function RentPayPage({
                   <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
                     <span>租赁物</span>
                     <span className="text-right">数量</span>
-                    <span className="text-right">押金���准</span>
+                    <span className="text-right">押金标准</span>
                     <span className="text-right">押金小计</span>
                   </div>
                   <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
@@ -1817,6 +1821,7 @@ export function RentConfirmPayPage({
 
 export type RentShipSubmit = {
   no: string;
+  seq: number;
   mode: ShipMode;
   company: string;
   logisticsNo: string;
@@ -1824,8 +1829,110 @@ export type RentShipSubmit = {
   arriveAt: string;
   contact: string;
   phone: string;
+  /** 本批出场数量 */
+  quantity: number;
   note: string;
 };
+
+/** 发货历史：按批次列出已出场记录与累计进度 */
+export function RentShipmentHistory({
+  order: o,
+  title = "发货历史",
+}: {
+  order: RentOrder;
+  title?: string;
+}) {
+  const list = o.shipments ?? [];
+  const shipped = rentShippedQty(o);
+  const pct = o.quantity > 0 ? Math.min(100, Math.round((shipped / o.quantity) * 100)) : 0;
+  return (
+    <Card title={title}>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+          <span>
+            已出场 {list.length} 批 · 累计{" "}
+            <span className="font-semibold text-foreground tabular-nums">
+              {shipped.toLocaleString()}
+            </span>{" "}
+            / {o.quantity.toLocaleString()} {o.goods.unit}
+          </span>
+          <span className="tabular-nums">{pct}%</span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="累计出场进度"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="h-1.5 overflow-hidden rounded-full bg-muted"
+        >
+          <div className="h-full rounded-full bg-[#1890ff]" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded border border-border">
+        <div className="min-w-[720px]">
+          <div className="grid grid-cols-[56px_minmax(140px,1.1fr)_90px_minmax(160px,1.4fr)_100px_100px_90px_80px] gap-x-3 bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            <span>批次</span>
+            <span>发货单号</span>
+            <span>方式</span>
+            <span>承运 / 单号</span>
+            <span>发货日期</span>
+            <span>预计到场</span>
+            <span className="text-right">数量</span>
+            <span className="text-right">状态</span>
+          </div>
+          <ul className="divide-y divide-border">
+            {list.map((s) => (
+              <li
+                key={s.no}
+                className="grid grid-cols-[56px_minmax(140px,1.1fr)_90px_minmax(160px,1.4fr)_100px_100px_90px_80px] items-center gap-x-3 px-3 py-2.5 text-sm"
+              >
+                <span className="tabular-nums">第 {s.seq} 批</span>
+                <span className="truncate font-mono text-xs">{s.no}</span>
+                <span className="text-xs">{s.mode === "买方自提" ? "承租方自提" : s.mode}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-xs">{s.company}</span>
+                  <span className="truncate font-mono text-[11px] text-muted-foreground">
+                    {s.logisticsNo}
+                    {s.contact ? ` · ${s.contact}` : ""}
+                  </span>
+                </span>
+                <span className="text-xs tabular-nums text-muted-foreground">{s.shippedAt}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{s.arriveAt}</span>
+                <span className="text-right tabular-nums">
+                  {s.quantity.toLocaleString()} {o.goods.unit}
+                </span>
+                <span className="text-right">
+                  <span
+                    className={cn(
+                      "inline-flex rounded px-1.5 py-0.5 text-[11px]",
+                      s.state === "已签收"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-sky-50 text-sky-700",
+                    )}
+                  >
+                    {s.state}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      {list.some((s) => s.note) && (
+        <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+          {list
+            .filter((s) => s.note)
+            .map((s) => (
+              <li key={s.no}>
+                第 {s.seq} 批备注：{s.note}
+              </li>
+            ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 export function RentShipPage({
   order: o,
@@ -1836,42 +1943,64 @@ export function RentShipPage({
   onBack: () => void;
   onSubmit: (v: RentShipSubmit) => void;
 }) {
-  const [no, setNo] = useState(`FH${o.id.slice(2)}`);
-  const [mode, setMode] = useState<ShipMode>("物流配送");
-  const [company, setCompany] = useState(o.shipCompany ?? "");
+  const history = o.shipments ?? [];
+  const seq = history.length + 1;
+  const shipped = rentShippedQty(o);
+  const remaining = rentRemainingQty(o);
+  const last = history[history.length - 1];
+
+  const [no, setNo] = useState(`FH${o.id.slice(2)}-${String(seq).padStart(2, "0")}`);
+  const [mode, setMode] = useState<ShipMode>(last?.mode ?? "物流配送");
+  const [company, setCompany] = useState(last?.company ?? o.shipCompany ?? "");
   const [logisticsNo, setLogisticsNo] = useState("");
   const [shippedAt, setShippedAt] = useState(TODAY);
-  const [arriveAt, setArriveAt] = useState(o.startDate);
-  const [contact, setContact] = useState("");
-  const [phone, setPhone] = useState("");
+  const [arriveAt, setArriveAt] = useState(seq === 1 ? o.startDate : TODAY);
+  const [contact, setContact] = useState(last?.contact ?? "");
+  const [phone, setPhone] = useState(last?.phone ?? "");
+  const [qtyInput, setQtyInput] = useState(String(remaining));
   const [note, setNote] = useState("");
 
+  const qty = Number(qtyInput);
+  const qtyValid = Number.isFinite(qty) && qty > 0 && qty <= remaining;
+  const qtyError = !qtyInput
+    ? null
+    : !Number.isFinite(qty) || qty <= 0
+      ? "请输入大于 0 的数量"
+      : qty > remaining
+        ? `本次出场不能超过剩余 ${remaining.toLocaleString()} ${o.goods.unit}（累计不得超过租赁数量 ${o.quantity.toLocaleString()}）`
+        : null;
+  const completes = qtyValid && qty === remaining;
+
   const isPickup = mode === "买方自提";
-  const lateStart = arriveAt > o.startDate;
+  const lateStart = seq === 1 && arriveAt > o.startDate;
   const valid =
     no.trim().length > 0 &&
     company.trim().length > 0 &&
     logisticsNo.trim().length > 0 &&
     shippedAt.length > 0 &&
-    arriveAt.length > 0;
+    arriveAt.length > 0 &&
+    qtyValid;
 
   return (
     <div className="flex flex-col gap-4">
-      <RentPageBar title="发货" order={o} onBack={onBack} />
+      <RentPageBar title={seq > 1 ? `继续发货（第 ${seq} 批）` : "发货"} order={o} onBack={onBack} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <RentOrderInfoCard order={o} />
 
-          <Card title="出场明细">
+          {history.length > 0 && <RentShipmentHistory order={o} />}
+
+          <Card title={`出场明细 · 第 ${seq} 批`}>
             <div className="overflow-hidden rounded border border-border">
-              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1.2fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
                 <span>租赁物</span>
                 <span className="text-right">租赁数量</span>
+                <span className="text-right">已出场</span>
+                <span className="text-right">剩余</span>
                 <span className="text-right">本次出场</span>
-                <span className="text-right">约定起租日</span>
               </div>
-              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
+              <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1.2fr] items-center px-4 py-3 text-sm">
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate">{o.goods.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{o.goods.spec}</span>
@@ -1882,20 +2011,70 @@ export function RentShipPage({
                 <span className="text-right tabular-nums">
                   {o.quantity.toLocaleString()} {o.goods.unit}
                 </span>
-                <span className="text-right tabular-nums">
-                  {o.quantity.toLocaleString()} {o.goods.unit}
+                <span className="text-right tabular-nums text-muted-foreground">
+                  {shipped.toLocaleString()} {o.goods.unit}
                 </span>
-                <span className="text-right tabular-nums">{o.startDate}</span>
+                <span className="text-right font-medium tabular-nums">
+                  {remaining.toLocaleString()} {o.goods.unit}
+                </span>
+                <span className="flex items-center justify-end gap-1.5">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={remaining}
+                    step="any"
+                    aria-label="本次出场数量"
+                    aria-invalid={Boolean(qtyError)}
+                    value={qtyInput}
+                    onChange={(e) => setQtyInput(e.target.value)}
+                    className={cn(
+                      INPUT_CLS,
+                      "w-24 text-right tabular-nums",
+                      qtyError && "border-red-400 focus-visible:ring-red-200",
+                    )}
+                  />
+                  <span className="text-xs text-muted-foreground">{o.goods.unit}</span>
+                </span>
               </div>
-              <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-                <span>租赁物整单出场，承租方确认收货当日开始计租</span>
+              <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
                 <span>
+                  {qtyError ? (
+                    <span role="alert" className="text-red-600">
+                      {qtyError}
+                    </span>
+                  ) : completes ? (
+                    "本批出场后累计数量与租赁数量一致，订单将转为「已发货」，待承租方确认收货"
+                  ) : qtyValid ? (
+                    `本批出场后仍剩 ${(remaining - qty).toLocaleString()} ${o.goods.unit} 未出场，订单保持「待发货」，可继续分批发货`
+                  ) : (
+                    "支持分批出场，各批次累计数量不得超过租赁数量"
+                  )}
+                </span>
+                <span className="shrink-0">
                   在押押金{" "}
                   <span className="text-sm font-semibold text-foreground">
                     {fmtMoney(depositTotal(o))}
                   </span>
                 </span>
               </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                ["全部剩余", remaining],
+                ["一半", Math.floor(remaining / 2)],
+              ]
+                .filter(([, v]) => Number(v) > 0)
+                .map(([label, v]) => (
+                  <button
+                    key={String(label)}
+                    type="button"
+                    onClick={() => setQtyInput(String(v))}
+                    className="rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]"
+                  >
+                    {label} {Number(v).toLocaleString()} {o.goods.unit}
+                  </button>
+                ))}
             </div>
             {lateStart && (
               <div
@@ -2014,7 +2193,15 @@ export function RentShipPage({
                   isPickup ? "提货单号" : "物流单号",
                   <span key="ln" className="font-mono">{logisticsNo || "—"}</span>,
                 ],
-                ["出场数量", `${o.quantity.toLocaleString()} ${o.goods.unit}`],
+                ["批次", `第 ${seq} 批`],
+                [
+                  "本次出场",
+                  qtyValid ? `${qty.toLocaleString()} ${o.goods.unit}` : "—",
+                ],
+                [
+                  "累计出场",
+                  `${(shipped + (qtyValid ? qty : 0)).toLocaleString()} / ${o.quantity.toLocaleString()} ${o.goods.unit}`,
+                ],
                 ["约定起租日", o.startDate],
               ]}
             />
@@ -2025,7 +2212,9 @@ export function RentShipPage({
               </div>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              确认后订单状态变为「已发货」，承租方确认收货后开始计租，进入「租赁中」。
+              {completes
+                ? "本批发出后租赁物全部出场，订单状态变为「已发货」，承租方确认收货后开始计租。"
+                : "本批发出后订单保持「待发货」，可在列表中点击「继续发货」登记下一批；全部出场后转为「已发货」。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -2034,6 +2223,7 @@ export function RentShipPage({
                 onClick={() =>
                   onSubmit({
                     no: no.trim(),
+                    seq,
                     mode,
                     company: company.trim(),
                     logisticsNo: logisticsNo.trim(),
@@ -2041,11 +2231,248 @@ export function RentShipPage({
                     arriveAt,
                     contact: contact.trim(),
                     phone: phone.trim(),
+                    quantity: qty,
                     note: note.trim(),
                   })
                 }
               >
-                确认发货
+                {seq > 1 ? `确认发出第 ${seq} 批` : "确认发货"}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 收款方：押金结算（订单完成后退还 / 扣除押金）
+ * ===================================================================== */
+
+export type RentDepositSettleSubmit = Omit<DepositSettlement, "at" | "by">;
+
+const DEDUCT_REASONS = ["损耗 / 损坏赔偿", "丢失 / 短少赔偿", "逾期归还违约金", "清洗 / 维修费用", "其他"] as const;
+
+export function RentDepositSettlePage({
+  order: o,
+  initialMode = "全额退还",
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  initialMode?: DepositSettlement["kind"];
+  onBack: () => void;
+  onSubmit: (v: RentDepositSettleSubmit) => void;
+}) {
+  const total = depositTotal(o);
+  const p = o.depositPayment;
+  const [kind, setKind] = useState<DepositSettlement["kind"]>(initialMode);
+  const [deductInput, setDeductInput] = useState(o.deduction ? String(o.deduction) : "");
+  const [reasonType, setReasonType] = useState<(typeof DEDUCT_REASONS)[number]>(
+    DEDUCT_REASONS[0],
+  );
+  const [reason, setReason] = useState(o.deductionNote ?? "");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [refundVia, setRefundVia] = useState(
+    p?.method === "在线支付" ? "原路退回（在线支付账户）" : "对公转账至承租方收款账户",
+  );
+
+  const deducting = kind === "扣除后退还";
+  const deduct = deducting ? Number(deductInput) : 0;
+  const deductValid = !deducting || (Number.isFinite(deduct) && deduct > 0 && deduct <= total);
+  const deductError = !deducting || !deductInput
+    ? null
+    : !Number.isFinite(deduct) || deduct <= 0
+      ? "请输入大于 0 的扣除金额"
+      : deduct > total
+        ? `扣除金额不能超过在押押金 ${fmtMoney(total)}`
+        : null;
+  const refund = Math.max(0, total - (deductValid ? deduct : 0));
+  const valid =
+    deductValid &&
+    (!deducting || (reason.trim().length >= 4 && attachments.length > 0)) &&
+    refundVia.trim().length > 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar title="押金结算" order={o} onBack={onBack} />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          <Card title="押金信息">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["在押押金", <span key="t" className="font-semibold">{fmtMoney(total)}</span>],
+                [
+                  "押金标准",
+                  `${fmtMoney(o.deposit)} / ${o.goods.unit} × ${o.quantity.toLocaleString()} ${o.goods.unit}`,
+                ],
+                ["缴纳方", o.buyer],
+                ["缴纳方式", p?.method ?? "—"],
+                ["缴纳时间", p?.at ?? "—"],
+                ["押金单号", <span key="no" className="font-mono">{p?.no ?? "—"}</span>],
+                ["实际归还日", o.returnDate ?? "—"],
+                ["验收说明", o.deductionNote ?? "无损耗记录"],
+              ]}
+            />
+          </Card>
+
+          <Card title="结算方式">
+            <div role="radiogroup" aria-label="押金结算方式" className="flex flex-col gap-3 sm:flex-row">
+              <ModeOption
+                active={kind === "全额退还"}
+                icon={Banknote}
+                title="全额退还"
+                desc="租赁物验收无损耗、无逾期，押金一次性全额退还承租方。"
+                onClick={() => setKind("全额退还")}
+              />
+              <ModeOption
+                active={kind === "扣除后退还"}
+                icon={AlertTriangle}
+                title="扣除后退还"
+                desc="按损耗、丢失、逾期等情况从押金中扣除，需说明原因并上传佐证照片，余额退还。"
+                onClick={() => setKind("扣除后退还")}
+              />
+            </div>
+
+            {deducting && (
+              <div className="flex flex-col gap-4 rounded-md border border-amber-200 bg-amber-50/40 p-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <DialogField label="扣除金额" required>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">
+                        ¥
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={total}
+                        step="0.01"
+                        aria-label="扣除金额"
+                        aria-invalid={Boolean(deductError)}
+                        value={deductInput}
+                        onChange={(e) => setDeductInput(e.target.value)}
+                        className={cn(
+                          INPUT_CLS,
+                          "pl-7 tabular-nums",
+                          deductError && "border-red-400 focus-visible:ring-red-200",
+                        )}
+                      />
+                    </div>
+                    {deductError && (
+                      <p role="alert" className="mt-1 text-xs text-red-600">
+                        {deductError}
+                      </p>
+                    )}
+                  </DialogField>
+                  <DialogField label="扣除类型" required>
+                    <select
+                      aria-label="扣除类型"
+                      value={reasonType}
+                      onChange={(e) =>
+                        setReasonType(e.target.value as (typeof DEDUCT_REASONS)[number])
+                      }
+                      className={INPUT_CLS}
+                    >
+                      {DEDUCT_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </DialogField>
+                  <div className="sm:col-span-2">
+                    <DialogField
+                      label="扣除原因说明"
+                      required
+                      hint="将原样展示给承租方，请写明损坏数量、依据的合同条款与计价方式"
+                    >
+                      <textarea
+                        aria-label="扣除原因说明"
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        rows={3}
+                        placeholder="如：3 根 6m 标准节法兰变形无法复用，按合同第 9.2 条折价 ¥1,500/根 赔偿"
+                        className={TEXTAREA_CLS}
+                      />
+                    </DialogField>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <DialogField
+                      label="佐证附图"
+                      required
+                      hint="至少上传 1 张损坏 / 短少 / 清点现场照片"
+                    >
+                      <AttachmentUpload value={attachments} onChange={setAttachments} />
+                    </DialogField>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <DialogField label="退款方式" required hint="余额退还至承租方，与押金缴纳方式一致为宜">
+              <DialogInput label="退款方式" value={refundVia} onChange={setRefundVia} />
+            </DialogField>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="结算摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["结算方式", kind],
+                ["在押押金", fmtMoney(total)],
+                [
+                  "扣除金额",
+                  deducting ? (
+                    <span key="d" className={cn("tabular-nums", deductValid && deduct > 0 && "text-red-600")}>
+                      {deductValid && deduct > 0 ? `- ${fmtMoney(deduct)}` : "—"}
+                    </span>
+                  ) : (
+                    "—"
+                  ),
+                ],
+                ["扣除类型", deducting ? reasonType : "—"],
+                ["附图", deducting ? `${attachments.length} 张` : "—"],
+                ["退款方式", refundVia || "—"],
+              ]}
+            />
+            <div className="flex flex-col gap-1 border-t border-border pt-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-muted-foreground">实际退还</span>
+                <span className="text-lg font-semibold tabular-nums">{fmtMoney(refund)}</span>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {deducting
+                ? "确认后押金状态变为「已扣除」，扣除原因与附图对承租方可见；承租方如有异议可在订单详情中发起售后。"
+                : "确认后押金状态变为「已退还」，并记录退款时间与方式。"}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit({
+                    kind,
+                    deductAmount: deducting ? deduct : 0,
+                    refundAmount: refund,
+                    reason: deducting ? `${reasonType}：${reason.trim()}` : undefined,
+                    attachments: deducting ? attachments : undefined,
+                    refundVia: refundVia.trim(),
+                  })
+                }
+              >
+                {deducting ? `扣除 ${deductValid && deduct > 0 ? fmtMoney(deduct) : ""} 并退还余额` : `全额退还 ${fmtMoney(total)}`}
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消

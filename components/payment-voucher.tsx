@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import { FileImage, FileText, Trash2, Upload, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { nowStamp } from "@/components/orders-shared";
-import type { PaymentVoucher } from "@/lib/orders-data";
+import type { Attachment, PaymentVoucher } from "@/lib/orders-data";
 
 const ACCEPT = "image/png,image/jpeg,image/webp,application/pdf";
 const MAX_SIZE = 10 * 1024 * 1024;
@@ -159,6 +159,152 @@ export function VoucherThumb({
     >
       <FileText className="size-6" aria-hidden />
     </span>
+  );
+}
+
+/* =====================================================================
+ * 多图附件：押金扣除佐证、验收照片等
+ * ===================================================================== */
+
+const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp";
+
+export function AttachmentUpload({
+  value,
+  onChange,
+  max = 6,
+  label = "上传附图",
+  hint,
+}: {
+  value: Attachment[];
+  onChange: (v: Attachment[]) => void;
+  max?: number;
+  label?: string;
+  hint?: string;
+}) {
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const full = value.length >= max;
+
+  const addFiles = (files: FileList | null) => {
+    if (!files) return;
+    const next: Attachment[] = [];
+    let err: string | null = null;
+    for (const file of Array.from(files)) {
+      if (value.length + next.length >= max) {
+        err = `最多上传 ${max} 张`;
+        break;
+      }
+      if (!IMAGE_ACCEPT.split(",").includes(file.type)) {
+        err = "仅支持 JPG、PNG、WEBP 图片";
+        continue;
+      }
+      if (file.size > MAX_SIZE) {
+        err = `${file.name} 超过 10MB`;
+        continue;
+      }
+      next.push({
+        name: file.name,
+        url: URL.createObjectURL(file),
+        size: file.size,
+        uploadedAt: nowStamp(),
+      });
+    }
+    setError(err);
+    if (next.length) onChange([...value, ...next]);
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const remove = (idx: number) => {
+    const target = value[idx];
+    if (target?.url.startsWith("blob:")) URL.revokeObjectURL(target.url);
+    onChange(value.filter((_, i) => i !== idx));
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <input
+        ref={inputRef}
+        id={inputId}
+        type="file"
+        accept={IMAGE_ACCEPT}
+        multiple
+        className="sr-only"
+        onChange={(e) => addFiles(e.target.files)}
+      />
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+        {value.map((a, i) => (
+          <li key={`${a.url}-${i}`} className="group relative aspect-square">
+            <a href={a.url} target="_blank" rel="noreferrer" aria-label={`查看 ${a.name}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- 用户上传的本地 blob */}
+              <img
+                src={a.url}
+                alt={a.name}
+                className="size-full rounded border border-border object-cover"
+              />
+            </a>
+            <button
+              type="button"
+              onClick={() => remove(i)}
+              aria-label={`删除 ${a.name}`}
+              className="absolute right-1 top-1 rounded bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-red-600 group-hover:opacity-100 focus:opacity-100"
+            >
+              <Trash2 className="size-3.5" aria-hidden />
+            </button>
+          </li>
+        ))}
+        {!full && (
+          <li className="aspect-square">
+            <label
+              htmlFor={inputId}
+              className="flex size-full cursor-pointer flex-col items-center justify-center gap-1 rounded border border-dashed border-border bg-muted/30 text-xs text-muted-foreground transition-colors hover:border-[#1890ff] hover:bg-[#1890ff]/5 hover:text-[#1890ff]"
+            >
+              <Upload className="size-4" aria-hidden />
+              {label}
+              <span className="tabular-nums">
+                {value.length}/{max}
+              </span>
+            </label>
+          </li>
+        )}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        {hint ?? `支持 JPG / PNG，单张不超过 10MB，最多 ${max} 张`}
+      </p>
+      {error && (
+        <p role="alert" className="text-xs text-red-600">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** 只读附图墙 */
+export function AttachmentGallery({ items }: { items?: Attachment[] }) {
+  if (!items?.length) return <span className="text-xs text-muted-foreground">无附图</span>;
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {items.map((a, i) => (
+        <li key={`${a.url}-${i}`}>
+          <a
+            href={a.url}
+            target="_blank"
+            rel="noreferrer"
+            className="group flex w-24 flex-col gap-1"
+            aria-label={`查看 ${a.name}`}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- 用户上传的本地 blob / 静态文件 */}
+            <img
+              src={a.url}
+              alt={a.name}
+              className="aspect-square w-24 rounded border border-border object-cover transition-opacity group-hover:opacity-90"
+            />
+            <span className="truncate text-[11px] text-muted-foreground">{a.name}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

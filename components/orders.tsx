@@ -20,6 +20,7 @@ import {
   RentContractPage,
   RentPayPage,
   RentCollectPage,
+  RentDepositSettlePage,
   RentReconcilePage,
   RentReturnPage,
   RentShipPage,
@@ -78,6 +79,7 @@ import {
   overdueDays,
   ownsOrder,
   payTermOptions,
+  rentShippedQty,
   pendingPayment,
   providerGain,
   providerSettleView,
@@ -126,6 +128,8 @@ const RENT_PAGE_KINDS = [
   "return",
   "depositPay",
   "depositConfirm",
+  "depositRefund",
+  "depositDeduct",
 ] as const;
 type RentPageKind = (typeof RENT_PAGE_KINDS)[number];
 
@@ -873,10 +877,10 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
   if (role === "seller" || role === "provider") {
     if (s === "toShip") {
       if (role === "seller")
-        // 发货在本地页面（RentShipPage）中完成，此处仅声明入口
+        // 发货在本地页面（RentShipPage）中完成，支持分批出场，此处仅声明入口
         list.push({
           id: "ship",
-          label: "发货",
+          label: (o.shipments?.length ?? 0) > 0 ? "继续发货" : "发货",
           instant: true,
           apply: (x) => x,
           toast: () => "",
@@ -907,6 +911,23 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
         apply: (x) => x,
         toast: () => "",
       });
+    // 订单完成后，押金由收款方退还或扣除（本地页面 RentDepositSettlePage）
+    if (s === "done" && depositStateOf(o) === "已收讫" && role === collectorRole(o)) {
+      list.push({
+        id: "depositRefund",
+        label: "退还押金",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
+      });
+      list.push({
+        id: "depositDeduct",
+        label: "扣除押金",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
+      });
+    }
   }
   return list;
 }
@@ -1412,19 +1433,81 @@ function RentOrders({ role }: { role: OrderRole }) {
           onBack={close}
           onSubmit={(v) => {
             const pickup = v.mode === "买方自提";
+            const unit = pageRow.goods.unit;
+            const shipment = {
+              no: v.no,
+              seq: v.seq,
+              mode: v.mode,
+              company: v.company,
+              logisticsNo: v.logisticsNo,
+              shippedAt: v.shippedAt,
+              arriveAt: v.arriveAt,
+              contact: v.contact || undefined,
+              phone: v.phone || undefined,
+              quantity: v.quantity,
+              note: v.note || undefined,
+              state: "运输中" as const,
+              createdAt: nowStamp(),
+            };
+            const shipments = [...(pageRow.shipments ?? []), shipment];
+            const cumulative = rentShippedQty({ ...pageRow, shipments });
+            const complete = cumulative >= pageRow.quantity;
+            const multi = shipments.length > 1 || !complete;
             commit(
               withEvent(
                 {
                   ...pageRow,
-                  status: "shipped" as const,
+                  status: complete ? ("shipped" as const) : pageRow.status,
+                  shipments,
                   shipCompany: v.company,
                   logistics: [v.logisticsNo, v.contact, v.phone].filter(Boolean).join(" / "),
                 },
-                pickup ? "商家出库，待承租方自提" : "商家发货",
+                `${pickup ? "商家出库，待承租方自提" : "商家发货"}${
+                  multi
+                    ? `（第 ${v.seq} 批 ${v.quantity.toLocaleString()} ${unit}，累计 ${cumulative.toLocaleString()} / ${pageRow.quantity.toLocaleString()} ${unit}）`
+                    : ""
+                }`,
                 by,
                 `${v.no} · ${v.company} ${v.logisticsNo} · 预计 ${v.arriveAt} 到场${v.note ? ` · ${v.note}` : ""}`,
               ),
-              pickup ? "已登记提货信息" : "已发货",
+              complete
+                ? pickup
+                  ? "已登记提货信息，租赁物全部出场"
+                  : "已发货，租赁物全部出场"
+                : `第 ${v.seq} 批已发出，剩余 ${(pageRow.quantity - cumulative).toLocaleString()} ${unit} 待发`,
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "depositRefund" || page.kind === "depositDeduct" ? (
+        <RentDepositSettlePage
+          key={`${pageRow.id}-${page.kind}`}
+          order={pageRow}
+          initialMode={page.kind === "depositDeduct" ? "扣除后退还" : "全额退还"}
+          onBack={close}
+          onSubmit={(v) => {
+            const deducting = v.kind === "扣除后退还";
+            const stamp = nowStamp();
+            commit(
+              withEvent(
+                {
+                  ...pageRow,
+                  depositState: deducting ? ("已扣除" as const) : ("已退还" as const),
+                  depositRefundedAt: stamp,
+                  deduction: deducting ? v.deductAmount : pageRow.deduction,
+                  depositSettlement: { ...v, at: stamp, by },
+                },
+                deducting
+                  ? `${by}扣除押金 ${fmtMoney(v.deductAmount)}，退还余额 ${fmtMoney(v.refundAmount)}`
+                  : `${by}全额退还押金 ${fmtMoney(v.refundAmount)}`,
+                by,
+                [v.reason, v.attachments?.length ? `附图 ${v.attachments.length} 张` : "", v.refundVia]
+                  .filter(Boolean)
+                  .join(" · "),
+              ),
+              deducting
+                ? `已扣除 ${fmtMoney(v.deductAmount)}，退还 ${fmtMoney(v.refundAmount)}`
+                : `已全额退还押金 ${fmtMoney(v.refundAmount)}`,
             );
             close();
           }}

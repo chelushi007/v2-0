@@ -5,8 +5,13 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid } from "@/components/sale-page-shared";
-import { VoucherPreview } from "@/components/payment-voucher";
-import { RentPageBar, RentStatementTag, rentTermLabel } from "@/components/rent-pages";
+import { AttachmentGallery, VoucherPreview } from "@/components/payment-voucher";
+import {
+  RentPageBar,
+  RentShipmentHistory,
+  RentStatementTag,
+  rentTermLabel,
+} from "@/components/rent-pages";
 import {
   collectorName,
   depositStateOf,
@@ -219,7 +224,58 @@ const depositTone: Record<DepositState, "good" | "warn" | "muted"> = {
   待确认: "warn",
   已收讫: "good",
   已退还: "muted",
+  已扣除: "warn",
 };
+
+function DepositSettlementCard({ o }: { o: RentOrder }) {
+  const s = o.depositSettlement;
+  if (!s) return null;
+  const deducting = s.kind === "扣除后退还";
+  return (
+    <section className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium">押金结算</h3>
+        <Tag
+          className={cn(
+            deducting ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700",
+          )}
+        >
+          {s.kind}
+        </Tag>
+      </div>
+      <InfoGrid
+        cols={2}
+        rows={[
+          ["在押押金", fmtMoney(depositTotal(o))],
+          [
+            "扣除金额",
+            deducting ? (
+              <span key="d" className="font-medium text-red-600">
+                - {fmtMoney(s.deductAmount)}
+              </span>
+            ) : (
+              "—"
+            ),
+          ],
+          [
+            "实际退还",
+            <span key="r" className="font-semibold">
+              {fmtMoney(s.refundAmount)}
+            </span>,
+          ],
+          ["退款方式", s.refundVia ?? "—"],
+          ["操作人 / 时间", `${s.by} · ${s.at}`],
+          ...(deducting
+            ? ([
+                ["扣除原因", <span key="reason" className="whitespace-pre-wrap">{s.reason ?? "—"}</span>],
+                ["佐证附图", <AttachmentGallery key="att" items={s.attachments} />],
+              ] as Row[])
+            : []),
+        ]}
+      />
+    </section>
+  );
+}
 
 function DepositTab({ o }: { o: RentOrder }) {
   const state = depositStateOf(o);
@@ -259,6 +315,13 @@ function DepositTab({ o }: { o: RentOrder }) {
           ]}
         />
       </DocCard>
+      <DepositSettlementCard o={o} />
+      {o.status === "done" && state === "已收讫" && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          租金已结清、租赁物已验收，押金 {fmtMoney(depositTotal(o))} 待{o.provider ? "服务商" : "商家"}
+          退还或扣除后退还。
+        </p>
+      )}
       <p className="text-xs leading-relaxed text-muted-foreground">
         {o.provider
           ? "本单为委托租赁：押金与租金均由承租方缴纳至服务商，由服务商确认收款。"
@@ -392,11 +455,23 @@ function PaymentTab({ o }: { o: RentOrder }) {
 
 function LogisticsTab({ o }: { o: RentOrder }) {
   const shipped = Boolean(o.shipCompany || o.logistics);
+  const batches = o.shipments ?? [];
   return (
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-medium">进场</h3>
-        {shipped ? (
+        {batches.length > 0 ? (
+          <>
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["送达地点", o.address],
+                ["约定起租日", o.startDate],
+              ]}
+            />
+            <RentShipmentHistory order={o} title={`出场记录（${batches.length} 批）`} />
+          </>
+        ) : shipped ? (
           <InfoGrid
             cols={2}
             rows={[

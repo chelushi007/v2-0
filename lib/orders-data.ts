@@ -187,6 +187,10 @@ export type RentOrder = OrderBase & {
   depositPayment?: Payment;
   /** 押金退还时间 */
   depositRefundedAt?: string;
+  /** 押金结算结果（订单完成后由收款方退还或扣除） */
+  depositSettlement?: DepositSettlement;
+  /** 出场发货单（支持分批出场，按批次升序） */
+  shipments?: RentShipment[];
   startDate: string;
   dueDate: string;
   returnDate?: string;
@@ -221,14 +225,67 @@ export function pendingPayment(o: { payments?: Payment[] }) {
   return o.payments?.find((p) => p.state === "待确认");
 }
 
-export type DepositState = "待缴纳" | "待确认" | "已收讫" | "已退还";
+export type DepositState = "待缴纳" | "待确认" | "已收讫" | "已退还" | "已扣除";
+
+/**
+ * 押金结算：订单完成后，收款方全额退还，或按损耗 / 逾期等原因扣除部分后退还余额。
+ * 扣除时须填写原因并可附图佐证，供承租方查看。
+ */
+export type DepositSettlement = {
+  kind: "全额退还" | "扣除后退还";
+  /** 扣除金额（全额退还为 0） */
+  deductAmount: number;
+  /** 实际退还金额 */
+  refundAmount: number;
+  /** 扣除原因（文字说明） */
+  reason?: string;
+  /** 扣除依据附图 */
+  attachments?: Attachment[];
+  /** 退款方式 / 账户 */
+  refundVia?: string;
+  at: string;
+  by: string;
+};
+
+/** 租赁物一次出场形成一张发货单；大宗周转材料常分多批出场 */
+export type RentShipment = {
+  no: string;
+  /** 第几批 */
+  seq: number;
+  mode: ShipMode;
+  /** 物流公司 / 车辆 / 提货仓库 */
+  company: string;
+  /** 物流单号 / 车牌 / 提货单号 */
+  logisticsNo: string;
+  shippedAt: string;
+  /** 预计到场日期 */
+  arriveAt: string;
+  contact?: string;
+  phone?: string;
+  /** 本批出场数量 */
+  quantity: number;
+  note?: string;
+  state: ShipmentState;
+  createdAt: string;
+};
+
+/** 已累计出场数量 */
+export function rentShippedQty(o: RentOrder) {
+  return (o.shipments ?? []).reduce((sum, s) => sum + s.quantity, 0);
+}
+
+/** 尚未出场数量 */
+export function rentRemainingQty(o: RentOrder) {
+  return Math.max(0, o.quantity - rentShippedQty(o));
+}
 
 /** 押金环节状态：显式字段优先，否则按订单所处阶段推断 */
 export function depositStateOf(o: RentOrder): DepositState | undefined {
   if (o.depositState) return o.depositState;
   if (o.status === "cancelled") return undefined;
   if (o.status === "negotiating" || o.status === "toDeposit") return "待缴纳";
-  if (o.status === "done") return "已退还";
+  if (o.status === "done")
+    return o.depositSettlement?.kind === "扣除后退还" ? "已扣除" : "已退还";
   return "已收讫";
 }
 
@@ -265,15 +322,17 @@ export type SaleStatus =
 export type PayMethod = "在线支付" | "线下支付";
 export type InvoiceState = "已开票" | "待开票" | "不开票";
 
-/** 线下支付上传的凭证（银行回单 / 转账截图 / 承兑汇票扫描件） */
-export type PaymentVoucher = {
+/** 上传的附件（图片 / PDF），原型中 url 为本地文件地址 */
+export type Attachment = {
   name: string;
-  /** 预览地址（原型中为本地文件 URL） */
   url: string;
   /** 文件大小（字节） */
   size?: number;
   uploadedAt?: string;
 };
+
+/** 线下支付上传的凭证（银行回单 / 转账截图 / 承兑汇票扫描件） */
+export type PaymentVoucher = Attachment;
 
 /** 一笔支付记录 */
 export type Payment = {
@@ -1081,7 +1140,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-25 09:30",
-        label: "服务商发送��� 2 期对账单 ¥21,390",
+        label: "服务商发送第 2 期对账单 ¥21,390",
         by: "服务商",
       },
     ],
@@ -1136,6 +1195,136 @@ export const rentOrdersData: RentOrder[] = [
         label: "买/租方在线支付全租期租金与押金 ¥237,568（未对账）",
         by: "买/租方",
         note: "租金 ¥34,368 + 押金 ¥200,000 + 运费 ¥3,200",
+      },
+    ],
+  },
+  // 商家自营 · 预付 · 待发货：已分两批出场 70 吨，剩余 50 吨待发（分批发货示例）
+  {
+    kind: "rent",
+    id: "RO2024102011",
+    shop: "苏州分公司模板租赁店",
+    status: "toShip",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    goods: G.support,
+    quantity: 120,
+    seller: DEMO.seller,
+    buyer: P.cscec8,
+    unitPrice: 9.5,
+    deposit: 3000,
+    freight: 9000,
+    startDate: "2024-10-28",
+    dueDate: "2025-01-26",
+    address: ADDR.suzhou,
+    shipCompany: "自有车队",
+    logistics: "苏E·G7721 / 李师傅 139****6610",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-1020-11",
+    contractSign: "线上",
+    contractState: "已签署",
+    statementAmount: 471600,
+    statements: [
+      {
+        no: "DZ2024102011-01",
+        seq: 1,
+        amount: 471600,
+        cycle: "一次性",
+        period: "全租期 2024-10-28 ~ 2025-01-26（含押金、进场运费）",
+        periodStart: "2024-10-28",
+        periodEnd: "2025-01-26",
+        lines: [{ code: G.support.code, quantity: 120 }],
+        contact: "周出纳",
+        phone: "136****5520",
+        settleDue: "2024-10-25",
+        note: "租金 ¥102,600 + 押金 ¥360,000 + 进场运费 ¥9,000",
+        state: "已确认",
+        createdAt: "2024-10-21 09:30",
+        repliedAt: "2024-10-21 14:10",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024102011-01",
+        amount: 471600,
+        method: "线下支付",
+        at: "2024-10-22 10:20",
+        ref: "CCB20241022000518",
+        voucher: {
+          name: "建行电子回单_20241022.png",
+          url: "/vouchers/bank-receipt-sample.png",
+          size: 498_300,
+          uploadedAt: "2024-10-22 10:25",
+        },
+        statementNo: "DZ2024102011-01",
+        state: "已到账",
+      },
+    ],
+    shipments: [
+      {
+        no: "FH2024102011-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "苏E·G7721",
+        shippedAt: "2024-10-26",
+        arriveAt: "2024-10-27",
+        contact: "李师傅",
+        phone: "139****6610",
+        quantity: 40,
+        note: "首批 40 吨，含 6m 标准节 180 根",
+        state: "已签收",
+        createdAt: "2024-10-26 07:40",
+      },
+      {
+        no: "FH2024102011-02",
+        seq: 2,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "苏E·G7721 / 苏E·H3306",
+        shippedAt: "2024-10-29",
+        arriveAt: "2024-10-29",
+        contact: "李师傅",
+        phone: "139****6610",
+        quantity: 30,
+        note: "第二批 30 吨，两车同发",
+        state: "运输中",
+        createdAt: "2024-10-29 06:50",
+      },
+    ],
+    createdAt: "2024-10-20 11:00",
+    updatedAt: "2024-10-29 06:50",
+    timeline: [
+      { at: "2024-10-20 11:00", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-20 16:30",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-1020-11",
+      },
+      { at: "2024-10-21 09:30", label: "商家发送对账单 ¥471,600", by: "商家" },
+      { at: "2024-10-21 14:10", label: "买/租方确认对账", by: "买/租方" },
+      {
+        at: "2024-10-22 10:20",
+        label: "买/租方线下支付租金与押金 ¥471,600，商家确认收款",
+        by: "买/租方",
+      },
+      {
+        at: "2024-10-26 07:40",
+        label: "商家发货（第 1 批 40 吨）",
+        by: "商家",
+        note: "FH2024102011-01 · 自有车队 苏E·G7721 · 预计 2024-10-27 到场",
+      },
+      {
+        at: "2024-10-27 15:10",
+        label: "买/租方签收第 1 批 40 吨",
+        by: "买/租方",
+      },
+      {
+        at: "2024-10-29 06:50",
+        label: "商家发货（第 2 批 30 吨，累计 70 / 120 吨）",
+        by: "商家",
+        note: "FH2024102011-02 · 自有车队 苏E·G7721 / 苏E·H3306 · 预计 2024-10-29 到场",
       },
     ],
   },
@@ -1486,6 +1675,168 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
+  // 商家自营 · 预付 · 已完成：租金结清、验收完成，押金待商家退还 / 扣除
+  {
+    kind: "rent",
+    id: "RO2024070112",
+    shop: "苏州分公司模板租赁店",
+    status: "done",
+    depositState: "已收讫",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    goods: G.hBeam,
+    quantity: 60,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 9.2,
+    deposit: 2500,
+    freight: 4000,
+    startDate: "2024-07-05",
+    dueDate: "2024-10-02",
+    returnDate: "2024-10-30",
+    deductionNote: "逾期归还 28 天；清点发现 4 根 H 型钢端部切割、2 根弯曲变形，不可再租",
+    address: ADDR.shanghai,
+    shipCompany: "德邦物流",
+    logistics: "DB20240703118820 / 赵师傅 150****3327",
+    payMethod: "在线支付",
+    invoice: "已开票",
+    invoiceNo: "03100024070000112233",
+    contractNo: "HT-2024-0701-12",
+    contractSign: "线上",
+    contractState: "已签署",
+    statementAmount: 203200,
+    statements: [
+      {
+        no: "DZ2024070112-01",
+        seq: 1,
+        amount: 203200,
+        cycle: "一次性",
+        period: "全租期 2024-07-05 ~ 2024-10-02（含押金、进场运费）",
+        periodStart: "2024-07-05",
+        periodEnd: "2024-10-02",
+        lines: [{ code: G.hBeam.code, quantity: 60 }],
+        contact: "陈出纳",
+        phone: "137****0021",
+        settleDue: "2024-07-04",
+        note: "租金 ¥49,200 + 押金 ¥150,000 + 进场运费 ¥4,000",
+        state: "已确认",
+        createdAt: "2024-07-01 10:00",
+        repliedAt: "2024-07-01 15:20",
+      },
+      {
+        no: "DZ2024070112-02",
+        seq: 2,
+        amount: 15456,
+        cycle: "一次性",
+        period: "逾期租金 2024-10-03 ~ 2024-10-30（28 天）",
+        periodStart: "2024-10-03",
+        periodEnd: "2024-10-30",
+        lines: [{ code: G.hBeam.code, quantity: 60 }],
+        contact: "陈出纳",
+        phone: "137****0021",
+        settleDue: "2024-11-01",
+        note: "逾期租金 60 × ¥9.2 × 28 天",
+        state: "已确认",
+        createdAt: "2024-10-30 17:00",
+        repliedAt: "2024-10-31 09:10",
+      },
+    ],
+    depositPayment: {
+      no: "YJ2024070112-01",
+      amount: 150000,
+      method: "在线支付",
+      at: "2024-07-02 09:30",
+      ref: "ALI2024070209300211",
+      state: "已到账",
+    },
+    payments: [
+      {
+        no: "PAY2024070112-01",
+        amount: 203200,
+        method: "在线支付",
+        at: "2024-07-02 09:30",
+        ref: "ALI2024070209300211",
+        statementNo: "DZ2024070112-01",
+        state: "已到账",
+      },
+      {
+        no: "PAY2024070112-02",
+        amount: 15456,
+        method: "在线支付",
+        at: "2024-10-31 09:15",
+        ref: "ALI2024103109150044",
+        statementNo: "DZ2024070112-02",
+        state: "已到账",
+      },
+    ],
+    shipments: [
+      {
+        no: "FH2024070112-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "德邦物流",
+        logisticsNo: "DB20240703118820",
+        shippedAt: "2024-07-03",
+        arriveAt: "2024-07-05",
+        contact: "赵师傅",
+        phone: "150****3327",
+        quantity: 60,
+        state: "已签收",
+        createdAt: "2024-07-03 08:00",
+      },
+    ],
+    createdAt: "2024-07-01 09:00",
+    updatedAt: "2024-10-31 09:15",
+    timeline: [
+      { at: "2024-07-01 09:00", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-07-01 09:40",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-0701-12",
+      },
+      { at: "2024-07-01 10:00", label: "商家发送对账单 ¥203,200", by: "商家" },
+      { at: "2024-07-01 15:20", label: "买/租方确认对账", by: "买/租方" },
+      {
+        at: "2024-07-02 09:30",
+        label: "买/租方在线支付租金与押金 ¥203,200",
+        by: "买/租方",
+      },
+      {
+        at: "2024-07-03 08:00",
+        label: "商家发货",
+        by: "商家",
+        note: "FH2024070112-01 · 德邦物流 DB20240703118820",
+      },
+      {
+        at: "2024-07-05 10:30",
+        label: "买/租方确认收货，开始计租",
+        by: "买/租方",
+      },
+      {
+        at: "2024-10-02 09:00",
+        label: "租期到期，商家提醒归还",
+        by: "商家",
+      },
+      {
+        at: "2024-10-30 15:00",
+        label: "商家确认收回并验收",
+        by: "商家",
+        note: "逾期 28 天；4 根端部切割、2 根弯曲变形",
+      },
+      {
+        at: "2024-10-30 17:00",
+        label: "商家发送逾期租金对账单 ¥15,456",
+        by: "商家",
+      },
+      {
+        at: "2024-10-31 09:15",
+        label: "买/租方支付逾期租金 ¥15,456，租金结清，订单完成",
+        by: "买/租方",
+        note: "押金 ¥150,000 待商家退还 / 扣除",
+      },
+    ],
+  },
   // 商家自营 · 预付 · 已完成（验收扣损耗后退押金）
   {
     kind: "rent",
@@ -1506,6 +1857,24 @@ export const rentOrdersData: RentOrder[] = [
     returnDate: "2024-08-03",
     deduction: 4500,
     deductionNote: "3 根标准节法兰变形，按合同约定折价赔偿",
+    depositRefundedAt: "2024-08-06 16:00",
+    depositSettlement: {
+      kind: "扣除后退还",
+      deductAmount: 4500,
+      refundAmount: 85500,
+      reason: "3 根 6m 标准节法兰变形无法复用，按合同第 9.2 条折价 ¥1,500/根 赔偿",
+      attachments: [
+        {
+          name: "验收照片_法兰变形.png",
+          url: "/vouchers/damage-evidence-sample.png",
+          size: 612_400,
+          uploadedAt: "2024-08-06 15:40",
+        },
+      ],
+      refundVia: "原路退回 · 工行 6222****1100",
+      at: "2024-08-06 16:00",
+      by: "商家",
+    },
     address: ADDR.shanghai,
     shipCompany: "自有车队",
     logistics: "沪A·D1286 / 王师傅 138****2210",
@@ -1522,7 +1891,7 @@ export const rentOrdersData: RentOrder[] = [
         seq: 1,
         amount: 118365,
         cycle: "一次性",
-        period: "全���期 2024-05-06 ~ 2024-08-04（含押金、进场运费）",
+        period: "全租期 2024-05-06 ~ 2024-08-04（含押金、进场运费）",
         periodStart: "2024-05-06",
         periodEnd: "2024-08-04",
         lines: [{ code: G.support.code, quantity: 30 }],
@@ -3329,7 +3698,7 @@ export const afterOrdersData: AfterOrder[] = [
     goods: G.box,
     quantity: 2,
     type: "repair",
-    reason: "2 个箱体门锁损坏无法闭合，申请上门��修。",
+    reason: "2 个箱体门锁损坏无法闭合，申请上门维修。",
     amount: 0,
     status: "done",
     applicant: DEMO.buyer,
