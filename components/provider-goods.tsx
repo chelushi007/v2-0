@@ -1014,7 +1014,7 @@ function EditDialog({
   const qtyHint =
     quantity && !qtyOk
       ? qty > available
-        ? `受托 ${goods.quantity.toLocaleString()} ${goods.unit}��其他上架中记录占用 ${otherLocked.toLocaleString()} ${goods.unit}，本条最多 ${available.toLocaleString()} ${goods.unit}`
+        ? `受托 ${goods.quantity.toLocaleString()} ${goods.unit}，其他上架中记录占用 ${otherLocked.toLocaleString()} ${goods.unit}，本条最多 ${available.toLocaleString()} ${goods.unit}`
         : qty < listing.used
           ? `本条已成交 ${listing.used.toLocaleString()} ${goods.unit}，上架数量不可低于该值`
           : "请输入大于 0 的整数"

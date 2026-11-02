@@ -236,7 +236,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
             </div>
           </Card>
 
-          <Card title="���要条款预览" extra={<span className="text-xs text-muted-foreground">{template.name}</span>}>
+          <Card title="主要条款预览" extra={<span className="text-xs text-muted-foreground">{template.name}</span>}>
             <p className="text-xs text-muted-foreground">{template.desc}</p>
             <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed">
               {template.clauses.map((c) => (

@@ -62,11 +62,7 @@ export type PayTerm = "先款后货" | "货到付款";
 /** 对账状态：待对账 / 已对账 / 免对账（跳过对账直接付款）；未到对账环节时为空 */
 export type ReconcileState = "待对账" | "已对账" | "免对账";
 
-/**
- * 对账单状态。服务商代销订单中买方确认后进入「买方已确认」，
- * 由服务商再次确认后才转为「已确认」（已对账）。
- */
-export type StatementState = "待确认" | "买方已确认" | "已确认" | "有异议";
+export type StatementState = "待确认" | "已确认" | "有异议";
 /** 对账方式：一次性（全部数量一次对账）或按月 / 按季度分期对账 */
 export type StatementCycle = "一次性" | "按月" | "按季度" | "自定义";
 export const statementCycles: StatementCycle[] = [
@@ -284,7 +280,7 @@ export type SaleOrder = OrderBase & {
   invoiceNo?: string;
   /** 支付记录（按时间升序） */
   payments?: Payment[];
-  /** 服务商代销订单：与委托商家的结算单（买方付款后�����起） */
+  /** 服务商代销订单：与委托商家的结算单（买方付款后由商家发起） */
   sellerSettle?: SellerSettlement;
   /** 议价记录（按时间升序） */
   bargains?: Bargain[];
@@ -570,8 +566,6 @@ export function providerSettleView(o: SaleOrder): {
     };
   else if (o.reconcile === "已对账")
     buyer = { label: "待收款", tone: "warn", sub: fmtMoney(due) };
-  else if (latest?.state === "买方已确认")
-    buyer = { label: "待我方确认", tone: "warn", sub: latest.no };
   else if (latest?.state === "待确认")
     buyer = { label: "待买方确认", tone: "info", sub: latest.no };
   else if (latest?.state === "有异议")
@@ -714,7 +708,7 @@ const ADDR = {
   shanghai: "上海市浦东新区临港新片区 两港大道 1588 号 项目部",
   suzhou: "江苏省苏州市工业园区 星湖街 328 号 施工现场",
   hangzhou: "浙江省杭州市萧山区 机场高速 K12 项目部",
-  nanjing: "江苏省南京市江��新区 浦珠北路 商业综合体工地",
+  nanjing: "江苏省南京市江北新区 浦珠北路 商业综合体工地",
 };
 
 /* ---------- 租赁订单 ---------- */
@@ -1060,7 +1054,7 @@ export const saleOrdersData: SaleOrder[] = [
         by: "买/租方",
         action: "出价",
         price: 172,
-        note: "¥172/块 ��接受，运费按原报价",
+        note: "¥172/块 可接受，运费按原报价",
       },
     ],
     timeline: [
@@ -1227,7 +1221,7 @@ export const saleOrdersData: SaleOrder[] = [
       },
       {
         at: "2024-10-28 16:10",
-        label: "服务商收��议价，待处理（商家底价 ¥9,200/个）",
+        label: "服务商收到议价，待处理（商家底价 ¥9,200/个）",
         by: "服务商",
       },
     ],
@@ -1329,9 +1323,10 @@ export const saleOrdersData: SaleOrder[] = [
     kind: "sale",
     id: "SO2024102415",
     shop: "浙江中欣机械设备店",
-    status: "toReconcile",
+    status: "unpaid",
     payTerm: "货到付款",
-    reconcile: "待对账",
+    reconcile: "已对账",
+    statementAmount: 464200,
     goods: G.support,
     quantity: 40,
     seller: P.zhongxin,
@@ -1375,7 +1370,7 @@ export const saleOrdersData: SaleOrder[] = [
         phone: "139 1122 6614",
         settleDue: "2024-11-12",
         note: "含运费 ¥4,200，到场验收无误",
-        state: "买方已确认",
+        state: "已确认",
         createdAt: "2024-10-28 09:30",
         repliedAt: "2024-10-29 10:15",
         reply: "数量与到场验收单一致",
@@ -1398,7 +1393,7 @@ export const saleOrdersData: SaleOrder[] = [
       },
       {
         at: "2024-10-29 10:15",
-        label: "买方确认对账，待服务商确认",
+        label: "买方确认对账 ¥ 464,200，订单转待付款",
         by: "买/租方",
         note: "数量与到场验收单一致",
       },
@@ -1899,7 +1894,7 @@ export const saleOrdersData: SaleOrder[] = [
     createdAt: "2024-10-23 10:30",
     updatedAt: "2024-10-27 17:45",
     timeline: [
-      { at: "2024-10-23 10:30", label: "买方提交订单，约定设备到场验收后一次性��账", by: "买/租方" },
+      { at: "2024-10-23 10:30", label: "买方提交订单，约定设备到场验收后一次性对账", by: "买/租方" },
       { at: "2024-10-25 09:00", label: "商家确认订单，安排设备发运", by: "商家" },
       { at: "2024-10-27 17:45", label: "设备到场验收完成，等待商家发起对账", by: "买/租方" },
     ],
@@ -1955,7 +1950,7 @@ export const saleOrdersData: SaleOrder[] = [
         reply: "买方已确认对账",
       },
     ],
-    shop: "华东建设工程有��公司周转材料店",
+    shop: "华东建设工程有限公司周转材料店",
     status: "toReconcile",
     payTerm: "先款后货",
     reconcile: "待对账",
@@ -1982,7 +1977,7 @@ export const saleOrdersData: SaleOrder[] = [
         at: "2024-07-03 09:20",
         label: "商家发送对账单 ¥594,600.00（第 1 期 · 2024 Q2）",
         by: "商家",
-        note: "二季度到货部分，含首批运���",
+        note: "二季度到货部分，含首批运费",
       },
       {
         at: "2024-07-04 15:10",

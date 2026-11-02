@@ -1789,7 +1789,7 @@ function nextBatchId(items: Goods[]) {
   return `S${String(d.getFullYear()).slice(2)}${p(d.getMonth() + 1)}${p(d.getDate())}${String(batches.size + 1).padStart(3, "0")}`;
 }
 
-/** 上架：以整个商品为单位生成一张上架单，引用商品明细按规格分别定价、定量；运营规���（税率、结算、议价、租期等）为上架单共用 */
+/** 上架：以整个商品为单位生成一张上架单，引用商品明细按规格分别定价、定量；运营规则（税率、结算、议价、租期等）为上架单共用 */
 function ListDialog({
   items,
   backLabel,
@@ -2222,7 +2222,7 @@ function ListGroup({
 
 const CATEGORY_OPTIONS: Record<string, string[]> = {
   循环物资: ["模板类", "脚手架类", "钢支撑类", "围挡类", "安全防护类"],
-  工程设备: ["起重设备", "混凝土���备", "土方设备", "桩工设备"],
+  工程设备: ["起重设备", "混凝土设备", "土方设备", "桩工设备"],
   周转材料: ["钢管扣件", "型钢", "集装箱房", "其他"],
 };
 const UNIT_OPTIONS = ["张", "根", "套", "块", "米", "吨", "台", "个", "箱"];
@@ -3348,7 +3348,7 @@ function ListingDetail({
   );
 }
 
-/** 商��详情页：与发布表单对应——基本信息与图片、商品明细、区域禁售、运费、商品详情，以及上架 / 委托记录；编辑、上架、委托均在此以整个商品为单位操作 */
+/** 商品详情页：与发布表单对应——基本信息与图片、商品明细、区域禁售、运费、商品详情，以及上架 / 委托记录；编辑、上架、委托均在此以整个商品为单位操作 */
 function GoodsDetail({
   group,
   entrusts,
@@ -3776,7 +3776,7 @@ export function GoodsList({
   const visible = goods.filter((g) => matches(g, applied, records));
   const isFiltered = Object.values(applied).some(Boolean);
 
-  /** 各状态数量按除状态以外的其他条件统计，便于在页签间切换时看��全貌 */
+  /** 各状态数量按除状态以外的其他条件统计，便于在页签间切换时看到全貌 */
   const baseFilters: Filters = { ...applied, status: "" };
   const base = goods.filter((g) => matches(g, baseFilters, records));
   const countOf = (s: GoodsStatus | "") =>

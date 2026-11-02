@@ -302,12 +302,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
       : "支付货款";
 
   if (o.status === "toReconcile") {
-    const awaitingProvider =
-      o.kind === "sale" &&
-      o.statements?.[o.statements.length - 1]?.state === "买方已确认";
-    if (role === "buyer" && awaitingProvider) {
-      // 买方已确认，等待服务商确认后再付款
-    } else if (role === "buyer") {
+    if (role === "buyer") {
       list.push({
         id: "reconcile",
         group: "对账",
@@ -315,28 +310,18 @@ function settleActions<T extends RentOrder | SaleOrder>(
         title: "确认对账",
         fields: [{ key: "note", label: "对账说明" }],
         apply: (x, v) =>
-          x.kind === "sale" && x.provider
-            ? withEvent(
-                { ...x, ...replyStatement(x, "买方已确认", v.note) },
-                `买/租方确认对账 ${fmtMoney(x.statementAmount ?? amount)}，待服务商确认`,
-                by,
-                v.note,
-              )
-            : withEvent(
-                {
-                  ...x,
-                  status: "unpaid",
-                  reconcile: "已对账",
-                  ...replyStatement(x, "已确认", v.note),
-                },
-                `买/租方确认对账 ${fmtMoney(x.statementAmount ?? amount)}`,
-                by,
-                v.note,
-              ),
-        toast: (x) =>
-          x.kind === "sale" && x.provider
-            ? "对账已确认，待服务商确认"
-            : "对账已确认",
+          withEvent(
+            {
+              ...x,
+              status: "unpaid",
+              reconcile: "已对账",
+              ...replyStatement(x, "已确认", v.note),
+            },
+            `买/租方确认对账 ${fmtMoney(x.statementAmount ?? amount)}`,
+            by,
+            v.note,
+          ),
+        toast: () => "对账已确认",
       });
       list.push({
         id: "payDirect",
@@ -361,7 +346,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
         apply: (x, v) =>
           withEvent(
             { ...x, ...replyStatement(x, "有异议", v.reason) },
-            "买/租方提出对���异议",
+            "买/租方提出对账异议",
             by,
             v.reason,
           ),
@@ -370,30 +355,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
     } else {
       const latest =
         o.kind === "sale" ? o.statements?.[o.statements.length - 1] : undefined;
-      if (o.kind === "sale" && latest?.state === "买方已确认")
-        list.push({
-          id: "providerConfirm",
-          group: "对账",
-          label: "确认对账",
-          tone: "primary",
-          title: "确认对账",
-          confirmLabel: "确认对账",
-          fields: [{ key: "note", label: "确认说明" }],
-          apply: (x, v) =>
-            withEvent(
-              {
-                ...x,
-                status: "unpaid",
-                reconcile: "已对账",
-                ...replyStatement(x, "已确认", v.note),
-              },
-              `${by}确认对账 ${fmtMoney(x.statementAmount ?? amount)}，订单转待付款`,
-              by,
-              v.note,
-            ),
-          toast: () => "对账已确认，等待买方付款",
-        });
-      else if (o.kind === "sale")
+      if (o.kind === "sale")
         list.push({
           id: "statement",
           group: "对账",
@@ -584,7 +546,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
             `申请续租至 ${v.dueDate}`,
             by,
           ),
-        toast: (x) => `已续���至 ${x.dueDate}`,
+        toast: (x) => `已续租至 ${x.dueDate}`,
       });
       list.push({
         id: "return",
@@ -661,7 +623,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
         apply: (x) =>
           withEvent(
             { ...x, status: "checking", returnDate: TODAY },
-            `${by}确认��回，待验收`,
+            `${by}确认收回，待验收`,
             by,
           ),
         toast: () => "已确认收回",
@@ -695,7 +657,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
               ? d > 0
                 ? `验收完成，扣除损耗 ${fmtMoney(d)} 后退还押金`
                 : "验收完成，全额退还押金"
-              : `验收完成，应��租金 ${fmtMoney(settleAmount(next))}`;
+              : `验收完成，应收租金 ${fmtMoney(settleAmount(next))}`;
           return withEvent(next, label, by, v.note);
         },
         toast: (x) =>
@@ -1176,7 +1138,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
             `买方出价 ¥${v.price}/${x.goods.unit}`,
             by,
           ),
-        toast: () => "出���已更新",
+        toast: () => "出价已更新",
       });
     else {
       const bid = o.bidPrice ?? o.unitPrice;
@@ -1989,19 +1951,6 @@ function SaleOrders({ role }: { role: OrderRole }) {
                   v.reason,
                 ),
                 "异议已提交，等待卖方修改对账单",
-              );
-            } else if (buyerRow.provider) {
-              commit(
-                withEvent(
-                  {
-                    ...buyerRow,
-                    ...replyStatement(buyerRow, "买方已确认", v.note),
-                  },
-                  `买方确认对账 ${fmtMoney(amount)}，待服务商确认`,
-                  by,
-                  v.note,
-                ),
-                "对账已确认，待服务商确认后可付款",
               );
             } else {
               commit(

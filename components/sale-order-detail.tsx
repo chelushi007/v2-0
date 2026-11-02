@@ -234,7 +234,7 @@ function ContractTab({ o }: { o: SaleOrder }) {
   if (!o.contractNo)
     return (
       <Empty
-        text={o.status === "negotiating" ? "议价成交后可发起���同" : "尚未发起合同"}
+        text={o.status === "negotiating" ? "议价成交后可发起合同" : "尚未发起合同"}
       />
     );
   const pending = o.contractState === "待签署";
@@ -399,7 +399,7 @@ function StatementTab({ o }: { o: SaleOrder }) {
                 ),
               ],
               ["结算期限", fmtSettleDue(s.settleDue)],
-              ...(s.note ? ([["对账说���", s.note]] as Row[]) : []),
+              ...(s.note ? ([["对账说明", s.note]] as Row[]) : []),
               ...(s.reply
                 ? ([
                     [
