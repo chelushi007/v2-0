@@ -21,12 +21,14 @@ import {
   RentPayPage,
   RentCollectPage,
   RentDepositSettlePage,
+  RentReceivePage,
   RentReconcilePage,
   RentReturnPage,
   RentSellerSettlePage,
   RentShipPage,
   RentStatementConfirmPage,
   RentStatementTag,
+  rentShipmentsOf,
 } from "@/components/rent-pages";
 import {
   SaleContractConfirmPage,
@@ -76,6 +78,8 @@ import {
   overdueDays,
   ownsOrder,
   payTermOptions,
+  rentInTransitShipments,
+  rentReceivedQty,
   rentShippedQty,
   pendingPayment,
   providerGain,
@@ -119,6 +123,7 @@ const RENT_PAGE_KINDS = [
   "payDirect",
   "confirmPaid",
   "ship",
+  "receive",
   "collect",
   "return",
   "depositPay",
@@ -850,18 +855,16 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
         apply: (x) => withEvent(x, "催促发货", by),
         toast: () => "已发送发货提醒",
       });
-    if (s === "shipped")
+    // 确认收货在本地页面（RentReceivePage）中完成，按批次签收；分批出场时在途批次到场即可签收
+    const inTransit = rentInTransitShipments(o).length > 0;
+    if (s === "shipped" || (s === "toShip" && inTransit))
       list.push({
         id: "receive",
-        label: "确认收货",
-        confirmLabel: "确认收货",
-        apply: (x) =>
-          withEvent(
-            { ...x, status: "renting" },
-            "买/租方确认收货，开始计租",
-            by,
-          ),
-        toast: () => "已确认收货",
+        label: s === "shipped" ? "确认收货" : "签收到场批次",
+        tone: "primary",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
       });
     // 申请归还在本地页面（RentReturnPage）中完成，此处仅声明入口
     if (s === "renting")
@@ -1423,6 +1426,68 @@ function RentOrders({ role }: { role: OrderRole }) {
               prepay
                 ? `已收回，退还押金 ${fmtMoney(depositTotal(pageRow))}`
                 : "已收回，待对账",
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "receive" ? (
+        <RentReceivePage
+          key={pageRow.id}
+          order={pageRow}
+          onBack={close}
+          onSubmit={(v) => {
+            const unit = pageRow.goods.unit;
+            const picked = new Map(v.items.map((i) => [i.no, i.quantity]));
+            const shipments = rentShipmentsOf(pageRow).map((s) => {
+              const got = picked.get(s.no);
+              if (got === undefined) return s;
+              return {
+                ...s,
+                state: "已签收" as const,
+                receipt: {
+                  receiver: v.receiver,
+                  phone: v.phone || undefined,
+                  receivedAt: v.receivedAt,
+                  quantity: got,
+                  intact: v.intact,
+                  note: v.note || undefined,
+                },
+              };
+            });
+            const next = { ...pageRow, shipments };
+            const allSigned = shipments.every((s) => s.state === "已签收");
+            const complete = allSigned && rentShippedQty(next) >= pageRow.quantity;
+            const seqs = shipments
+              .filter((s) => picked.has(s.no))
+              .map((s) => `第 ${s.seq} 批`)
+              .join("、");
+            const thisQty = v.items.reduce((sum, i) => sum + i.quantity, 0);
+            const thisShipped = shipments
+              .filter((s) => picked.has(s.no))
+              .reduce((sum, s) => sum + s.quantity, 0);
+            const short = thisShipped - thisQty;
+            const multi = shipments.length > 1;
+            const condition =
+              v.intact && short === 0 ? "货物完好" : "存在差异 / 破损";
+            commit(
+              withEvent(
+                { ...next, status: complete ? ("renting" as const) : pageRow.status },
+                complete
+                  ? `买/租方确认收货${multi ? `（${seqs}，累计实收 ${rentReceivedQty(next).toLocaleString()} / ${pageRow.quantity.toLocaleString()} ${unit}）` : `，实收 ${thisQty.toLocaleString()} ${unit}`}，开始计租`
+                  : `买/租方签收${seqs}，实收 ${thisQty.toLocaleString()} ${unit}${short > 0 ? `（短少 ${short.toLocaleString()}）` : ""}，${condition}`,
+                by,
+                [
+                  v.items.map((i) => i.no).join(" / "),
+                  `收货人 ${v.receiver}${v.phone ? ` ${v.phone}` : ""}`,
+                  `收货日期 ${v.receivedAt}`,
+                  v.note,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              ),
+              complete
+                ? "已确认收货，开始计租"
+                : `已签收${seqs}，其余批次到场后可继续签收`,
             );
             close();
           }}
@@ -2008,7 +2073,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         toast: () => "",
       });
   }
-  // 买方的对账异议在「确认对账」页面内处理，不单独列出
+  // 买方���对账异议在「确认对账」页面内处理，不单独列出
   list.push(
     ...settleActions(o, role).filter(
       (a) => !(role === "buyer" && a.id === "dispute"),

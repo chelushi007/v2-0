@@ -236,7 +236,7 @@ export function pendingPayment(o: { payments?: Payment[] }) {
 export type DepositState = "待缴纳" | "待确认" | "已收讫" | "已退还" | "已扣除";
 
 /**
- * 押金结算：订单完成后，收款方全额退还，或按损耗 / 逾期等原因扣除部分后退还余额。
+ * 押金结算：订单完成后，收款方全额退还，或按损耗 / ���期等原因扣除部分后退还余额。
  * 扣除时须填写原因并可附图佐证，供承租方查看。
  */
 export type DepositSettlement = {
@@ -275,11 +275,43 @@ export type RentShipment = {
   note?: string;
   state: ShipmentState;
   createdAt: string;
+  /** 承租方签收记录（state 为「已签收」时存在） */
+  receipt?: RentReceipt;
+};
+
+/** 承租方对某一批次的签收 / 验收记录 */
+export type RentReceipt = {
+  receiver: string;
+  phone?: string;
+  receivedAt: string;
+  /** 实收数量 */
+  quantity: number;
+  /** 货物完好（false 表示存在差异或破损） */
+  intact: boolean;
+  note?: string;
 };
 
 /** 已累计出场数量 */
 export function rentShippedQty(o: RentOrder) {
   return (o.shipments ?? []).reduce((sum, s) => sum + s.quantity, 0);
+}
+
+/** 承租方已签收的批次 */
+export function rentReceivedShipments(o: RentOrder) {
+  return (o.shipments ?? []).filter((s) => s.state === "已签收");
+}
+
+/** 在途（待承租方签收）的批次 */
+export function rentInTransitShipments(o: RentOrder) {
+  return (o.shipments ?? []).filter((s) => s.state === "运输中");
+}
+
+/** 已累计签收（实收）数量 */
+export function rentReceivedQty(o: RentOrder) {
+  return rentReceivedShipments(o).reduce(
+    (sum, s) => sum + (s.receipt?.quantity ?? s.quantity),
+    0,
+  );
 }
 
 /** 尚未出场数量 */
@@ -1045,7 +1077,7 @@ export const rentOrdersData: RentOrder[] = [
       { at: "2024-07-09 09:00", label: "买/租方提交订单", by: "买/租方" },
       {
         at: "2024-07-09 10:20",
-        label: "服务商确认订单，货到付款，租期结束后结算",
+        label: "服务商确认订单，货到��款，租期结束后结算",
         by: "服务商",
         note: "成交价 ¥9.5/吨/天 · 商家底价 ¥8/吨/天",
       },
@@ -1494,6 +1526,13 @@ export const rentOrdersData: RentOrder[] = [
         note: "首批 40 吨，含 6m 标准节 180 根",
         state: "已签收",
         createdAt: "2024-10-26 07:40",
+        receipt: {
+          receiver: "王材料员",
+          phone: "138****2207",
+          receivedAt: "2024-10-27",
+          quantity: 40,
+          intact: true,
+        },
       },
       {
         no: "FH2024102011-02",
@@ -1544,6 +1583,148 @@ export const rentOrdersData: RentOrder[] = [
         label: "商家发货（第 2 批 30 吨，累计 70 / 120 吨）",
         by: "商家",
         note: "FH2024102011-02 · 自有车队 苏E·G7721 / 苏E·H3306 · 预计 2024-10-29 到场",
+      },
+    ],
+  },
+  // 商家自营 · 后付 · 已发货：分三批出场，前两批承租方已签收（第 2 批短少 40 根），第 3 批在途待签收（有历史收货记录示例）
+  {
+    kind: "rent",
+    id: "RO2024101706",
+    shop: "苏州分公司模板租赁店",
+    status: "shipped",
+    depositState: "已收讫",
+    payTerm: "货到付款",
+    goods: G.scaffold,
+    quantity: 6000,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.02,
+    deposit: 12,
+    freight: 7800,
+    startDate: "2024-10-25",
+    dueDate: "2025-01-23",
+    address: ADDR.shanghai,
+    shipCompany: "自有车队",
+    logistics: "沪B·M2283 / 孙师傅 137****9012",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-1017-06",
+    contractSign: "线上",
+    contractState: "已签署",
+    depositPayment: {
+      no: "YJ2024101706-01",
+      amount: 72000,
+      method: "在线支付",
+      at: "2024-10-18 10:15",
+      ref: "ALI2024101810150366",
+      state: "已到账",
+    },
+    shipments: [
+      {
+        no: "FH2024101706-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283",
+        shippedAt: "2024-10-23",
+        arriveAt: "2024-10-24",
+        contact: "孙师傅",
+        phone: "137****9012",
+        quantity: 2400,
+        note: "首批 2400 根，随车附出库清单",
+        state: "已签收",
+        createdAt: "2024-10-23 07:30",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139****4410",
+          receivedAt: "2024-10-24",
+          quantity: 2400,
+          intact: true,
+        },
+      },
+      {
+        no: "FH2024101706-02",
+        seq: 2,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283 / 沪B·N0571",
+        shippedAt: "2024-10-25",
+        arriveAt: "2024-10-25",
+        contact: "孙师傅",
+        phone: "137****9012",
+        quantity: 2400,
+        note: "第二批 2400 根，两车同发",
+        state: "已签收",
+        createdAt: "2024-10-25 06:50",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139****4410",
+          receivedAt: "2024-10-25",
+          quantity: 2360,
+          intact: false,
+          note: "清点短少 40 根，另有 12 根横杆端头变形，已拍照留存，待商家补发",
+        },
+      },
+      {
+        no: "FH2024101706-03",
+        seq: 3,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283",
+        shippedAt: "2024-10-28",
+        arriveAt: "2024-10-28",
+        contact: "孙师傅",
+        phone: "137****9012",
+        quantity: 1200,
+        note: "末批 1200 根，含上批补发 40 根",
+        state: "运输中",
+        createdAt: "2024-10-28 06:40",
+      },
+    ],
+    createdAt: "2024-10-17 10:20",
+    updatedAt: "2024-10-28 06:40",
+    timeline: [
+      { at: "2024-10-17 10:20", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-17 15:40",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-1017-06",
+      },
+      {
+        at: "2024-10-18 10:15",
+        label: "买/租方在线缴纳押金 ¥72,000，押金收讫，订单转待发货",
+        by: "买/租方",
+      },
+      {
+        at: "2024-10-23 07:30",
+        label: "商家发货（第 1 批 2,400 根，累计 2,400 / 6,000 根）",
+        by: "商家",
+        note: "FH2024101706-01 · 自有车队 沪B·M2283 · 预计 2024-10-24 到场",
+      },
+      {
+        at: "2024-10-24 11:20",
+        label: "买/租方签收第 1 批，实收 2,400 根，货物完好",
+        by: "买/租方",
+        note: "FH2024101706-01 · 收货人 刘材料员",
+      },
+      {
+        at: "2024-10-25 06:50",
+        label: "商家发货（第 2 批 2,400 根，累计 4,800 / 6,000 根）",
+        by: "商家",
+        note: "FH2024101706-02 · 自有车队 沪B·M2283 / 沪B·N0571 · 预计 2024-10-25 到场",
+      },
+      {
+        at: "2024-10-25 16:05",
+        label: "买/租方签收第 2 批，实收 2,360 根，存在差异 / 破损",
+        by: "买/租方",
+        note: "FH2024101706-02 · 收货人 刘材料员 · 短少 40 根，12 根端头变形，待商家补发",
+      },
+      {
+        at: "2024-10-28 06:40",
+        label: "商家发货（第 3 批 1,200 根，累计 6,000 / 6,000 根）",
+        by: "商家",
+        note: "FH2024101706-03 · 自有车队 沪B·M2283 · 预计 2024-10-28 到场 · 含上批补发 40 根",
       },
     ],
   },

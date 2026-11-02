@@ -13,6 +13,7 @@ import {
   FileSignature,
   FileText,
   Landmark,
+  PackageCheck,
   Paperclip,
   Store,
   Truck,
@@ -46,6 +47,9 @@ import {
   pendingPayment,
   rentAmount,
   rentDays,
+  rentInTransitShipments,
+  rentReceivedQty,
+  rentReceivedShipments,
   rentRemainingQty,
   rentShippedQty,
   rentStatusMeta,
@@ -57,6 +61,7 @@ import {
   type PaymentVoucher,
   type PayTerm,
   type RentOrder,
+  type RentShipment,
   type ShipMode,
   type Statement,
   type StatementCycle,
@@ -2105,7 +2110,10 @@ export type RentShipSubmit = {
   note: string;
 };
 
-/** 发货历史：按批次列出已出场记录与累计进度 */
+const HISTORY_COLS =
+  "grid-cols-[56px_minmax(130px,1fr)_80px_minmax(150px,1.3fr)_92px_92px_90px_minmax(150px,1.2fr)_70px]";
+
+/** 发货历史：按批次列出已出场记录、承租方签收记录与累计进度 */
 export function RentShipmentHistory({
   order: o,
   title = "发货历史",
@@ -2115,6 +2123,8 @@ export function RentShipmentHistory({
 }) {
   const list = o.shipments ?? [];
   const shipped = rentShippedQty(o);
+  const received = rentReceivedQty(o);
+  const receivedBatches = rentReceivedShipments(o).length;
   const pct = o.quantity > 0 ? Math.min(100, Math.round((shipped / o.quantity) * 100)) : 0;
   return (
     <Card title={title}>
@@ -2126,6 +2136,15 @@ export function RentShipmentHistory({
               {shipped.toLocaleString()}
             </span>{" "}
             / {o.quantity.toLocaleString()} {o.goods.unit}
+            {receivedBatches > 0 && (
+              <>
+                {" "}· 已签收 {receivedBatches} 批 · 实收{" "}
+                <span className="font-semibold text-foreground tabular-nums">
+                  {received.toLocaleString()}
+                </span>{" "}
+                {o.goods.unit}
+              </>
+            )}
           </span>
           <span className="tabular-nums">{pct}%</span>
         </div>
@@ -2141,62 +2160,95 @@ export function RentShipmentHistory({
         </div>
       </div>
       <div className="overflow-x-auto rounded border border-border">
-        <div className="min-w-[720px]">
-          <div className="grid grid-cols-[56px_minmax(140px,1.1fr)_90px_minmax(160px,1.4fr)_100px_100px_90px_80px] gap-x-3 bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+        <div className="min-w-[860px]">
+          <div className={cn(HISTORY_COLS, "grid gap-x-3 bg-muted/50 px-3 py-2 text-xs text-muted-foreground")}>
             <span>批次</span>
             <span>发货单号</span>
             <span>方式</span>
             <span>承运 / 单号</span>
             <span>发货日期</span>
             <span>预计到场</span>
-            <span className="text-right">数量</span>
+            <span className="text-right">出场数量</span>
+            <span>签收记录</span>
             <span className="text-right">状态</span>
           </div>
           <ul className="divide-y divide-border">
-            {list.map((s) => (
-              <li
-                key={s.no}
-                className="grid grid-cols-[56px_minmax(140px,1.1fr)_90px_minmax(160px,1.4fr)_100px_100px_90px_80px] items-center gap-x-3 px-3 py-2.5 text-sm"
-              >
-                <span className="tabular-nums">第 {s.seq} 批</span>
-                <span className="truncate font-mono text-xs">{s.no}</span>
-                <span className="text-xs">{s.mode === "买方自提" ? "承租方自提" : s.mode}</span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-xs">{s.company}</span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {s.logisticsNo}
-                    {s.contact ? ` · ${s.contact}` : ""}
+            {list.map((s) => {
+              const r = s.receipt;
+              const short = r ? s.quantity - r.quantity : 0;
+              return (
+                <li
+                  key={s.no}
+                  className={cn(HISTORY_COLS, "grid items-center gap-x-3 px-3 py-2.5 text-sm")}
+                >
+                  <span className="tabular-nums">第 {s.seq} 批</span>
+                  <span className="truncate font-mono text-xs">{s.no}</span>
+                  <span className="text-xs">{s.mode === "买方自提" ? "承租方自提" : s.mode}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-xs">{s.company}</span>
+                    <span className="truncate font-mono text-[11px] text-muted-foreground">
+                      {s.logisticsNo}
+                      {s.contact ? ` · ${s.contact}` : ""}
+                    </span>
                   </span>
-                </span>
-                <span className="text-xs tabular-nums text-muted-foreground">{s.shippedAt}</span>
-                <span className="text-xs tabular-nums text-muted-foreground">{s.arriveAt}</span>
-                <span className="text-right tabular-nums">
-                  {s.quantity.toLocaleString()} {o.goods.unit}
-                </span>
-                <span className="text-right">
-                  <span
-                    className={cn(
-                      "inline-flex rounded px-1.5 py-0.5 text-[11px]",
-                      s.state === "已签收"
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-sky-50 text-sky-700",
-                    )}
-                  >
-                    {s.state}
+                  <span className="text-xs tabular-nums text-muted-foreground">{s.shippedAt}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{s.arriveAt}</span>
+                  <span className="text-right tabular-nums">
+                    {s.quantity.toLocaleString()} {o.goods.unit}
                   </span>
-                </span>
-              </li>
-            ))}
+                  {r ? (
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-xs tabular-nums">
+                        {r.receivedAt} · {r.receiver}
+                      </span>
+                      <span
+                        className={cn(
+                          "truncate text-[11px] tabular-nums",
+                          r.intact && short === 0 ? "text-muted-foreground" : "text-amber-700",
+                        )}
+                      >
+                        实收 {r.quantity.toLocaleString()} {o.goods.unit}
+                        {short > 0 ? ` · 短少 ${short.toLocaleString()}` : ""}
+                        {r.intact ? "" : " · 有破损"}
+                      </span>
+                    </span>
+                  ) : s.state === "已签收" ? (
+                    <span className="text-xs text-muted-foreground">已签收</span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">待签收</span>
+                  )}
+                  <span className="text-right">
+                    <span
+                      className={cn(
+                        "inline-flex rounded px-1.5 py-0.5 text-[11px]",
+                        s.state === "已签收"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-sky-50 text-sky-700",
+                      )}
+                    >
+                      {s.state}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       </div>
-      {list.some((s) => s.note) && (
+      {list.some((s) => s.note || s.receipt?.note) && (
         <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
           {list
             .filter((s) => s.note)
             .map((s) => (
-              <li key={s.no}>
-                第 {s.seq} 批备注：{s.note}
+              <li key={`ship-${s.no}`}>
+                第 {s.seq} 批发货备注：{s.note}
+              </li>
+            ))}
+          {list
+            .filter((s) => s.receipt?.note)
+            .map((s) => (
+              <li key={`recv-${s.no}`} className="text-amber-700">
+                第 {s.seq} 批签收备注：{s.receipt?.note}
               </li>
             ))}
         </ul>
@@ -2508,6 +2560,404 @@ export function RentShipPage({
                 }
               >
                 {seq > 1 ? `确认发出第 ${seq} 批` : "确认发货"}
+              </Button>
+              <Button variant="outline" onClick={onBack}>
+                取消
+              </Button>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 承租方：确认收货（按批次签收，支持多批分别签收）
+ * ===================================================================== */
+
+export type RentReceiveSubmit = {
+  receiver: string;
+  phone: string;
+  receivedAt: string;
+  intact: boolean;
+  note: string;
+  /** 本次签收的批次及实收数量 */
+  items: { no: string; quantity: number }[];
+};
+
+/** 老数据没有发货单时，用订单上的物流信息合成一张在途发货单 */
+export function rentShipmentsOf(o: RentOrder): RentShipment[] {
+  if (o.shipments?.length) return o.shipments;
+  if (!o.shipCompany && !o.logistics) return [];
+  const [logisticsNo = "—", contact, phone] = (o.logistics ?? "").split(" / ");
+  return [
+    {
+      no: `FH${o.id.slice(2)}-01`,
+      seq: 1,
+      mode: "物流配送",
+      company: o.shipCompany ?? "—",
+      logisticsNo,
+      shippedAt: o.updatedAt.slice(0, 10),
+      arriveAt: o.startDate,
+      contact: contact || undefined,
+      phone: phone || undefined,
+      quantity: o.quantity,
+      state: "运输中",
+      createdAt: o.updatedAt,
+    },
+  ];
+}
+
+export function RentReceivePage({
+  order: o,
+  onBack,
+  onSubmit,
+}: {
+  order: RentOrder;
+  onBack: () => void;
+  onSubmit: (v: RentReceiveSubmit) => void;
+}) {
+  const unit = o.goods.unit;
+  const all = rentShipmentsOf(o);
+  const withAll: RentOrder = { ...o, shipments: all };
+  const history = rentReceivedShipments(withAll);
+  const pending = rentInTransitShipments(withAll);
+  const receivedBefore = rentReceivedQty(withAll);
+  const shipped = rentShippedQty(withAll);
+  const remainingToShip = rentRemainingQty(withAll);
+
+  const [selected, setSelected] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(pending.map((s) => [s.no, true])),
+  );
+  const [qty, setQty] = useState<Record<string, string>>(() =>
+    Object.fromEntries(pending.map((s) => [s.no, String(s.quantity)])),
+  );
+  const lastReceipt = history[history.length - 1]?.receipt;
+  const [receiver, setReceiver] = useState(lastReceipt?.receiver ?? "");
+  const [phone, setPhone] = useState(lastReceipt?.phone ?? "");
+  const [receivedAt, setReceivedAt] = useState(TODAY);
+  const [intact, setIntact] = useState(true);
+  const [note, setNote] = useState("");
+
+  const chosen = pending.filter((s) => selected[s.no]);
+  const qtyOf = (no: string) => {
+    const n = Number(qty[no]);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  const overflow = chosen.filter((s) => qtyOf(s.no) > s.quantity);
+  const diffs = chosen.filter((s) => qtyOf(s.no) !== s.quantity);
+  const thisReceived = chosen.reduce((sum, s) => sum + qtyOf(s.no), 0);
+  const thisShipped = chosen.reduce((sum, s) => sum + s.quantity, 0);
+  const needNote = !intact || diffs.length > 0;
+  const valid =
+    chosen.length > 0 &&
+    receiver.trim().length > 0 &&
+    receivedAt.length > 0 &&
+    overflow.length === 0 &&
+    chosen.every((s) => qtyOf(s.no) > 0) &&
+    (!needNote || note.trim().length > 0);
+
+  /** 本次签收后所有已出场批次均签收且全部出场 → 起租 */
+  const completesAll =
+    chosen.length === pending.length && remainingToShip === 0 && chosen.length > 0;
+  const seqLabel = (s: RentShipment) => `第 ${s.seq} 批`;
+
+  const cols = "grid-cols-[32px_56px_minmax(150px,1.2fr)_minmax(140px,1fr)_100px_100px_150px_90px]";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RentPageBar
+        title={history.length > 0 ? `确认收货（已签收 ${history.length} 批）` : "确认收货"}
+        order={o}
+        onBack={onBack}
+      />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-4">
+          <RentOrderInfoCard order={o} />
+
+          {history.length > 0 && (
+            <RentShipmentHistory order={withAll} title={`历史收货记录（${history.length} 批已签收）`} />
+          )}
+
+          <Card
+            title={`待签收批次（${pending.length} 批在途）`}
+            extra={
+              pending.length > 1 ? (
+                <label className="flex cursor-pointer items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={chosen.length === pending.length}
+                    onChange={(e) =>
+                      setSelected(
+                        Object.fromEntries(pending.map((s) => [s.no, e.target.checked])),
+                      )
+                    }
+                    className="size-3.5 accent-[#1890ff]"
+                  />
+                  全选本次到场批次
+                </label>
+              ) : undefined
+            }
+          >
+            {pending.length === 0 ? (
+              <p className="rounded border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+                当前没有在途批次，待商家发出下一批后再签收
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded border border-border">
+                <div className="min-w-[840px]">
+                  <div className={cn("grid gap-x-3 bg-muted/50 px-3 py-2 text-xs text-muted-foreground", cols)}>
+                    <span className="sr-only">选择</span>
+                    <span>批次</span>
+                    <span>发货单 / 承运</span>
+                    <span>单号 / 联系人</span>
+                    <span>发货日期</span>
+                    <span>预计到场</span>
+                    <span className="text-right">实收数量</span>
+                    <span className="text-right">差异</span>
+                  </div>
+                  <ul className="divide-y divide-border">
+                    {pending.map((s) => {
+                      const on = Boolean(selected[s.no]);
+                      const got = qtyOf(s.no);
+                      const diff = got - s.quantity;
+                      const over = got > s.quantity;
+                      return (
+                        <li
+                          key={s.no}
+                          className={cn(
+                            "grid items-center gap-x-3 px-3 py-2.5 text-sm",
+                            cols,
+                            !on && "opacity-60",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`签收${seqLabel(s)}`}
+                            checked={on}
+                            onChange={(e) =>
+                              setSelected((m) => ({ ...m, [s.no]: e.target.checked }))
+                            }
+                            className="size-3.5 accent-[#1890ff]"
+                          />
+                          <span className="tabular-nums">{seqLabel(s)}</span>
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate font-mono text-xs">{s.no}</span>
+                            <span className="truncate text-xs text-muted-foreground">
+                              {s.mode === "买方自提" ? "承租方自提" : s.company}
+                            </span>
+                          </span>
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate font-mono text-xs">{s.logisticsNo}</span>
+                            <span className="truncate text-[11px] text-muted-foreground">
+                              {s.contact ? `${s.contact}${s.phone ? ` · ${s.phone}` : ""}` : "—"}
+                            </span>
+                          </span>
+                          <span className="text-xs tabular-nums text-muted-foreground">{s.shippedAt}</span>
+                          <span className="text-xs tabular-nums text-muted-foreground">{s.arriveAt}</span>
+                          <span className="flex items-center justify-end gap-1.5">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              max={s.quantity}
+                              step="any"
+                              disabled={!on}
+                              aria-label={`${seqLabel(s)} 实收数量`}
+                              aria-invalid={over}
+                              value={qty[s.no]}
+                              onChange={(e) => setQty((m) => ({ ...m, [s.no]: e.target.value }))}
+                              className={cn(
+                                INPUT_CLS,
+                                "w-24 text-right tabular-nums",
+                                over && "border-red-400 focus-visible:ring-red-200",
+                              )}
+                            />
+                            <span className="text-xs text-muted-foreground">/ {s.quantity.toLocaleString()}</span>
+                          </span>
+                          <span
+                            className={cn(
+                              "text-right tabular-nums",
+                              diff === 0 ? "text-muted-foreground" : over ? "text-red-600" : "text-amber-700",
+                            )}
+                          >
+                            {!on || diff === 0 ? "—" : `${diff > 0 ? "+" : ""}${diff.toLocaleString()}`}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                    <span>
+                      {overflow.length > 0 ? (
+                        <span role="alert" className="flex items-center gap-1.5 text-red-600">
+                          <AlertTriangle className="size-3.5" aria-hidden />
+                          实收数量不能超过本批出场数量
+                        </span>
+                      ) : chosen.length === 0 ? (
+                        "请至少勾选一个已到场的批次"
+                      ) : completesAll ? (
+                        "本次签收后租赁物全部到场，订单转为「租赁中」并开始计租"
+                      ) : (
+                        `本次签收 ${chosen.length} 批，其余批次到场后可再次确认收货；订单在全部签收后开始计租`
+                      )}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      本次实收{" "}
+                      <span className="text-sm font-semibold text-foreground">
+                        {thisReceived.toLocaleString()}
+                      </span>{" "}
+                      / {thisShipped.toLocaleString()} {unit}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+            {pending.some((s) => s.note) && (
+              <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+                {pending
+                  .filter((s) => s.note)
+                  .map((s) => (
+                    <li key={s.no}>
+                      {seqLabel(s)}发货备注：{s.note}
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card title="收货信息">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <DialogField label="收货人" required>
+                <DialogInput
+                  label="收货人"
+                  value={receiver}
+                  onChange={setReceiver}
+                  placeholder="现场签收 / 清点人"
+                />
+              </DialogField>
+              <DialogField label="联系电话">
+                <DialogInput label="联系电话" value={phone} onChange={setPhone} placeholder="选填" />
+              </DialogField>
+              <DialogField label="收货日期" required>
+                <input
+                  type="date"
+                  aria-label="收货日期"
+                  value={receivedAt}
+                  max={TODAY}
+                  onChange={(e) => setReceivedAt(e.target.value)}
+                  className={cn(INPUT_CLS, "tabular-nums")}
+                />
+              </DialogField>
+            </div>
+            <DialogField label="验收情况" required>
+              <div role="radiogroup" aria-label="验收情况" className="flex flex-col gap-3 sm:flex-row">
+                <ModeOption
+                  active={intact}
+                  icon={PackageCheck}
+                  title="货物完好"
+                  desc="数量与发货单一致，外观无变形、锈蚀或破损，验收通过。"
+                  onClick={() => setIntact(true)}
+                />
+                <ModeOption
+                  active={!intact}
+                  icon={AlertTriangle}
+                  tone="danger"
+                  title="存在差异或破损"
+                  desc="数量短少或构件损坏，请在备注中说明，便于商家补发与后续押金结算。"
+                  onClick={() => setIntact(false)}
+                />
+              </div>
+            </DialogField>
+            <DialogField
+              label="收货备注"
+              required={needNote}
+              hint={needNote ? "存在差异或破损时必须说明情况" : undefined}
+            >
+              <textarea
+                aria-label="收货备注"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={3}
+                placeholder={
+                  needNote ? `请说明短少 / 破损情况，如：清点短少 20 ${unit}，3 ${unit}端头变形` : "选填"
+                }
+                className={TEXTAREA_CLS}
+              />
+            </DialogField>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <Card title="收货摘要">
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["本次签收", chosen.length ? chosen.map(seqLabel).join("、") : "—"],
+                ["收货日期", receivedAt || "—"],
+                ["收货人", receiver || "—"],
+                ["本次实收", chosen.length ? `${thisReceived.toLocaleString()} ${unit}` : "—"],
+                [
+                  "累计实收",
+                  `${(receivedBefore + thisReceived).toLocaleString()} / ${o.quantity.toLocaleString()} ${unit}`,
+                ],
+                [
+                  "累计出场",
+                  `${shipped.toLocaleString()} / ${o.quantity.toLocaleString()} ${unit}`,
+                ],
+                [
+                  "验收结果",
+                  intact && diffs.length === 0 ? (
+                    <span key="ok" className="text-emerald-700">
+                      完好 · 全部签收
+                    </span>
+                  ) : (
+                    <span key="warn" className="text-amber-700">
+                      {diffs.length > 0 ? "数量有差异" : "存在破损"}
+                    </span>
+                  ),
+                ],
+                ["约定起租日", o.startDate],
+              ]}
+            />
+            <div className="flex flex-col gap-1 border-t border-border pt-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-muted-foreground">全租期租金</span>
+                <span className="text-lg font-semibold tabular-nums">{fmtMoney(rentAmount(o))}</span>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-muted-foreground">在押押金</span>
+                <span className="text-sm tabular-nums">{fmtMoney(depositTotal(o))}</span>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {completesAll
+                ? o.payTerm === "货到付款"
+                  ? "全部签收后订单转为「租赁中」并开始计租，租赁期间按期对账付款。"
+                  : "全部签收后订单转为「租赁中」并开始计租，租金押金已预付。"
+                : "部分批次签收后订单状态不变，签收记录保留在发货历史中；全部批次到场签收后开始计租。"}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit({
+                    receiver: receiver.trim(),
+                    phone: phone.trim(),
+                    receivedAt,
+                    intact,
+                    note: note.trim(),
+                    items: chosen.map((s) => ({ no: s.no, quantity: qtyOf(s.no) })),
+                  })
+                }
+              >
+                <CheckCircle2 data-icon="inline-start" />
+                {chosen.length > 0 && !completesAll
+                  ? `签收${chosen.map(seqLabel).join("、")}`
+                  : "确认收货"}
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消
