@@ -62,7 +62,11 @@ export type PayTerm = "先款后货" | "货到付款";
 /** 对账状态：待对账 / 已对账 / 免对账（跳过对账直接付款）；未到对账环节时为空 */
 export type ReconcileState = "待对账" | "已对账" | "免对账";
 
-export type StatementState = "待确认" | "已确认" | "有异议";
+/**
+ * 对账单状态。服务商代销订单中买方确认后进入「买方已确认」，
+ * 由服务商再次确认后才转为「已确认」（已对账）。
+ */
+export type StatementState = "待确认" | "买方已确认" | "已确认" | "有异议";
 /** 对账方式：一次性（全部数量一次对账）或按月 / 按季度分期对账 */
 export type StatementCycle = "一次性" | "按月" | "按季度" | "自定义";
 export const statementCycles: StatementCycle[] = [
@@ -214,16 +218,23 @@ export type Bargain = {
   note?: string;
 };
 
-/** 服务商 ↔ 委托方（商家）结算单状态 */
-export type SellerSettleState = "待商家确认" | "待结算" | "已结算";
+/**
+ * 委托方（商家）↔ 服务商 结算单状态：
+ * 商家发起结算单 → 服务商确认（或提出异议）→ 服务商支付货款。
+ */
+export type SellerSettleState = "待服务商确认" | "有异议" | "待付款" | "已结算";
 
 /**
- * 服务商与委托商家之间的结算单。
- * 买方按成交价付款给服务商；服务商按商家底价 + 代付运费结算给商家，差额为服务费。
+ * 委托商家向服务商发起的结算单。
+ * 买方按成交价付款给服务商；服务商按商家底价 + 代付运费支付商家货款，差额为服务费。
  */
 export type SellerSettlement = {
   no: string;
   state: SellerSettleState;
+  /** 商家在结算单上的说明 */
+  sellerNote?: string;
+  /** 服务商确认 / 异议时的回复 */
+  reply?: string;
   /** 按商家底价计算的货款 */
   goodsAmount: number;
   /** 转付商家的运费 */
@@ -273,7 +284,7 @@ export type SaleOrder = OrderBase & {
   invoiceNo?: string;
   /** 支付记录（按时间升序） */
   payments?: Payment[];
-  /** 服务商代销订单：与委托商家的结算单（买方付款后���起） */
+  /** 服务商代销订单：与委托商家的结算单（买方付款后�����起） */
   sellerSettle?: SellerSettlement;
   /** 议价记录（按时间升序） */
   bargains?: Bargain[];
@@ -559,6 +570,8 @@ export function providerSettleView(o: SaleOrder): {
     };
   else if (o.reconcile === "已对账")
     buyer = { label: "待收款", tone: "warn", sub: fmtMoney(due) };
+  else if (latest?.state === "买方已确认")
+    buyer = { label: "待我方确认", tone: "warn", sub: latest.no };
   else if (latest?.state === "待确认")
     buyer = { label: "待买方确认", tone: "info", sub: latest.no };
   else if (latest?.state === "有异议")
@@ -573,13 +586,15 @@ export function providerSettleView(o: SaleOrder): {
   const ss = o.sellerSettle;
   if (o.status === "cancelled") seller = { label: "—", tone: "default" };
   else if (ss?.state === "已结算")
-    seller = { label: "已结算", tone: "good", sub: fmtMoney(ss.payable) };
-  else if (ss?.state === "待结算")
-    seller = { label: "待结算", tone: "warn", sub: fmtMoney(ss.payable) };
-  else if (ss?.state === "待商家确认")
-    seller = { label: "待商家确认", tone: "info", sub: ss.no };
+    seller = { label: "已付款", tone: "good", sub: fmtMoney(ss.payable) };
+  else if (ss?.state === "待付款")
+    seller = { label: "待付款", tone: "warn", sub: fmtMoney(ss.payable) };
+  else if (ss?.state === "待服务商确认")
+    seller = { label: "待我方确认", tone: "warn", sub: ss.no };
+  else if (ss?.state === "有异议")
+    seller = { label: "对账有异议", tone: "warn", sub: ss.no };
   else if (buyerPaid)
-    seller = { label: "待对账", tone: "warn", sub: fmtMoney(sellerPayable(o)) };
+    seller = { label: "待商家对账", tone: "info", sub: fmtMoney(sellerPayable(o)) };
   else seller = { label: "待买方付款", tone: "default" };
 
   return { buyer, seller, buyerPaid };
@@ -1269,7 +1284,7 @@ export const saleOrdersData: SaleOrder[] = [
     ],
     sellerSettle: {
       no: "JS2024102614-01",
-      state: "待结算",
+      state: "待付款",
       goodsAmount: 120000,
       freight: 1500,
       serviceFee: 15000,
@@ -1277,7 +1292,7 @@ export const saleOrdersData: SaleOrder[] = [
       contact: "华东建设 · 结算部 王敏",
       phone: "138 1788 0614",
       settleDue: "2024-11-05",
-      note: "买方货款已全额到账，按底价 ¥24/片 结算",
+      sellerNote: "按底价 ¥24/片 × 5,000 片，运费 ¥1,500 由服务商转付",
       createdAt: "2024-10-28 16:00",
       confirmedAt: "2024-10-28 17:30",
     },
@@ -1298,11 +1313,16 @@ export const saleOrdersData: SaleOrder[] = [
       },
       {
         at: "2024-10-28 16:00",
-        label: "服务商向商家发送结算单 ¥ 121,500",
-        by: "服务商",
-        note: "JS2024102614-01 · 服务费 ¥ 15,000",
+        label: "商家向服务商发起结算单 ¥ 121,500",
+        by: "商家",
+        note: "JS2024102614-01 · 按底价结算 · 结算期限 2024-11-05",
       },
-      { at: "2024-10-28 17:30", label: "商家确认结算单", by: "商家" },
+      {
+        at: "2024-10-28 17:30",
+        label: "服务商确认商家结算单，待支付货款",
+        by: "服务商",
+        note: "服务费 ¥ 15,000",
+      },
     ],
   },
   {
@@ -1329,7 +1349,7 @@ export const saleOrdersData: SaleOrder[] = [
     contractSign: "线下",
     contractState: "已签署",
     createdAt: "2024-10-24 10:00",
-    updatedAt: "2024-10-28 09:30",
+    updatedAt: "2024-10-29 10:15",
     shipments: [
       {
         no: "FH2024102415",
@@ -1355,8 +1375,10 @@ export const saleOrdersData: SaleOrder[] = [
         phone: "139 1122 6614",
         settleDue: "2024-11-12",
         note: "含运费 ¥4,200，到场验收无误",
-        state: "待确认",
+        state: "买方已确认",
         createdAt: "2024-10-28 09:30",
+        repliedAt: "2024-10-29 10:15",
+        reply: "数量与到场验收单一致",
       },
     ],
     timeline: [
@@ -1368,11 +1390,17 @@ export const saleOrdersData: SaleOrder[] = [
         by: "商家",
         note: "安能物流 AN20241026113",
       },
-      { at: "2024-10-28 16:00", label: "买方确认收货", by: "买/租方" },
+      { at: "2024-10-27 16:00", label: "买方确认收货", by: "买/租方" },
       {
         at: "2024-10-28 09:30",
         label: "服务商发送对账单 ¥ 464,200（第 1 期）",
         by: "服务商",
+      },
+      {
+        at: "2024-10-29 10:15",
+        label: "买方确认对账，待服务商确认",
+        by: "买/租方",
+        note: "数量与到场验收单一致",
       },
     ],
   },
@@ -1530,6 +1558,19 @@ export const saleOrdersData: SaleOrder[] = [
         state: "已到账",
       },
     ],
+    sellerSettle: {
+      no: "JS2024092003-01",
+      state: "待服务商确认",
+      goodsAmount: 64000,
+      freight: 1200,
+      serviceFee: 9000,
+      payable: 65200,
+      contact: "华东建设 · 结算部 王敏",
+      phone: "138 1788 0614",
+      settleDue: "2024-10-10",
+      sellerNote: "围挡 200 片按底价 ¥320/片 结算，运费 ¥1,200 实报实销",
+      createdAt: "2024-09-27 09:30",
+    },
     timeline: [
       { at: "2024-09-20 09:00", label: "买方提交订单", by: "买/租方" },
       {
@@ -1541,6 +1582,12 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-09-24 10:00", label: "买方确认收货", by: "买/租方" },
       { at: "2024-09-25 14:20", label: "买方对公转账付款", by: "买/租方" },
       { at: "2024-09-26 11:30", label: "商家开具发票", by: "商家" },
+      {
+        at: "2024-09-27 09:30",
+        label: "商家向服务商发起结算单 ¥ 65,200，待服务商确认",
+        by: "商家",
+        note: "JS2024092003-01 · 结算期限 2024-10-10",
+      },
     ],
   },
   {
@@ -1606,6 +1653,7 @@ export const saleOrdersData: SaleOrder[] = [
       contact: "中欣机械 · 财务 陈丽",
       phone: "137 5566 1518",
       settleDue: "2024-10-05",
+      sellerNote: "模板 600 张按底价 ¥118/张 结算",
       createdAt: "2024-09-26 09:00",
       confirmedAt: "2024-09-26 14:00",
       settledAt: "2024-09-30 10:20",
@@ -1621,14 +1669,19 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-09-24 16:30", label: "买方确认收货", by: "买/租方" },
       {
         at: "2024-09-26 09:00",
-        label: "服务商向商家发送结算单 ¥ 73,400",
-        by: "服务商",
-        note: "JS2024091518-01 · 服务费 ¥ 6,000",
+        label: "商家向服务商发起结算单 ¥ 73,400",
+        by: "商家",
+        note: "JS2024091518-01 · 结算期限 2024-10-05",
       },
-      { at: "2024-09-26 14:00", label: "商家确认结算单", by: "商家" },
+      {
+        at: "2024-09-26 14:00",
+        label: "服务商确认商家结算单",
+        by: "服务商",
+        note: "服务费 ¥ 6,000",
+      },
       {
         at: "2024-09-30 10:20",
-        label: "服务商结算付款至商家 ¥ 73,400",
+        label: "服务商支付商家货款 ¥ 73,400",
         by: "服务商",
         note: "CMB20240930004419",
       },

@@ -282,7 +282,7 @@ function replyStatement(
   return {
     statements: [
       ...list.slice(0, -1),
-      { ...last, state, repliedAt: nowStamp(), reply: reply || undefined },
+      { ...last, state, repliedAt: nowStamp(), reply: reply || last.reply },
     ],
   };
 }
@@ -302,7 +302,12 @@ function settleActions<T extends RentOrder | SaleOrder>(
       : "支付货款";
 
   if (o.status === "toReconcile") {
-    if (role === "buyer") {
+    const awaitingProvider =
+      o.kind === "sale" &&
+      o.statements?.[o.statements.length - 1]?.state === "买方已确认";
+    if (role === "buyer" && awaitingProvider) {
+      // 买方已确认，等待服务商确认后再付款
+    } else if (role === "buyer") {
       list.push({
         id: "reconcile",
         group: "对账",
@@ -310,18 +315,28 @@ function settleActions<T extends RentOrder | SaleOrder>(
         title: "确认对账",
         fields: [{ key: "note", label: "对账说明" }],
         apply: (x, v) =>
-          withEvent(
-            {
-              ...x,
-              status: "unpaid",
-              reconcile: "已对账",
-              ...replyStatement(x, "已确认", v.note),
-            },
-            `买/租方确认对账 ${fmtMoney(x.statementAmount ?? amount)}`,
-            by,
-            v.note,
-          ),
-        toast: () => "对账已确认",
+          x.kind === "sale" && x.provider
+            ? withEvent(
+                { ...x, ...replyStatement(x, "买方已确认", v.note) },
+                `买/租方确认对账 ${fmtMoney(x.statementAmount ?? amount)}，待服务商确认`,
+                by,
+                v.note,
+              )
+            : withEvent(
+                {
+                  ...x,
+                  status: "unpaid",
+                  reconcile: "已对账",
+                  ...replyStatement(x, "已确认", v.note),
+                },
+                `买/租方确认对账 ${fmtMoney(x.statementAmount ?? amount)}`,
+                by,
+                v.note,
+              ),
+        toast: (x) =>
+          x.kind === "sale" && x.provider
+            ? "对账已确认，待服务商确认"
+            : "对账已确认",
       });
       list.push({
         id: "payDirect",
@@ -353,11 +368,36 @@ function settleActions<T extends RentOrder | SaleOrder>(
         toast: () => "异议已提交",
       });
     } else {
-      if (o.kind === "sale")
+      const latest =
+        o.kind === "sale" ? o.statements?.[o.statements.length - 1] : undefined;
+      if (o.kind === "sale" && latest?.state === "买方已确认")
+        list.push({
+          id: "providerConfirm",
+          group: "对账",
+          label: "确认对账",
+          tone: "primary",
+          title: "确认对账",
+          confirmLabel: "确认对账",
+          fields: [{ key: "note", label: "确认说明" }],
+          apply: (x, v) =>
+            withEvent(
+              {
+                ...x,
+                status: "unpaid",
+                reconcile: "已对账",
+                ...replyStatement(x, "已确认", v.note),
+              },
+              `${by}确认对账 ${fmtMoney(x.statementAmount ?? amount)}，订单转待付款`,
+              by,
+              v.note,
+            ),
+          toast: () => "对账已确认，等待买方付款",
+        });
+      else if (o.kind === "sale")
         list.push({
           id: "statement",
           group: "对账",
-          label: "对账",
+          label: latest ? "重新对账" : "发起对账",
           instant: true,
           apply: (x) => x,
           toast: () => "",
@@ -544,7 +584,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
             `申请续租至 ${v.dueDate}`,
             by,
           ),
-        toast: (x) => `已续租至 ${x.dueDate}`,
+        toast: (x) => `已续���至 ${x.dueDate}`,
       });
       list.push({
         id: "return",
@@ -1136,7 +1176,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
             `买方出价 ¥${v.price}/${x.goods.unit}`,
             by,
           ),
-        toast: () => "出价已更新",
+        toast: () => "出���已更新",
       });
     else {
       const bid = o.bidPrice ?? o.unitPrice;
@@ -1429,35 +1469,34 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         apply: (x) => withEvent(x, "服务商跟进物流", by),
         toast: () => "已同步物流",
       });
-    // 与委托方（商家）的结算：买方款项到账后发起
+    // 与委托方（商家）的结算：商家发起结算单 → 服务商确认 → 服务商支付货款
     if (s !== "cancelled") {
       const { buyerPaid } = providerSettleView(o);
       const ss = o.sellerSettle;
       if (buyerPaid && !ss)
         list.push({
-          id: "sellerStatement",
+          id: "remindSeller",
           group: "结算",
-          label: "与商家对账",
+          label: "提醒商家对账",
+          instant: true,
+          apply: (x) => withEvent(x, "服务商提醒商家发起结算单", by),
+          toast: () => "已提醒商家发起结算单",
+        });
+      if (ss?.state === "待服务商确认")
+        list.push({
+          id: "sellerConfirm",
+          group: "结算",
+          label: "确认商家对账",
           tone: "primary",
           instant: true,
           apply: (x) => x,
           toast: () => "",
         });
-      if (ss?.state === "待商家确认")
-        list.push({
-          id: "remindSeller",
-          group: "结算",
-          label: "催商家确认",
-          instant: true,
-          apply: (x) =>
-            withEvent(x, "服务商提醒商家确认结算单", by, x.sellerSettle?.no),
-          toast: () => "已提醒商家确认结算单",
-        });
-      if (ss?.state === "待结算")
+      if (ss?.state === "待付款")
         list.push({
           id: "sellerPay",
           group: "结算",
-          label: "结算商家",
+          label: "支付商家货款",
           tone: "primary",
           instant: true,
           apply: (x) => x,
@@ -1493,7 +1532,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
     : undefined;
   const [shipId, setShipId] = useState<string | null>(null);
   const shipRow = shipId ? rows.find((o) => o.id === shipId) : undefined;
-  /** 服务商本地操作页：与商家对账（发结算单） / 结算商家 */
+  /** 服务商本地操作页：确认商家发起的结算单 / 支付商家货款 */
   const [providerPage, setProviderPage] = useState<{
     id: string;
     mode: ProviderSettleMode;
@@ -1595,7 +1634,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
         tone: n("toReconcile", "unpaid") ? "warn" : "default",
       },
       {
-        label: "待结算商家",
+        label: "待付商家货款",
         value: fmtMoney(
           rows
             .filter((o) => {
@@ -1772,8 +1811,8 @@ function SaleOrders({ role }: { role: OrderRole }) {
             if (a.id === "statement" && role !== "buyer")
               return setReconcileId(o.id);
             if (a.id === "ship" && role === "seller") return setShipId(o.id);
-            if (role === "provider" && a.id === "sellerStatement")
-              return setProviderPage({ id: o.id, mode: "statement" });
+                if (role === "provider" && a.id === "sellerConfirm")
+                  return setProviderPage({ id: o.id, mode: "confirm" });
             if (role === "provider" && a.id === "sellerPay")
               return setProviderPage({ id: o.id, mode: "pay" });
             if (
@@ -1820,32 +1859,30 @@ function SaleOrders({ role }: { role: OrderRole }) {
           onBack={close}
           onSubmit={(v) => {
             const stamp = nowStamp();
-            if (v.mode === "statement") {
-              const payable = sellerPayable(providerRow);
-              const settle: SellerSettlement = {
-                no: v.no,
-                state: "待商家确认",
-                goodsAmount: sellerGoodsAmount(providerRow),
-                freight: providerRow.freight,
-                serviceFee: providerGain(providerRow),
-                payable,
-                contact: v.contact,
-                phone: v.phone,
-                settleDue: v.settleDue,
-                note: v.note || undefined,
-                createdAt: stamp,
-              };
+            const ss = providerRow.sellerSettle;
+            if (!ss) return close();
+            if (v.mode === "confirm") {
+              const ok = v.result === "confirm";
               commit(
                 withEvent(
-                  { ...providerRow, sellerSettle: settle },
-                  `服务商向商家发送结算单 ${fmtMoney(payable)}`,
+                  {
+                    ...providerRow,
+                    sellerSettle: {
+                      ...ss,
+                      state: ok ? "待付款" : "有异议",
+                      confirmedAt: ok ? stamp : ss.confirmedAt,
+                      reply: v.note || undefined,
+                    },
+                  },
+                  ok
+                    ? `服务商确认商家结算单 ${fmtMoney(ss.payable)}，待支付货款`
+                    : "服务商对商家结算单提出异议",
                   by,
-                  `${v.no} · 服务费 ${fmtMoney(settle.serviceFee)} · 结算期限 ${v.settleDue}`,
+                  [ss.no, v.note].filter(Boolean).join(" · "),
                 ),
-                "结算单已发送给商家，待商家确认",
+                ok ? "已确认商家对账，可支付货款" : "异议已反馈给商家",
               );
-            } else if (providerRow.sellerSettle) {
-              const ss = providerRow.sellerSettle;
+            } else {
               commit(
                 withEvent(
                   {
@@ -1858,11 +1895,11 @@ function SaleOrders({ role }: { role: OrderRole }) {
                       ref: v.ref || undefined,
                     },
                   },
-                  `服务商结算付款至商家 ${fmtMoney(ss.payable)}（${v.method}）`,
+                  `服务商支付商家货款 ${fmtMoney(ss.payable)}（${v.method}）`,
                   by,
                   [v.ref, v.note].filter(Boolean).join(" · "),
                 ),
-                `已结算 ${fmtMoney(ss.payable)} 给商家`,
+                `已支付商家货款 ${fmtMoney(ss.payable)}`,
               );
             }
             close();
@@ -1952,6 +1989,19 @@ function SaleOrders({ role }: { role: OrderRole }) {
                   v.reason,
                 ),
                 "异议已提交，等待卖方修改对账单",
+              );
+            } else if (buyerRow.provider) {
+              commit(
+                withEvent(
+                  {
+                    ...buyerRow,
+                    ...replyStatement(buyerRow, "买方已确认", v.note),
+                  },
+                  `买方确认对账 ${fmtMoney(amount)}，待服务商确认`,
+                  by,
+                  v.note,
+                ),
+                "对账已确认，待服务商确认后可付款",
               );
             } else {
               commit(

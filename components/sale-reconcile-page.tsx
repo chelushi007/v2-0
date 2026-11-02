@@ -74,6 +74,7 @@ export const fmtSettleDue = (d?: string) =>
 
 const stateTone: Record<StatementState, string> = {
   待确认: "bg-amber-50 text-amber-700 ring-amber-200",
+  买方已确认: "bg-sky-50 text-sky-700 ring-sky-200",
   已确认: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   有异议: "bg-red-50 text-red-700 ring-red-200",
 };
@@ -676,7 +677,7 @@ function StatementHistory({
   );
 }
 
-/** 本期对账商品���细：展示订单总数量、已对账数量、剩余数量，本次对账数量可编辑 */
+/** 本期对账商品�����细：展示订单总数量、已对账数量、剩余数量，本次对账数量可编辑 */
 function StatementLinesEditor({
   rows,
   qty,

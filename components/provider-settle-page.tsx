@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import {
+  AlertCircle,
   ArrowRight,
   Building2,
   CheckCircle2,
   Circle,
   HandCoins,
   Landmark,
-  Send,
   Store,
   Wallet,
 } from "lucide-react";
@@ -44,15 +44,13 @@ import {
   type SaleOrder,
 } from "@/lib/orders-data";
 
-export type ProviderSettleMode = "statement" | "pay";
+/** confirm：确认商家发起的结算单；pay：支付商家货款 */
+export type ProviderSettleMode = "confirm" | "pay";
 
 export type ProviderSettleSubmit =
   | {
-      mode: "statement";
-      no: string;
-      contact: string;
-      phone: string;
-      settleDue: string;
+      mode: "confirm";
+      result: "confirm" | "dispute";
       note: string;
     }
   | {
@@ -69,12 +67,6 @@ const TONE_CLS = {
   good: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   info: "bg-sky-50 text-sky-700 ring-sky-200",
 } as const;
-
-function addDays(base: string, days: number) {
-  const d = new Date(base);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 function Money({ n, className }: { n: number; className?: string }) {
   return (
@@ -154,32 +146,30 @@ export function ProviderSettlePage({
   const ss = o.sellerSettle;
   const latestStatement = o.statements?.[o.statements.length - 1];
   const lastPayment = o.payments?.[o.payments.length - 1];
-  const no = ss?.no ?? `JS${o.id.slice(2)}-01`;
+  /** 商家结算单金额与系统按底价核算的差额 */
+  const diff = ss ? ss.payable - payable : 0;
 
-  const [contact, setContact] = useState(ss?.contact ?? "");
-  const [phone, setPhone] = useState(ss?.phone ?? "");
-  const [settleDue, setSettleDue] = useState(ss?.settleDue ?? addDays(TODAY, 7));
+  const [result, setResult] = useState<"confirm" | "dispute">("confirm");
   const [note, setNote] = useState("");
   const [method, setMethod] = useState<"对公转账" | "平台余额">("对公转账");
   const [ref, setRef] = useState("");
   const [paidAt, setPaidAt] = useState(TODAY);
 
-  const phoneOk = /^\d[\d\s-]{6,}$/.test(phone.trim());
   const valid =
-    mode === "statement"
-      ? contact.trim().length > 0 && phoneOk && settleDue.length > 0
+    mode === "confirm"
+      ? result === "confirm" || note.trim().length > 0
       : method === "平台余额" || ref.trim().length >= 6;
 
   const steps = [
     { label: "买方付款到账", done: view.buyerPaid, at: lastPayment?.at },
+    { label: "商家发起结算单", done: !!ss, at: ss?.createdAt },
     {
-      label: "发送结算单给商家",
-      done: !!ss,
-      at: ss?.createdAt,
+      label: "服务商确认结算单",
+      done: !!ss?.confirmedAt,
+      at: ss?.confirmedAt,
     },
-    { label: "商家确认结算单", done: !!ss?.confirmedAt, at: ss?.confirmedAt },
     {
-      label: "结算付款至商家",
+      label: "服务商支付商家货款",
       done: ss?.state === "已结算",
       at: ss?.settledAt,
     },
@@ -188,7 +178,7 @@ export function ProviderSettlePage({
   return (
     <div className="flex flex-col gap-4">
       <PageBar
-        title={mode === "statement" ? "与商家对账" : "结算商家货款"}
+        title={mode === "confirm" ? "确认商家对账" : "支付商家货款"}
         order={o}
         onBack={onBack}
       />
@@ -272,8 +262,8 @@ export function ProviderSettlePage({
                   ["转付运费", <Money key="f" n={o.freight} />],
                   ["应付商家合计", <Money key="p" n={payable} className="font-medium" />],
                   [
-                    "结算单",
-                    ss ? `${ss.no} · ${ss.state}` : "尚未发起",
+                    "商家结算单",
+                    ss ? `${ss.no} · ${ss.state}` : "商家尚未发起",
                   ],
                 ]}
               />
@@ -361,71 +351,9 @@ export function ProviderSettlePage({
             </div>
           </Card>
 
-          {mode === "statement" ? (
-            <Card title="发送结算单给商家">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <DialogField label="结算单号">
-                  <ReadonlyField>
-                    <span className="font-mono">{no}</span>
-                  </ReadonlyField>
-                </DialogField>
-                <DialogField label="结算依据">
-                  <ReadonlyField>
-                    买方已到账 {fmtMoney(paid)} · 对账单{" "}
-                    {latestStatement?.no ?? "免对账"}
-                  </ReadonlyField>
-                </DialogField>
-                <DialogField label="商家结算联系人" required>
-                  <DialogInput
-                    label="商家结算联系人"
-                    value={contact}
-                    onChange={setContact}
-                    placeholder="如：财务部 王敏"
-                  />
-                </DialogField>
-                <DialogField label="联系电话" required>
-                  <DialogInput
-                    label="联系电话"
-                    value={phone}
-                    onChange={setPhone}
-                    placeholder="商家结算联系电话"
-                    invalid={phone.length > 0 && !phoneOk}
-                  />
-                </DialogField>
-                <DialogField label="结算期限" required>
-                  <input
-                    type="date"
-                    aria-label="结算期限"
-                    value={settleDue}
-                    min={TODAY}
-                    onChange={(e) => setSettleDue(e.target.value)}
-                    className={INPUT_CLS}
-                  />
-                </DialogField>
-                <DialogField label="应付商家">
-                  <ReadonlyField>
-                    <span className="font-medium">{fmtMoney(payable)}</span>
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      含运费 {fmtMoney(o.freight)}
-                    </span>
-                  </ReadonlyField>
-                </DialogField>
-                <div className="sm:col-span-2">
-                  <DialogField label="结算说明">
-                    <textarea
-                      aria-label="结算说明"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      placeholder="如：底价口径、运费承担、发票要求等（选填）"
-                      className={TEXTAREA_CLS}
-                    />
-                  </DialogField>
-                </div>
-              </div>
-            </Card>
-          ) : (
+          {mode === "confirm" ? (
             <Card
-              title="结算付款"
+              title="商家发起的结算单"
               extra={
                 ss && (
                   <Tag className={TONE_CLS[view.seller.tone]}>{ss.state}</Tag>
@@ -441,8 +369,119 @@ export function ProviderSettlePage({
                         {ss.no}
                       </span>,
                     ],
-                    ["发送时间", ss.createdAt],
-                    ["商家确认时间", ss.confirmedAt ?? "—"],
+                    ["商家发起时间", ss.createdAt],
+                    ["结算期限", ss.settleDue ?? "—"],
+                    [
+                      "商家结算联系人",
+                      [ss.contact, ss.phone].filter(Boolean).join(" · ") || "—",
+                    ],
+                    ["商家结算依据", latestStatement?.no ?? "买方免对账付款"],
+                    ["商家说明", ss.sellerNote ?? "—"],
+                  ]}
+                />
+              )}
+              {ss && (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="flex flex-col gap-1 rounded border border-border bg-muted/30 px-4 py-3">
+                    <span className="text-xs text-muted-foreground">
+                      商家结算单金额
+                    </span>
+                    <Money n={ss.payable} className="text-lg font-semibold" />
+                    <span className="text-xs text-muted-foreground">
+                      货款 {fmtMoney(ss.goodsAmount)} + 运费 {fmtMoney(ss.freight)}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-1 rounded border border-border bg-muted/30 px-4 py-3">
+                    <span className="text-xs text-muted-foreground">
+                      系统按底价核算
+                    </span>
+                    <Money n={payable} className="text-lg font-semibold" />
+                    <span className="text-xs text-muted-foreground">
+                      底价货款 {fmtMoney(goodsAmount)} + 运费 {fmtMoney(o.freight)}
+                    </span>
+                  </div>
+                  <div
+                    className={cn(
+                      "flex flex-col gap-1 rounded border px-4 py-3",
+                      diff === 0
+                        ? "border-emerald-200 bg-emerald-50/60"
+                        : "border-amber-200 bg-amber-50/60",
+                    )}
+                  >
+                    <span className="text-xs text-muted-foreground">差额</span>
+                    <span
+                      className={cn(
+                        "text-lg font-semibold tabular-nums",
+                        diff === 0 ? "text-emerald-700" : "text-amber-700",
+                      )}
+                    >
+                      {diff === 0
+                        ? "一致"
+                        : `${diff > 0 ? "+" : "−"}${fmtMoney(Math.abs(diff))}`}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {diff === 0
+                        ? "商家结算单与核算金额一致"
+                        : diff > 0
+                          ? "商家结算单高于核算金额"
+                          : "商家结算单低于核算金额"}
+                    </span>
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-col gap-3 sm:flex-row" role="radiogroup">
+                <ModeOption
+                  active={result === "confirm"}
+                  icon={CheckCircle2}
+                  title="确认无误"
+                  desc="认可商家结算单金额，结算单转为「待付款」，随后支付商家货款。"
+                  onClick={() => setResult("confirm")}
+                />
+                <ModeOption
+                  active={result === "dispute"}
+                  icon={AlertCircle}
+                  title="有异议"
+                  desc="金额或口径有出入，反馈商家修改后重新发起结算单。"
+                  onClick={() => setResult("dispute")}
+                />
+              </div>
+              <DialogField
+                label={result === "confirm" ? "确认说明" : "异议内容"}
+                required={result === "dispute"}
+              >
+                <textarea
+                  aria-label={result === "confirm" ? "确认说明" : "异议内容"}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder={
+                    result === "confirm"
+                      ? "选填，如：已核对底价与运费"
+                      : "请说明异议项，如：运费应为 ¥1,200 实报实销"
+                  }
+                  className={TEXTAREA_CLS}
+                />
+              </DialogField>
+            </Card>
+          ) : (
+            <Card
+              title="支付商家货款"
+              extra={
+                ss && (
+                  <Tag className={TONE_CLS[view.seller.tone]}>{ss.state}</Tag>
+                )
+              }
+            >
+              {ss && (
+                <InfoGrid
+                  rows={[
+                    [
+                      "结算单号",
+                      <span key="no" className="font-mono">
+                        {ss.no}
+                      </span>,
+                    ],
+                    ["商家发起时间", ss.createdAt],
+                    ["我方确认时间", ss.confirmedAt ?? "—"],
                     ["结算期限", ss.settleDue ?? "—"],
                     ["商家联系人", [ss.contact, ss.phone].filter(Boolean).join(" · ") || "—"],
                     ["应付商家", <Money key="p" n={ss.payable} className="font-medium" />],
@@ -516,36 +555,37 @@ export function ProviderSettlePage({
               rows={[
                 ["买方已收", <Money key="a" n={paid} />],
                 ["服务费", <Money key="b" n={fee} className="text-emerald-700" />],
-                ["应付商家", <Money key="c" n={payable} className="font-medium" />],
                 [
-                  mode === "statement" ? "结算期限" : "付款方式",
-                  mode === "statement" ? settleDue : method,
+                  "应付商家",
+                  <Money key="c" n={ss?.payable ?? payable} className="font-medium" />,
+                ],
+                [
+                  mode === "confirm" ? "结算期限" : "付款方式",
+                  mode === "confirm" ? (ss?.settleDue ?? "—") : method,
                 ],
               ]}
             />
             <div className="flex items-baseline justify-between border-t border-border pt-3">
               <span className="text-xs text-muted-foreground">
-                {mode === "statement" ? "本次结算单金额" : "本次付款金额"}
+                {mode === "confirm" ? "商家结算单金额" : "本次付款金额"}
               </span>
               <span className="text-lg font-semibold tabular-nums">
-                {fmtMoney(payable)}
+                {fmtMoney(ss?.payable ?? payable)}
               </span>
             </div>
             <div className="flex flex-col gap-2">
               <Button
-                className={PRIMARY_BTN}
+                className={cn(
+                  PRIMARY_BTN,
+                  mode === "confirm" &&
+                    result === "dispute" &&
+                    "bg-red-600 hover:bg-red-700",
+                )}
                 disabled={!valid}
                 onClick={() =>
                   onSubmit(
-                    mode === "statement"
-                      ? {
-                          mode,
-                          no,
-                          contact: contact.trim(),
-                          phone: phone.trim(),
-                          settleDue,
-                          note: note.trim(),
-                        }
+                    mode === "confirm"
+                      ? { mode, result, note: note.trim() }
                       : {
                           mode,
                           method,
@@ -556,12 +596,20 @@ export function ProviderSettlePage({
                   )
                 }
               >
-                {mode === "statement" ? (
-                  <Send data-icon="inline-start" />
+                {mode === "confirm" ? (
+                  result === "confirm" ? (
+                    <CheckCircle2 data-icon="inline-start" />
+                  ) : (
+                    <AlertCircle data-icon="inline-start" />
+                  )
                 ) : (
                   <HandCoins data-icon="inline-start" />
                 )}
-                {mode === "statement" ? "发送结算单" : `确认结算 ${fmtMoney(payable)}`}
+                {mode === "confirm"
+                  ? result === "confirm"
+                    ? "确认商家对账"
+                    : "提交异议"
+                  : `确认支付 ${fmtMoney(ss?.payable ?? payable)}`}
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消
