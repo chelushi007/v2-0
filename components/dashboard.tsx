@@ -19,15 +19,17 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { useEntrusts } from "@/lib/entrust-store";
 import { providerGoodsStats } from "@/components/provider-goods";
-import { buildDashboard, type Dashboard as DashboardData, type Todo } from "@/lib/dashboard-data";
+import { buildDashboard, type ContractAttention, type Dashboard as DashboardData, type Todo } from "@/lib/dashboard-data";
 import { TODAY, fmtMoney, rentStatusMeta, saleStatusMeta, settleAmount, type OrderRole } from "@/lib/orders-data";
 import { billStateMeta, useSettleVersion, type AnyOrder } from "@/lib/settle-data";
+import { useContractVersion, type Contract } from "@/lib/contract-data";
 import { menuTree, type MenuNode } from "@/lib/menu";
 
 type Props = {
   role: OrderRole;
   onNavigate: (id: string) => void;
   onOpenOrder: (order: AnyOrder) => void;
+  onOpenContract: (contract: Contract) => void;
 };
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -41,25 +43,29 @@ const QUICK_ACTIONS: Record<OrderRole, { label: string; target: string; icon: ty
   seller: [
     { label: "发布商品", target: "seller-goods", icon: Plus, primary: true },
     { label: "店铺管理", target: "seller-shop", icon: Store },
+    { label: "合同管理", target: "seller-contract", icon: FileText },
     { label: "结算单", target: "seller-settle-bill", icon: Receipt },
   ],
   buyer: [
     { label: "去门户找货", target: "portal", icon: Package, primary: true },
     { label: "租赁订单", target: "buyer-orders-rent", icon: CalendarClock },
+    { label: "合同管理", target: "buyer-contract", icon: FileText },
     { label: "结算单", target: "buyer-settle-bill", icon: Receipt },
   ],
   provider: [
     { label: "受理委托", target: "provider-goods", icon: Plus, primary: true },
     { label: "租赁订单", target: "provider-orders-rent", icon: CalendarClock },
+    { label: "合同管理", target: "provider-contract", icon: FileText },
     { label: "结算单", target: "provider-settle-bill", icon: Receipt },
   ],
 };
 
-export function Dashboard({ role, onNavigate, onOpenOrder }: Props) {
+export function Dashboard({ role, onNavigate, onOpenOrder, onOpenContract }: Props) {
   const entrusts = useEntrusts();
   const version = useSettleVersion();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- 结算操作后重新派生
-  const data = useMemo(() => buildDashboard(role, providerGoodsStats(entrusts)), [role, entrusts, version]);
+  const contractVersion = useContractVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 结算 / 合同操作后重新派生
+  const data = useMemo(() => buildDashboard(role, providerGoodsStats(entrusts)), [role, entrusts, version, contractVersion]);
   const quick = (menuTree.find((n) => n.id === role)?.children ?? []).filter((n) => !n.id.endsWith("dashboard"));
 
   return (
@@ -70,8 +76,9 @@ export function Dashboard({ role, onNavigate, onOpenOrder }: Props) {
       <div className="grid gap-4 xl:grid-cols-3">
         <RecentOrders role={role} orders={data.recentOrders} onOpenOrder={onOpenOrder} onNavigate={onNavigate} />
         <div className="flex flex-col gap-4">
+          <ContractGlance data={data} onNavigate={onNavigate} onOpenContract={onOpenContract} />
           <SettleGlance data={data} onNavigate={onNavigate} />
-          <DueReminders data={data} onOpenOrder={onOpenOrder} />
+          <DueReminders data={data} onOpenOrder={onOpenOrder} onOpenContract={onOpenContract} />
         </div>
       </div>
       <QuickEntries nodes={quick} onNavigate={onNavigate} />
@@ -136,7 +143,7 @@ function TodoBoard({ todos, onNavigate }: { todos: Todo[]; onNavigate: (id: stri
         <h3 className="text-sm font-semibold">待办中心</h3>
         <span className="text-xs text-muted-foreground">点击任一卡片进入对应列表处理</span>
       </header>
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
         {todos.map((t) => {
           const active = t.count > 0;
           return (
@@ -179,7 +186,7 @@ function TodoBoard({ todos, onNavigate }: { todos: Todo[]; onNavigate: (id: stri
 
 function KpiRow({ kpis }: { kpis: DashboardData["kpis"] }) {
   return (
-    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
       {kpis.map((k) => (
         <div key={k.label} className="flex flex-col gap-1 rounded-md border border-border bg-card px-4 py-3">
           <span className="text-xs text-muted-foreground">{k.label}</span>
@@ -377,34 +384,139 @@ function SettleGlance({ data, onNavigate }: { data: DashboardData; onNavigate: (
   );
 }
 
+/* ---------- 合同速览 ---------- */
+
+const ATTENTION_META: Record<
+  ContractAttention["reason"],
+  { label: string; action: string; cls: string }
+> = {
+  sign: { label: "待我签署", action: "去签署", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
+  waitSign: { label: "待对方签署", action: "查看", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
+  renewal: { label: "续租待处理", action: "去处理", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
+  renewalWait: { label: "续租审核中", action: "查看", cls: "bg-violet-50 text-violet-700 ring-violet-200" },
+  overdue: { label: "已逾期", action: "查看", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
+  expiring: { label: "即将到期", action: "查看", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
+};
+
+function ContractGlance({
+  data,
+  onNavigate,
+  onOpenContract,
+}: {
+  data: DashboardData;
+  onNavigate: (id: string) => void;
+  onOpenContract: (c: Contract) => void;
+}) {
+  const { role, contractSum: s } = data;
+  const rows = [
+    { label: "履行中", value: `${s.active} 份`, tone: "default" as const },
+    { label: role === "buyer" ? "待我签署" : "待对方签署", value: `${s.toSign} 份`, tone: s.toSign ? ("warn" as const) : ("default" as const) },
+    { label: "30 天内到期", value: `${s.expiring + s.overdue} 份`, tone: s.overdue ? ("warn" as const) : ("default" as const) },
+  ];
+  const list = data.contractAttention.slice(0, 4);
+
+  return (
+    <section className="flex flex-col rounded-md border border-border bg-card">
+      <header className="flex items-center justify-between border-b border-border px-5 py-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <FileText className="size-4 text-muted-foreground" />
+          合同速览
+        </h3>
+        <button type="button" className="text-xs text-[#1890ff] hover:underline" onClick={() => onNavigate(`${role}-contract`)}>
+          合同管理
+        </button>
+      </header>
+      <dl className="grid grid-cols-3 divide-x divide-border border-b border-border">
+        {rows.map((r) => (
+          <div key={r.label} className="flex flex-col gap-1 px-4 py-3">
+            <dt className="text-xs text-muted-foreground">{r.label}</dt>
+            <dd className={cn("text-sm font-semibold tabular-nums", r.tone === "warn" && "text-amber-600")}>{r.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-col gap-2 px-5 py-3">
+        <span className="text-xs font-medium text-muted-foreground">需要关注的合同</span>
+        {list.length === 0 ? (
+          <span className="text-xs text-muted-foreground">所有合同均正常履行中</span>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {list.map(({ contract: c, reason }) => {
+              const m = ATTENTION_META[reason];
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenContract(c)}
+                    className="group flex w-full items-center gap-2 text-left text-xs hover:text-[#1890ff]"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex items-center gap-2">
+                        <span className="font-mono">{c.id}</span>
+                        <span className="text-muted-foreground">{c.kind}</span>
+                      </span>
+                      <span className="truncate text-muted-foreground">
+                        {c.party}
+                        {c.term && (reason === "expiring" || reason === "overdue") ? ` · 到期 ${c.term.end}` : ""}
+                        {c.renewal && (reason === "renewal" || reason === "renewalWait") ? ` · 申请续租至 ${c.renewal.to}` : ""}
+                      </span>
+                    </span>
+                    <Tag className={m.cls}>{m.label}</Tag>
+                    <span className="text-[#1890ff] opacity-0 transition-opacity group-hover:opacity-100">{m.action}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {s.signedThisMonth > 0 && (
+        <p className="border-t border-border px-5 py-2 text-xs text-muted-foreground">
+          本月新签 <span className="font-medium tabular-nums text-foreground">{s.signedThisMonth}</span> 份 · 履行中金额{" "}
+          <span className="font-medium tabular-nums text-foreground">{fmtMoney(s.activeAmount)}</span>
+        </p>
+      )}
+    </section>
+  );
+}
+
 /* ---------- 租期提醒 ---------- */
 
-function DueReminders({ data, onOpenOrder }: { data: DashboardData; onOpenOrder: (o: AnyOrder) => void }) {
-  const title = data.role === "buyer" ? "租期提醒（需归还）" : "租期提醒（到期回收）";
+function DueReminders({
+  data,
+  onOpenOrder,
+  onOpenContract,
+}: {
+  data: DashboardData;
+  onOpenOrder: (o: AnyOrder) => void;
+  onOpenContract: (c: Contract) => void;
+}) {
+  const title = data.role === "buyer" ? "租期提醒（需归还 / 续租）" : "租期提醒（到期回收）";
   return (
     <section className="flex flex-col rounded-md border border-border bg-card">
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
         <CalendarClock className="size-4 text-muted-foreground" />
         <h3 className="text-sm font-semibold">{title}</h3>
-        <span className="ml-auto text-xs text-muted-foreground">14 天内</span>
+        <span className="ml-auto text-xs text-muted-foreground">按合同到期日 · 14 天内</span>
       </header>
       {data.reminders.length === 0 ? (
-        <p className="px-5 py-6 text-center text-xs text-muted-foreground">近 14 天没有到期的在租商品</p>
+        <p className="px-5 py-6 text-center text-xs text-muted-foreground">近 14 天没有到期的租赁合同</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
-          {data.reminders.slice(0, 4).map(({ order: o, days }) => (
+          {data.reminders.slice(0, 4).map(({ order: o, contract, days }) => (
             <li key={o.id}>
               <button
                 type="button"
-                onClick={() => onOpenOrder(o)}
+                onClick={() => (contract ? onOpenContract(contract) : onOpenOrder(o))}
                 className="flex w-full items-center gap-3 px-5 py-2.5 text-left text-xs hover:bg-muted/40"
               >
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm">{o.goods.name}</span>
                   <span className="truncate text-muted-foreground">
-                    {o.id} · 到期 {o.dueDate}
+                    {contract ? contract.id : o.id} · 到期 {contract?.term?.end ?? o.dueDate}
+                    {contract?.renewal?.state === "approved" ? "（已续租）" : ""}
                   </span>
                 </span>
+
                 <Tag
                   className={
                     days < 0

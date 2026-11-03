@@ -10,6 +10,7 @@ import { ProviderGoods } from '@/components/provider-goods'
 import { OrdersPage, type OrdersKind } from '@/components/orders'
 import { SettlePage, type SettleView } from '@/components/settle-pages'
 import { Dashboard } from '@/components/dashboard'
+import { ContractManagePage } from '@/components/contract-pages'
 import type { OrderRole } from '@/lib/orders-data'
 import type { MenuNode } from '@/lib/menu'
 
@@ -224,9 +225,13 @@ export function PageCanvas({ path, onNavigate }: Props) {
   const ordersRoute = parseOrdersRoute(node.id)
   const settleRoute = parseSettleRoute(node.id)
   const dashboardRole = /^(seller|buyer|provider)-dashboard$/.exec(node.id)?.[1] as OrderRole | undefined
+  const contractRole = /^(seller|buyer|provider)-contract$/.exec(node.id)?.[1] as OrderRole | undefined
   // 从结算管理跳转到订单列表时预填订单号，离开订单页后清空
   const [orderFocus, setOrderFocus] = useState<string | undefined>(undefined)
   if (orderFocus && !ordersRoute) setOrderFocus(undefined)
+  // 从工作台跳转到合同管理时直接打开对应合同详情，离开后清空
+  const [contractFocus, setContractFocus] = useState<string | undefined>(undefined)
+  if (contractFocus && !contractRole) setContractFocus(undefined)
 
   const openOrder = (role: OrderRole, order: { id: string; kind: 'rent' | 'sale' }) => {
     setOrderFocus(order.id)
@@ -256,12 +261,23 @@ export function PageCanvas({ path, onNavigate }: Props) {
           onOpenOrder={(o) => openOrder(settleRoute.role, o)}
           onGo={(v) => onNavigate(`${settleRoute.role}-settle-${v}`)}
         />
+      ) : contractRole ? (
+        <ContractManagePage
+          key={`${node.id}-${contractFocus ?? ''}`}
+          role={contractRole}
+          initialContractId={contractFocus}
+          onOpenOrder={(o) => openOrder(contractRole, o)}
+        />
       ) : dashboardRole ? (
         <Dashboard
           key={node.id}
           role={dashboardRole}
           onNavigate={onNavigate}
           onOpenOrder={(o) => openOrder(dashboardRole, o)}
+          onOpenContract={(c) => {
+            setContractFocus(c.id)
+            onNavigate(`${dashboardRole}-contract`)
+          }}
         />
       ) : isHub ? (
         <HubLayout node={node} onNavigate={onNavigate} />
