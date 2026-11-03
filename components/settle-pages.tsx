@@ -84,6 +84,21 @@ function orderKindLabel(o: AnyOrder) {
   return o.kind === "rent" ? "租赁订单" : "销售订单";
 }
 
+const ORDER_KINDS = ["销售订单", "租赁订单"] as const;
+type OrderKindLabel = (typeof ORDER_KINDS)[number];
+
+function OrderKindTag({ order }: { order: AnyOrder }) {
+  return (
+    <Tag
+      className={
+        order.kind === "rent" ? "bg-violet-50 text-violet-700 ring-violet-200" : "bg-sky-50 text-sky-700 ring-sky-200"
+      }
+    >
+      {orderKindLabel(order)}
+    </Tag>
+  );
+}
+
 function DirectionTag({ d }: { d: Bill["direction"] }) {
   return d === "receivable" ? (
     <Tag className="bg-emerald-50 text-emerald-700 ring-emerald-200">应收</Tag>
@@ -112,6 +127,7 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
   const all = useMemo(() => billsFor(role), [role, version]);
   const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
   const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
+  const [orderKind, setOrderKind] = useState<OrderKindLabel | "">("");
   const [type, setType] = useState<BillType | "">("");
   const [direction, setDirection] = useState<"" | "应收" | "应付">("");
   const [state, setState] = useState<BillState | "">("");
@@ -200,6 +216,7 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
   const base = all.filter(
     (b) =>
       matchesBase(applied, `${b.id} ${b.order.id} ${b.order.goods.name}`, b.party, b.createdAt) &&
+      (!orderKind || orderKindLabel(b.order) === orderKind) &&
       (!type || b.type === type) &&
       (!direction || (direction === "应收" ? b.direction === "receivable" : b.direction === "payable")),
   );
@@ -244,15 +261,19 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
       ),
     },
     {
+      key: "orderKind",
+      label: "订单类型",
+      width: "92px",
+      render: (b) => <OrderKindTag order={b.order} />,
+    },
+    {
       key: "order",
       label: "关联订单",
-      width: "minmax(170px,1.4fr)",
+      width: "minmax(160px,1.3fr)",
       render: (b) => (
         <span className="flex min-w-0 flex-col">
           <span className="font-mono text-xs">{b.order.id}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {orderKindLabel(b.order)} · {b.order.goods.name}
-          </span>
+          <span className="truncate text-xs text-muted-foreground">{b.order.goods.name}</span>
         </span>
       ),
     },
@@ -350,6 +371,7 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
         onReset={() => {
           setDraft(emptyBaseFilters);
           setApplied(emptyBaseFilters);
+          setOrderKind("");
           setType("");
           setDirection("");
         }}
@@ -360,7 +382,16 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
         dateLabel="发起时间"
         extra={
           <>
-            <FilterRow label="类型">
+            <FilterRow label="订单类型">
+              <Select
+                label="订单类型"
+                placeholder="全部"
+                value={orderKind}
+                options={[...ORDER_KINDS]}
+                onChange={(v) => setOrderKind(v as OrderKindLabel | "")}
+              />
+            </FilterRow>
+            <FilterRow label="结算类型">
               <Select label="结算单类型" placeholder="全部" value={type} options={billTypes} onChange={(v) => setType(v as BillType | "")} />
             </FilterRow>
             {role !== "buyer" && (
@@ -389,7 +420,7 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
         <OrderTable
           columns={columns}
           rows={rows}
-          minWidth="1180px"
+          minWidth="1260px"
           emptyText="暂无结算单"
           footer={
             <>
@@ -438,7 +469,7 @@ function LedgerPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) 
           { label: "本月支出", value: fmtMoney(sum.outMonth) },
           { label: "累计支出", value: fmtMoney(sum.outTotal) },
           { label: "本月收回（退押金）", value: fmtMoney(sum.inMonth), tone: "good" },
-          { label: "待对方确认", value: `${sum.pending} 笔`, tone: sum.pending > 0 ? "warn" : "default" },
+          { label: "��对方确认", value: `${sum.pending} 笔`, tone: sum.pending > 0 ? "warn" : "default" },
         ]
       : role === "seller"
         ? [
