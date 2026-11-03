@@ -91,12 +91,28 @@ export const menuTree: MenuNode[] = [
     id: 'ops',
     label: '运营工作台',
     children: [
-      { id: 'ops-dashboard', label: '运营概览', description: '平台整体 GMV、店铺数、订单与用户趋势' },
-      { id: 'ops-users', label: '用户管理', description: '商家、买/租方、服务商账号管理与权限' },
-      { id: 'ops-audit-shop', label: '店铺审核', description: '店铺入驻与资质审核' },
-      { id: 'ops-audit-goods', label: '商品上架审核', description: '商家 / 服务商上架单审核（新增商品无需审核）' },
-      { id: 'ops-orders', label: '订单监控', description: '全平台订单、纠纷与异常监控' },
-      { id: 'ops-settings', label: '系统设置', description: '租售规则、费率、字典与通知配置' },
+      { id: 'ops-dashboard', label: '运营概览', description: '全平台概览：GMV、订单、店铺、商品与服务费趋势，待办审核入口' },
+      {
+        id: 'ops-shop',
+        label: '店铺管理',
+        description: '平台全部店铺的查询与入驻 / 变更审核',
+        children: [
+          { id: 'ops-shop-query', label: '店铺查询', description: '按店铺、所属单位、状态查询全平台店铺，查看店铺档案与经营数据，冻结 / 恢复店铺' },
+          { id: 'ops-shop-audit', label: '店铺审核', description: '商家新开店铺、资质变更的审核：核对营业执照、经营范围与联系人，通过或驳回' },
+        ],
+      },
+      {
+        id: 'ops-goods',
+        label: '商品管理',
+        description: '平台全部商品与上架单的查询与审核',
+        children: [
+          { id: 'ops-goods-query', label: '商品查询', description: '按商品、店铺、业务类型、状态查询全平台在售 / 在租商品，强制下架违规商品' },
+          { id: 'ops-goods-audit', label: '上架审核', description: '商家 / 服务商提交的上架单审核：核对价格、税率、起订量与描述合规性（新增商品无需审核）' },
+        ],
+      },
+      { id: 'ops-orders', label: '订单监控', description: '全平台销售、租赁订单监控：状态分布、超时预警、纠纷与异常订单处理' },
+      { id: 'ops-fee', label: '服务费管理', description: '平台服务费的确认、查询与统计：按订单成交金额 × 费率向收款方收取' },
+      { id: 'ops-system', label: '系统管理', description: '违禁词、服务费率、业务参数、数据字典与系统公告等配置' },
     ],
   },
 ]
