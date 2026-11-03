@@ -62,7 +62,7 @@ function OpsDashboardLayout({ onNavigate }: { onNavigate: (id: string) => void }
   ]
   const todos = [
     ['店铺入驻审核', '23', 'ops-audit-shop'],
-    ['商品发布审核', '158', 'ops-audit-goods'],
+    ['商品上架审核', '158', 'ops-audit-goods'],
     ['异常订单处理', '7', 'ops-orders'],
     ['用户申诉', '4', 'ops-users'],
   ]

@@ -11,6 +11,7 @@ import {
   ImageIcon,
   Plus,
   Search,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,9 +29,10 @@ import {
 import { Select, categoryTree } from "@/components/shop-form-fields";
 
 export type BizType = "sale" | "rent";
-type ListingStatus = "on" | "off";
+/** 上架记录状态：提交后进入平台审核，通过后上架；驳回后可修改重新提交 */
+type ListingStatus = "reviewing" | "on" | "off" | "rejected";
 
-/** 上架记录：一次上架生成一张上架单，按规格拆成多条记录，共用上架单号与运营规则 */
+/** 上架记录：一次上架生成一张上架单，按规格拆成多条记录，共用上架单号与运营规则；上架需平台审核 */
 type Listing = {
   id: string;
   /** 上架单号 */
@@ -38,6 +40,11 @@ type Listing = {
   createdAt?: string;
   type: BizType;
   status: ListingStatus;
+  /** 审核驳回原因 */
+  reviewNote?: string;
+  /** 市场参考单价（含税） */
+  marketPrice?: number;
+  /** 销售 / 租金单价（含税） */
   price: number;
   /** 出租业务的计价周期 */
   period?: "天" | "月";
@@ -63,14 +70,8 @@ type Listing = {
   used: number;
 };
 
-/** 商品状态：草稿 / 审核中 / 运营中 / 已下架 / 违规下架 / 审核驳回 */
-type GoodsStatus =
-  | "draft"
-  | "reviewing"
-  | "active"
-  | "off"
-  | "violation"
-  | "rejected";
+/** 商品状态：草稿 / 运营中 / 已下架 / 违规下架；新增商品无需审核，发布后直接进入「运营中」，审核发生在上架环节 */
+type GoodsStatus = "draft" | "active" | "off" | "violation";
 
 type Goods = {
   code: string;
@@ -481,18 +482,19 @@ const goodsData: Goods[] = [
     subCategory: "房屋建筑类",
     unit: "个",
     stock: 64,
-    status: "rejected",
-    statusNote: "缺少产品合格证明材料，请补充后重新提交",
+    status: "active",
     listings: [
       {
         id: "L240905001",
 
         batch: "S240905001",
-        createdAt: "2024-09-05",
+        createdAt: "2024-10-18",
         taxRate: "13%",
         payTerm: "先款后货",
         type: "sale",
-        status: "off",
+        status: "rejected",
+        reviewNote: "缺少产品合格证明材料，请补充后重新提交上架",
+        marketPrice: 17500,
         price: 16800,
         minOrder: 1,
         quantity: 24,
@@ -527,8 +529,7 @@ const goodsData: Goods[] = [
     subCategory: "模板类",
     unit: "㎡",
     stock: 4200,
-    status: "reviewing",
-    statusNote: "2024-10-28 16:05 提交审核，平台预计 1 个工作日内完成",
+    status: "active",
     location: "上海市 松江区 车墩镇 北松公路 1688 号堆场",
     images: ["/images/goods-aluminum-formwork.png"],
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
@@ -544,7 +545,8 @@ const goodsData: Goods[] = [
         taxRate: "13%",
         payTerm: "先款后货",
         type: "sale",
-        status: "off",
+        status: "reviewing",
+        marketPrice: 1250,
         price: 1180,
         minOrder: 100,
         quantity: 1500,
@@ -558,7 +560,8 @@ const goodsData: Goods[] = [
         taxRate: "13%",
         payTerm: "货到付款",
         type: "rent",
-        status: "off",
+        status: "reviewing",
+        marketPrice: 2.2,
         price: 1.8,
         period: "天",
         deposit: 300,
@@ -587,6 +590,10 @@ const listingStatusMeta: Record<
   ListingStatus,
   { label: string; className: string }
 > = {
+  reviewing: {
+    label: "上架审核中",
+    className: "bg-sky-50 text-sky-700 ring-sky-200",
+  },
   on: {
     label: "上架中",
     className: "bg-emerald-50 text-emerald-700 ring-emerald-200",
@@ -595,16 +602,13 @@ const listingStatusMeta: Record<
     label: "已下架",
     className: "bg-muted text-muted-foreground ring-border",
   },
+  rejected: {
+    label: "审核驳回",
+    className: "bg-amber-50 text-amber-700 ring-amber-200",
+  },
 };
 
-const goodsStatusOrder: GoodsStatus[] = [
-  "draft",
-  "reviewing",
-  "active",
-  "off",
-  "violation",
-  "rejected",
-];
+const goodsStatusOrder: GoodsStatus[] = ["draft", "active", "off", "violation"];
 
 const goodsStatusMeta: Record<
   GoodsStatus,
@@ -614,11 +618,6 @@ const goodsStatusMeta: Record<
     label: "草稿",
     className: "bg-muted text-muted-foreground ring-border",
     countClass: "text-muted-foreground",
-  },
-  reviewing: {
-    label: "审核中",
-    className: "bg-sky-50 text-sky-700 ring-sky-200",
-    countClass: "text-sky-700",
   },
   active: {
     label: "运营中",
@@ -634,11 +633,6 @@ const goodsStatusMeta: Record<
     label: "违规下架",
     className: "bg-red-50 text-red-600 ring-red-200",
     countClass: "text-red-600",
-  },
-  rejected: {
-    label: "审核驳回",
-    className: "bg-amber-50 text-amber-700 ring-amber-200",
-    countClass: "text-amber-700",
   },
 };
 
@@ -896,8 +890,7 @@ type GoodsAction =
   | "list"
   | "off"
   | "entrust"
-  | "submit"
-  | "withdraw";
+  | "publish";
 
 function canList(items: Goods[]) {
   return items.some((g) => g.status === "active" || g.status === "off");
@@ -943,15 +936,8 @@ function GoodsActions({
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {detailLink}
         <ActionLink onClick={() => onAction("edit")}>继续编辑</ActionLink>
-        <ActionLink onClick={() => onAction("submit")}>提交审核</ActionLink>
+        <ActionLink onClick={() => onAction("publish")}>发布商品</ActionLink>
         <ActionLink tone="danger">删除</ActionLink>
-      </span>
-    );
-  if (head.status === "reviewing")
-    return (
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {detailLink}
-        <ActionLink onClick={() => onAction("withdraw")}>撤回审核</ActionLink>
       </span>
     );
   if (head.status === "violation")
@@ -961,17 +947,7 @@ function GoodsActions({
         {head.statusNote && (
           <ReasonHover label="违规原因" reason={head.statusNote} />
         )}
-        <ActionLink onClick={() => onAction("submit")}>重新提交</ActionLink>
-      </span>
-    );
-  if (head.status === "rejected")
-    return (
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {detailLink}
-        {head.statusNote && (
-          <ReasonHover label="驳回原因" reason={head.statusNote} />
-        )}
-        <ActionLink onClick={() => onAction("submit")}>重新提交</ActionLink>
+        <ActionLink onClick={() => onAction("publish")}>整改后恢复</ActionLink>
       </span>
     );
   return (
@@ -1000,10 +976,10 @@ export function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
 
-/** 上架中记录占用的库存，调整库存时不可低于该值 */
+/** 上架中 / 上架审核中记录占用的库存，调整库存时不可低于该值 */
 function lockedStock(g: Goods) {
   return g.listings
-    .filter((l) => l.status === "on")
+    .filter((l) => l.status === "on" || l.status === "reviewing")
     .reduce((s, l) => s + l.quantity, 0);
 }
 
@@ -1608,7 +1584,7 @@ function EntrustDialog({
       <DialogField
         label="委托明细"
         required
-        hint={`勾选需要委托的规格，可全部委托或部分委托；委托价默认取该规格的发布价，可按规格修改。已选 ${lineState.filter((x) => x.included).length} / ${items.length} 个规格`}
+        hint={`勾选需要委托的规格，可全部委托或部分委托；委托价默认取该���格的发布价，可按规格修改。已选 ${lineState.filter((x) => x.included).length} / ${items.length} 个规格`}
       >
         <div className="overflow-x-auto rounded border border-border">
           <div
@@ -1757,6 +1733,7 @@ type PayTerm = (typeof PAY_TERMS)[number];
 
 type ListDraftLine = {
   on: boolean;
+  marketPrice: string;
   price: string;
   quantity: string;
   minOrder: string;
@@ -1772,6 +1749,7 @@ function initListLines(items: Goods[], type: BizType) {
         g.code,
         {
           on: available > 0,
+          marketPrice: last?.marketPrice !== undefined ? String(last.marketPrice) : "",
           price: last ? String(last.price) : "",
           quantity: available > 0 ? String(available) : "",
           minOrder: last?.minOrder !== undefined ? String(last.minOrder) : "",
@@ -1862,7 +1840,8 @@ function ListDialog({
           id: `L${batch.slice(1)}${String(i + 1).padStart(2, "0")}`,
           batch,
           createdAt,
-          status: "on" as const,
+          status: "reviewing" as const,
+          marketPrice: d.marketPrice ? Number(d.marketPrice) : undefined,
           price: Number(d.price),
           quantity: qty,
           used: 0,
@@ -1887,7 +1866,7 @@ function ListDialog({
     );
   };
 
-  const cols = `24px minmax(130px,1fr) 80px 130px 120px 120px`;
+  const cols = `24px minmax(130px,1fr) 72px 72px 120px 130px 110px 110px`;
 
   return (
     <Modal
@@ -1900,8 +1879,8 @@ function ListDialog({
         <>
           <span className="mr-auto text-xs text-muted-foreground">
             {included.length > 0
-              ? `将生成 1 张上架单：${bizMeta[type].label} ${included.length} 个规格，共 ${totalQty.toLocaleString()} ${head.unit}`
-              : "上架以整个商品为单位，按规格分别定价、定量"}
+              ? `将生成 1 张上架单提交平台审核：${bizMeta[type].label} ${included.length} 个规格，共 ${totalQty.toLocaleString()} ${head.unit}`
+              : "上架以整个商品为单位，按规格分别定价、定量；提交后需平台审核"}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -1912,11 +1891,17 @@ function ListDialog({
             disabled={!ok}
             onClick={submit}
           >
-            确认上架
+            提交上架审核
           </Button>
         </>
       }
     >
+      <div className="flex items-start gap-2 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800">
+        <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span>
+          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；审核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时撤回。
+        </span>
+      </div>
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
         <span className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
           <span className="text-muted-foreground">商品</span>
@@ -1995,8 +1980,10 @@ function ListDialog({
               className="accent-[#1890ff]"
             />
             <span>规格型号</span>
+            <span>库存</span>
             <span>可上架</span>
-            <span>{type === "sale" ? "销售单价" : "租金单价"}</span>
+            <span>市场单价</span>
+            <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
             <span>上架数量</span>
             <span>{type === "sale" ? "起订量" : "押金"}</span>
           </div>
@@ -2025,11 +2012,23 @@ function ListDialog({
                   {g.code}
                 </span>
               </span>
+              <span className="text-xs tabular-nums">
+                {g.stock.toLocaleString()} {g.unit}
+              </span>
               <span className="text-xs tabular-nums text-muted-foreground">
                 {available.toLocaleString()} {g.unit}
               </span>
               <DialogInput
-                label={`${g.spec} 单价`}
+                label={`${g.spec} 市场单价`}
+                type="number"
+                value={d.marketPrice}
+                onChange={(v) => setLine(g.code, { marketPrice: v })}
+                placeholder="参考价"
+                prefix="¥"
+                disabled={!d.on}
+              />
+              <DialogInput
+                label={`${g.spec} ${type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}`}
                 type="number"
                 value={d.price}
                 onChange={(v) => setLine(g.code, { price: v })}
@@ -2040,7 +2039,7 @@ function ListDialog({
                 disabled={!d.on}
               />
               <DialogInput
-                label={`${g.spec} 上架数量`}
+                label={`${g.spec} 上架��量`}
                 type="number"
                 value={d.quantity}
                 onChange={(v) => setLine(g.code, { quantity: v })}
@@ -2486,7 +2485,7 @@ const OFF_REASONS = [
   "其他",
 ];
 
-/** 下架：商品整体下架，所有上架中记录同步下架 */
+/** 下架：商品整体下架，所有上架中��录同步下架 */
 function OffDialog({
   goods,
   onClose,
@@ -2553,19 +2552,18 @@ function OffDialog({
   );
 }
 
-/** 提交审核：草稿首次提交，或违规下架 / 审核驳回整改后重新提交；提交后进入「审核中」 */
-function SubmitReviewDialog({
+/** 发布商品：草稿发布或违规下架整改后恢复，无需平台审核，确认后直接进入「运营中」；审核在上架环节进行 */
+function PublishDialog({
   items,
   onClose,
   onConfirm,
 }: {
   items: Goods[];
   onClose: () => void;
-  onConfirm: (note: string) => void;
+  onConfirm: () => void;
 }) {
   const head = items[0];
   const resubmit = head.status !== "draft";
-  const [note, setNote] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const totalStock = items.reduce((s, g) => s + g.stock, 0);
   const checks = [
@@ -2577,8 +2575,8 @@ function SubmitReviewDialog({
 
   return (
     <Modal
-      title={resubmit ? "重新提交审核" : "提交审核"}
-      titleId="submit-review-title"
+      title={resubmit ? "整改后恢复商品" : "发布商品"}
+      titleId="publish-goods-title"
       width="max-w-[520px]"
       onClose={onClose}
       footer={
@@ -2590,15 +2588,15 @@ function SubmitReviewDialog({
             size="sm"
             className="bg-[#1890ff] text-white hover:bg-[#1890ff]/90"
             disabled={!ready}
-            onClick={() => onConfirm(note)}
+            onClick={onConfirm}
           >
-            确认提交
+            {resubmit ? "确认恢复" : "确认发布"}
           </Button>
         </>
       }
     >
       <p className="text-sm leading-relaxed text-muted-foreground">
-        提交后商品进入「审核中」，平台一般在 1 个工作日内完成审核；审核期间不可编辑、上架或委托，可随时撤回。审核通过后商品转为「运营中」。
+        新增商品无需平台审核，确认后商品直接进入「运营中」，可随时编辑、上架或委托。商品上架时需提交平台审核，审核通过后方可对外展示。
       </p>
 
       <ListGroup title="提交内容">
@@ -2627,7 +2625,7 @@ function SubmitReviewDialog({
               )}
               <span className={c.ok ? "" : "text-red-600"}>
                 {c.label}
-                {!c.ok && "（未完善，请先继续编辑）"}
+                {!c.ok && "（未完��，请先继续编辑）"}
               </span>
             </li>
           ))}
@@ -2650,15 +2648,6 @@ function SubmitReviewDialog({
           </label>
         </div>
       )}
-
-      <DialogField label="给审核员的说明">
-        <DialogInput
-          label="给审核员的说明"
-          value={note}
-          onChange={setNote}
-          placeholder={resubmit ? "说明整改内容，便于加快审核（选填）" : "选填"}
-        />
-      </DialogField>
     </Modal>
   );
 }
@@ -2864,7 +2853,7 @@ const listingColumns =
 const specSummaryColumns =
   "118px minmax(160px,1.2fr) 100px 100px 100px 100px minmax(100px,0.8fr) 80px";
 const batchLineColumns =
-  "118px minmax(160px,1.2fr) minmax(150px,1fr) 110px 110px 110px 80px";
+  "118px minmax(150px,1.2fr) 90px 90px minmax(170px,1fr) 100px 90px 90px 120px";
 const entrustColumns =
   "110px 92px minmax(170px,1fr) 90px 110px minmax(200px,1.2fr) 80px 90px";
 
@@ -3039,12 +3028,17 @@ function batchesOf(items: Goods[]): ListingBatch[] {
   );
 }
 
-type BatchStatus = "on" | "off" | "partial";
+type BatchStatus = "reviewing" | "rejected" | "on" | "off" | "partial";
+/** 上架单状态由规格记录归并：审核中 / 驳回为整单状态，上架后按规格可部分下架 */
 function batchStatus(b: ListingBatch): BatchStatus {
+  if (b.rows.some((r) => r.l.status === "reviewing")) return "reviewing";
+  if (b.rows.every((r) => r.l.status === "rejected")) return "rejected";
   const on = b.rows.filter((r) => r.l.status === "on").length;
   return on === 0 ? "off" : on === b.rows.length ? "on" : "partial";
 }
 const batchStatusMeta: Record<BatchStatus, { label: string; className: string }> = {
+  reviewing: listingStatusMeta.reviewing,
+  rejected: listingStatusMeta.rejected,
   on: listingStatusMeta.on,
   partial: {
     label: "部分下架",
@@ -3057,17 +3051,42 @@ function fmtListingPrice(l: Listing, unit: string) {
   return `¥ ${fmtPrice(l.price)} / ${unit}${l.type === "rent" && l.period ? ` / ${l.period}` : ""}`;
 }
 
+/** 上架单操作：审核中可撤回；驳回 / 已下架可重新上架；上架中可下架 */
+function BatchActions({
+  status,
+  onOff,
+  onRelist,
+  onWithdraw,
+}: {
+  status: BatchStatus;
+  onOff: () => void;
+  onRelist: () => void;
+  onWithdraw: () => void;
+}) {
+  if (status === "reviewing")
+    return <ActionLink onClick={onWithdraw}>撤回审核</ActionLink>;
+  if (status === "rejected" || status === "off")
+    return <ActionLink onClick={onRelist}>重新上架</ActionLink>;
+  return (
+    <ActionLink tone="danger" onClick={onOff}>
+      下架
+    </ActionLink>
+  );
+}
+
 /** 一组同名商品的全部上架记录：每张上架单一行，行内按规格列出价格与数量 */
 function GroupListingTable({
   items,
   onDetail,
   onOff,
   onRelist,
+  onWithdraw,
 }: {
   items: Goods[];
   onDetail: (batchId: string) => void;
   onOff: (batchId: string) => void;
   onRelist: () => void;
+  onWithdraw: (batchId: string) => void;
 }) {
   const batches = batchesOf(items);
   const head = items[0];
@@ -3158,18 +3177,20 @@ function GroupListingTable({
               )}
               {used.toLocaleString()} {head.unit}
             </span>
-            <span className="flex">
+            <span className="flex flex-col items-start gap-1">
               <Tag className={st.className}>{st.label}</Tag>
+              {batchStatus(b) === "rejected" && first.reviewNote && (
+                <ReasonHover label="驳回原因" reason={first.reviewNote} />
+              )}
             </span>
             <span className="flex items-center gap-3">
               <ActionLink onClick={() => onDetail(b.id)}>详情</ActionLink>
-              {batchStatus(b) !== "off" ? (
-                <ActionLink tone="danger" onClick={() => onOff(b.id)}>
-                  下架
-                </ActionLink>
-              ) : (
-                <ActionLink onClick={onRelist}>重新上架</ActionLink>
-              )}
+              <BatchActions
+                status={batchStatus(b)}
+                onOff={() => onOff(b.id)}
+                onRelist={onRelist}
+                onWithdraw={() => onWithdraw(b.id)}
+              />
             </span>
           </div>
         );
@@ -3185,17 +3206,20 @@ function ListingDetail({
   onBack,
   onOff,
   onOffLine,
+  onWithdraw,
 }: {
   group: SpecGroup<Goods>;
   batch: ListingBatch;
   onBack: () => void;
   onOff: (batchId: string) => void;
   onOffLine: (listingId: string) => void;
+  onWithdraw: (batchId: string) => void;
 }) {
   const head = group.items[0];
   const first = batch.rows[0].l;
   const meta = bizMeta[batch.type];
-  const st = batchStatusMeta[batchStatus(batch)];
+  const bs = batchStatus(batch);
+  const st = batchStatusMeta[bs];
   const qty = batch.rows.reduce((s, r) => s + r.l.quantity, 0);
   const used = batch.rows.reduce((s, r) => s + r.l.used, 0);
   const onQty = batch.rows
@@ -3222,7 +3246,11 @@ function ListingDetail({
           </span>
         }
         actions={
-          batchStatus(batch) !== "off" ? (
+          bs === "reviewing" ? (
+            <Button variant="outline" size="sm" onClick={() => onWithdraw(batch.id)}>
+              撤回审核
+            </Button>
+          ) : bs === "on" || bs === "partial" ? (
             <Button
               variant="outline"
               size="sm"
@@ -3234,6 +3262,21 @@ function ListingDetail({
           ) : undefined
         }
       />
+
+      {bs === "reviewing" && (
+        <div className="flex items-start gap-2 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800">
+          <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>
+            上架单已提交平台审核（{batch.createdAt ?? "—"}），一般在 1 个工作日内完成；审核通过后自动上架并对外展示，审核期间上架数量占用库存。
+          </span>
+        </div>
+      )}
+      {bs === "rejected" && first.reviewNote && (
+        <div className="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>平台审核驳回：{first.reviewNote}。请按原因修改后重新上架。</span>
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -3295,7 +3338,9 @@ function ListingDetail({
         >
           <span>商品编码</span>
           <span>规格型号</span>
-          <span>{rent ? "租金 / 押金" : "单价 / 起订量"}</span>
+          <span>库存</span>
+          <span>市场单价</span>
+          <span>{rent ? "租金单价（含税） / 押金" : "销售单价（含税） / 起订量"}</span>
           <span>上架数量</span>
           <span>{rent ? "已租" : "已售"}</span>
           <span>剩余</span>
@@ -3312,6 +3357,12 @@ function ListingDetail({
               <span className="font-mono text-xs text-muted-foreground">{g.code}</span>
               <span className="truncate font-medium" title={g.spec}>
                 {g.spec}
+              </span>
+              <span className="tabular-nums">
+                {g.stock.toLocaleString()} {g.unit}
+              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {l.marketPrice !== undefined ? `¥ ${fmtPrice(l.marketPrice)}` : "—"}
               </span>
               <span className="flex flex-col text-xs leading-5 tabular-nums">
                 <span className="text-sm">{fmtListingPrice(l, g.unit)}</span>
@@ -3357,6 +3408,7 @@ function GoodsDetail({
   onCancelEntrust,
   onListingDetail,
   onOffBatch,
+  onWithdrawBatch,
 }: {
   group: SpecGroup<Goods>;
   entrusts: EntrustRecord[];
@@ -3365,6 +3417,7 @@ function GoodsDetail({
   onCancelEntrust: (id: string) => void;
   onListingDetail: (batchId: string) => void;
   onOffBatch: (batchId: string) => void;
+  onWithdrawBatch: (batchId: string) => void;
 }) {
   const items = group.items;
   const head = items[0];
@@ -3389,7 +3442,7 @@ function GoodsDetail({
     .map((g) => g.updatedAt)
     .sort()
     .at(-1);
-  const editable = head.status !== "violation" && head.status !== "reviewing";
+  const editable = head.status !== "violation";
   const images = head.images ?? [];
 
   return (
@@ -3637,6 +3690,7 @@ function GoodsDetail({
             onDetail={onListingDetail}
             onOff={onOffBatch}
             onRelist={() => onAction(head, "list")}
+            onWithdraw={onWithdrawBatch}
           />
         </div>
       </DetailSection>
@@ -3733,11 +3787,23 @@ export function GoodsList({
       setDetailName(g.name);
       return;
     }
-    if (action === "withdraw") {
-      updateGroupStatus(g.name, "draft", undefined, `已撤回审核：${g.name}，商品恢复为草稿`);
-      return;
-    }
     setDialog({ action, code: g.code });
+  };
+  /** 撤回上架审核：删除该上架单下全部审核中的规格记录，释放占用库存 */
+  const withdrawBatch = (batchId: string) => {
+    setGoods((list) =>
+      list.map((g) =>
+        g.listings.some((l) => l.batch === batchId)
+          ? {
+              ...g,
+              updatedAt: now(),
+              listings: g.listings.filter((l) => l.batch !== batchId),
+            }
+          : g,
+      ),
+    );
+    setDetailBatch((b) => (b === batchId ? null : b));
+    notify(`已撤回上架审核：上架单 ${batchId}`);
   };
   /** 整单下架：上架单内全部规格记录下架 */
   const offBatch = (batchId: string) => {
@@ -3846,7 +3912,7 @@ export function GoodsList({
             );
             const qty = created.reduce((s, c) => s + c.listing.quantity, 0);
             notify(
-              `已上架：${dialogGoods.name}（上架单 ${created[0].listing.batch}，${bizMeta[created[0].listing.type].label} ${created.length} 个规格共 ${qty.toLocaleString()} ${dialogGoods.unit}）`,
+              `已提交上架审核：${dialogGoods.name}（上架单 ${created[0].listing.batch}，${bizMeta[created[0].listing.type].label} ${created.length} 个规格共 ${qty.toLocaleString()} ${dialogGoods.unit}），审核通过后自动上架`,
             );
           }}
         />
@@ -3872,6 +3938,7 @@ export function GoodsList({
           onBack={() => setDetailBatch(null)}
           onOff={offBatch}
           onOffLine={offLine}
+          onWithdraw={withdrawBatch}
         />
       ) : detailGroup ? (
         <GoodsDetail
@@ -3882,6 +3949,7 @@ export function GoodsList({
           onCancelEntrust={cancelEntrust}
           onListingDetail={setDetailBatch}
           onOffBatch={offBatch}
+          onWithdrawBatch={withdrawBatch}
         />
       ) : (
         <>
@@ -4094,6 +4162,7 @@ export function GoodsList({
                             onDetail={setDetailBatch}
                             onOff={offBatch}
                             onRelist={() => handleAction(head, "list")}
+                            onWithdraw={withdrawBatch}
                           />
                           {entrusts.length > 0 && (
                             <EntrustTable
@@ -4151,17 +4220,19 @@ export function GoodsList({
           }}
         />
       )}
-      {dialog?.action === "submit" && dialogGoods && (
-        <SubmitReviewDialog
+      {dialog?.action === "publish" && dialogGoods && (
+        <PublishDialog
           key={dialogGoods.name}
           items={dialogItems}
           onClose={() => setDialog(null)}
-          onConfirm={(note) =>
+          onConfirm={() =>
             updateGroupStatus(
               dialogGoods.name,
-              "reviewing",
-              note || undefined,
-              `已提交审核：${dialogGoods.name}（${dialogItems.length} 个规格），预计 1 个工作日内完成`,
+              "active",
+              undefined,
+              dialogGoods.status === "draft"
+                ? `已发布：${dialogGoods.name}（${dialogItems.length} 个规格），商品进入运营中，上架时需提交平台审核`
+                : `已恢复：${dialogGoods.name}（${dialogItems.length} 个规格），商品进入运营中`,
             )
           }
         />

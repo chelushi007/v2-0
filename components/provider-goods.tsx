@@ -54,6 +54,9 @@ type ProviderListing = {
   basePrice: number;
   markupMode: MarkupMode;
   markupValue: number;
+  /** 市场参考单价（含税） */
+  marketPrice?: number;
+  /** 对外销售 / 租金单价（含税） */
   price: number;
   period?: "天" | "月";
   deposit?: number;
@@ -654,6 +657,7 @@ function ReturnDialog({
 
 type ListDraftLine = {
   on: boolean;
+  marketPrice: string;
   markupValue: string;
   quantity: string;
   minOrder: string;
@@ -690,6 +694,7 @@ function ListDialog({
           g.id,
           {
             on: available > 0,
+            marketPrice: "",
             markupValue: "",
             quantity: available > 0 ? String(available) : "",
             minOrder: "",
@@ -745,6 +750,7 @@ function ListDialog({
           basePrice: g.basePrice,
           markupMode,
           markupValue: Number(d.markupValue),
+          marketPrice: d.marketPrice ? Number(d.marketPrice) : undefined,
           price,
           quantity: qty,
           used: 0,
@@ -759,7 +765,7 @@ function ListDialog({
   };
 
   const unitSuffix = priceSuffix(head);
-  const cols = `24px minmax(130px,1fr) 100px 120px minmax(130px,1fr) 120px${type === "sale" ? " 110px" : ""}`;
+  const cols = `24px minmax(130px,1fr) 72px 90px 110px 110px minmax(140px,1fr) 110px${type === "sale" ? " 100px" : ""}`;
 
   return (
     <Modal
@@ -873,9 +879,11 @@ function ListDialog({
               className="accent-[#1890ff]"
             />
             <span>规格型号</span>
+            <span>库存</span>
             <span>委托价</span>
+            <span>市场单价</span>
             <span>{markupMode === "percent" ? "加价比例" : "加价金额"}</span>
-            <span>{type === "sale" ? "对外售价" : "对外租金"}</span>
+            <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
             <span>上架数量</span>
             {type === "sale" && <span>起订量</span>}
           </div>
@@ -904,10 +912,22 @@ function ListDialog({
                   {g.code} · 可上架 {available.toLocaleString()} {g.unit}
                 </span>
               </span>
+              <span className="text-xs tabular-nums">
+                {g.quantity.toLocaleString()} {g.unit}
+              </span>
               <span className="flex flex-col text-xs leading-4 tabular-nums">
                 <span>¥ {fmtPrice(g.basePrice)}</span>
                 <span className="text-[11px] text-muted-foreground">{unitSuffix}</span>
               </span>
+              <DialogInput
+                label={`${g.spec} 市场单价`}
+                type="number"
+                value={d.marketPrice}
+                onChange={(v) => setLine(g.id, { marketPrice: v })}
+                placeholder="参考价"
+                prefix="¥"
+                disabled={!d.on}
+              />
               <DialogInput
                 label={`${g.spec} 加价`}
                 type="number"

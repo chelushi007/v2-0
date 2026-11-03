@@ -7,7 +7,7 @@ import { SidebarTree } from '@/components/sidebar-tree'
 import { TopBar } from '@/components/top-bar'
 import { PageCanvas } from '@/components/page-canvas'
 import { EntryPage, PortalPage } from '@/components/landing-pages'
-import { findPath, menuTree, workspaceMenu, type RoleId } from '@/lib/menu'
+import { findPath, menuTree, resolveMenuTarget, workspaceMenu, type RoleId } from '@/lib/menu'
 
 type View = 'portal' | 'entry' | 'workbench'
 
@@ -35,13 +35,17 @@ export function PrototypeShell() {
       return next
     })
 
-  const navigate = (id: string) => {
+  const navigate = (rawId: string) => {
+    const id = resolveMenuTarget(rawId)
     setActiveId(id)
     const trail = findPath(menuTree, id)
     if (trail) {
       setExpanded((prev) => {
         const next = new Set(prev)
         trail.slice(1, -1).forEach((n) => next.add(n.id))
+        // 点击带子级的父节点时同时展开它自身
+        const target = trail[trail.length - 1]
+        if (target.children?.length) next.add(target.id)
         return next
       })
     }
@@ -49,7 +53,7 @@ export function PrototypeShell() {
 
   const enterWorkbench = (nextRole: RoleId) => {
     setRole(nextRole)
-    setActiveId(workspaceMenu(nextRole)[0].id)
+    setActiveId(resolveMenuTarget(workspaceMenu(nextRole)[0].id))
     setExpanded(new Set())
     setView('workbench')
   }

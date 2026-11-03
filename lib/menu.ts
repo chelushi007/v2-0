@@ -3,6 +3,8 @@ export type MenuNode = {
   label: string
   description?: string
   emphasized?: boolean
+  /** 父级仅作分组入口，没有自己的页面：点击时直接进入第一个子级 */
+  groupOnly?: boolean
   children?: MenuNode[]
 }
 
@@ -10,10 +12,11 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
   {
     id: `${prefix}-orders`,
     label: '订单管理',
-    description: `${role}查看与处理所有租赁、销售订单`,
+    description: `${role}查看与处理所有销售、租赁订单`,
+    groupOnly: true,
     children: [
-      { id: `${prefix}-orders-rent`, label: '租赁订单', description: '租赁类订单列表、状态流转与归还处理' },
       { id: `${prefix}-orders-sale`, label: '销售订单', description: '销售类订单列表、发货与签收' },
+      { id: `${prefix}-orders-rent`, label: '租赁订单', description: '租赁类订单列表、状态流转与归还处理' },
     ],
   },
   {
@@ -87,7 +90,7 @@ export const menuTree: MenuNode[] = [
       { id: 'ops-dashboard', label: '运营概览', description: '平台整体 GMV、店铺数、订单与用户趋势' },
       { id: 'ops-users', label: '用户管理', description: '商家、买/租方、服务商账号管理与权限' },
       { id: 'ops-audit-shop', label: '店铺审核', description: '店铺入驻与资质审核' },
-      { id: 'ops-audit-goods', label: '商品审核', description: '商品发布与变更审核' },
+      { id: 'ops-audit-goods', label: '商品上架审核', description: '商家 / 服务商上架单审核（新增商品无需审核）' },
       { id: 'ops-orders', label: '订单监控', description: '全平台订单、纠纷与异常监控' },
       { id: 'ops-settings', label: '系统设置', description: '租售规则、费率、字典与通知配置' },
     ],
@@ -117,6 +120,14 @@ export function getRole(id: RoleId): Role {
 
 export function workspaceMenu(role: RoleId): MenuNode[] {
   return menuTree.find((n) => n.id === role)?.children ?? []
+}
+
+/** 将仅作分组的父级入口解析为其默认子级（第一个子级），其余 id 原样返回 */
+export function resolveMenuTarget(id: string): string {
+  const trail = findPath(menuTree, id)
+  const node = trail?.[trail.length - 1]
+  if (node?.groupOnly && node.children?.length) return resolveMenuTarget(node.children[0].id)
+  return id
 }
 
 export function findPath(nodes: MenuNode[], id: string, trail: MenuNode[] = []): MenuNode[] | null {
