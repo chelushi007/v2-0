@@ -9,6 +9,7 @@ import { GoodsPublish } from '@/components/goods-publish'
 import { ProviderGoods } from '@/components/provider-goods'
 import { OrdersPage, type OrdersKind } from '@/components/orders'
 import { SettlePage, type SettleView } from '@/components/settle-pages'
+import { Dashboard } from '@/components/dashboard'
 import type { OrderRole } from '@/lib/orders-data'
 import type { MenuNode } from '@/lib/menu'
 
@@ -222,6 +223,7 @@ export function PageCanvas({ path, onNavigate }: Props) {
       : node.label
   const ordersRoute = parseOrdersRoute(node.id)
   const settleRoute = parseSettleRoute(node.id)
+  const dashboardRole = /^(seller|buyer|provider)-dashboard$/.exec(node.id)?.[1] as OrderRole | undefined
   // 从结算管理跳转到订单列表时预填订单号，离开订单页后清空
   const [orderFocus, setOrderFocus] = useState<string | undefined>(undefined)
   if (orderFocus && !ordersRoute) setOrderFocus(undefined)
@@ -253,6 +255,13 @@ export function PageCanvas({ path, onNavigate }: Props) {
           view={settleRoute.view}
           onOpenOrder={(o) => openOrder(settleRoute.role, o)}
           onGo={(v) => onNavigate(`${settleRoute.role}-settle-${v}`)}
+        />
+      ) : dashboardRole ? (
+        <Dashboard
+          key={node.id}
+          role={dashboardRole}
+          onNavigate={onNavigate}
+          onOpenOrder={(o) => openOrder(dashboardRole, o)}
         />
       ) : isHub ? (
         <HubLayout node={node} onNavigate={onNavigate} />

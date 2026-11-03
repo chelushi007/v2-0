@@ -153,6 +153,16 @@ function mergeRows(local: EntrustedGoods[], records: EntrustRecord[]) {
   return [...merged, ...local.filter((g) => !g.recordId)];
 }
 
+/** 工作台用：当前服务商的受托商品概况（与商品管理页同一份数据） */
+export function providerGoodsStats(records: EntrustRecord[]) {
+  const rows = mergeRows(seed, records);
+  return {
+    pending: rows.filter((g) => g.status === "pending").length,
+    listed: rows.filter((g) => g.status === "listed").length,
+    accepted: rows.filter((g) => g.status === "accepted" || g.status === "listed" || g.status === "off").length,
+  };
+}
+
 const seed: EntrustedGoods[] = [
   {
     id: "E2024090001",
@@ -377,7 +387,7 @@ const seed: EntrustedGoods[] = [
     spec: "含门窗 / 不含电",
     subCategory: "房屋建筑类",
     unit: "个",
-    seller: "南京鼎立集成房屋有限公司",
+    seller: "南京��立集成房屋有限公司",
     type: "sale",
     quantity: 30,
     basePrice: 15800,
@@ -1053,7 +1063,7 @@ function EditDialog({
 
   return (
     <Modal
-      title={`编辑上架记录 ${listing.id}`}
+      title={`编辑��架记录 ${listing.id}`}
       titleId="provider-edit-dialog-title"
       width="max-w-[600px]"
       onClose={onClose}
@@ -1602,7 +1612,7 @@ function EntrustDetail({
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="受托数量"
+          label="��托数量"
           value={totalQty}
           unit={head.unit}
           hint={

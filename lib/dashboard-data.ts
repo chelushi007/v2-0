@@ -1,0 +1,189 @@
+import {
+  DEMO,
+  TODAY,
+  actorOf,
+  collectorRole,
+  daysBetween,
+  ownsOrder,
+  pendingPayment,
+  rentOrdersData,
+  saleOrdersData,
+  settleAmount,
+  type OrderRole,
+  type RentOrder,
+} from "@/lib/orders-data";
+import { billSummary, billsFor, ledgerFor, type AnyOrder, type Bill, type LedgerEntry } from "@/lib/settle-data";
+
+/** 服务商受托商品概况（由商品管理页的数据派生） */
+export type GoodsStats = { pending: number; listed: number; accepted: number };
+
+export type Todo = {
+  key: string;
+  label: string;
+  count: number;
+  /** 点击后跳转的菜单 id */
+  target: string;
+  /** 一句话说明 */
+  hint: string;
+  /** 需要尽快处理（逾期 / 影响对方） */
+  urgent?: boolean;
+};
+
+export type DueReminder = {
+  order: RentOrder;
+  /** 距到期天数，负数表示已逾期 */
+  days: number;
+};
+
+export type Dashboard = {
+  role: OrderRole;
+  me: string;
+  roleLabel: string;
+  todos: Todo[];
+  kpis: { label: string; value: string; sub?: string; tone?: "default" | "warn" | "good" }[];
+  recentOrders: AnyOrder[];
+  bills: Bill[];
+  summary: ReturnType<typeof billSummary>;
+  ledger: LedgerEntry[];
+  reminders: DueReminder[];
+};
+
+const ACTIVE_EXCLUDED = new Set(["done", "cancelled"]);
+
+function myOrders(role: OrderRole): AnyOrder[] {
+  return [...rentOrdersData, ...saleOrdersData].filter((o) => ownsOrder(o, role));
+}
+
+function isActive(o: AnyOrder) {
+  return !ACTIVE_EXCLUDED.has(o.status);
+}
+
+function inMonth(date: string) {
+  return date.slice(0, 7) === TODAY.slice(0, 7);
+}
+
+function ordersTarget(role: OrderRole, orders: AnyOrder[]) {
+  // 有租赁订单优先跳到租赁列表，否则销售列表
+  const kind = orders.some((o) => o.kind === "rent") ? "rent" : "sale";
+  return `${role}-orders-${kind}`;
+}
+
+function todo(role: OrderRole, key: string, label: string, hint: string, orders: AnyOrder[], urgent?: boolean): Todo {
+  return { key, label, hint, count: orders.length, target: ordersTarget(role, orders), urgent };
+}
+
+export function buildDashboard(role: OrderRole, goods: GoodsStats): Dashboard {
+  const orders = myOrders(role);
+  const rents = orders.filter((o): o is RentOrder => o.kind === "rent");
+  const bills = billsFor(role);
+  const summary = billSummary(bills);
+  const ledger = ledgerFor(role).slice(0, 5);
+  const me = DEMO[role];
+
+  const reminders: DueReminder[] = rents
+    .filter((o) => o.status === "renting")
+    .map((o) => ({ order: o, days: daysBetween(TODAY, o.dueDate) }))
+    .filter((r) => r.days <= 14)
+    .sort((a, b) => a.days - b.days);
+
+  const todos: Todo[] = [];
+  const billTodo = (): Todo => ({
+    key: "bills",
+    label: "结算单待处理",
+    hint: "待确认对账单、待付款或待确认到账的结算单",
+    count: summary.mine,
+    target: `${role}-settle-bill`,
+    urgent: summary.overdue > 0,
+  });
+  const invoiceTodo = (): Todo => ({
+    key: "invoice",
+    label: "待开票",
+    hint: "对账已确认或款项已到账，可以开具发票",
+    count: summary.toInvoice,
+    target: `${role}-settle-bill`,
+  });
+
+  if (role === "seller") {
+    todos.push(
+      todo(role, "bargain", "议价待回复", "自营订单的买/租方出价，需要回复或接受", orders.filter((o) => o.status === "negotiating" && !o.provider)),
+      todo(role, "statement", "待发对账单", "货已交付或到期，向买/租方发送对账单", orders.filter((o) => o.status === "toReconcile" && !o.provider)),
+      todo(role, "ship", "待发货", "已收款或约定货到付款，等待安排出场", orders.filter((o) => o.status === "toShip"), true),
+      todo(role, "receipt", "待确认到账", "买/租方已上传线下付款凭证", orders.filter((o) => pendingPayment(o) && collectorRole(o) === "seller")),
+      todo(role, "check", "归还待验收", "承租方已归还，需验收并结算押金", rents.filter((o) => o.status === "checking" && !o.provider)),
+      todo(role, "after", "售后待处理", "买/租方发起的退货、退租或质量问题", orders.filter((o) => o.status === "afterSale")),
+      billTodo(),
+      invoiceTodo(),
+    );
+  } else if (role === "buyer") {
+    todos.push(
+      todo(role, "deposit", "待缴押金", "合同已签署，缴纳押金后进入对账 / 发货", rents.filter((o) => o.status === "toDeposit" && !o.depositPayment), true),
+      todo(role, "pay", "待付款", "对账单已确认，等待付款", orders.filter((o) => o.status === "unpaid" && !pendingPayment(o)), true),
+      todo(role, "receive", "待收货", "货物已出场，到场后请及时签收", orders.filter((o) => o.status === "shipped")),
+      {
+        key: "due",
+        label: "租期即将到期",
+        hint: "14 天内到期或已逾期的在租商品，请安排续租或归还",
+        count: reminders.length,
+        target: `${role}-orders-rent`,
+        urgent: reminders.some((r) => r.days < 0),
+      },
+      todo(role, "bargain", "议价进行中", "等待商家 / 服务商回复的出价", orders.filter((o) => o.status === "negotiating")),
+      billTodo(),
+      {
+        key: "request",
+        label: "可申请开票",
+        hint: "对账已确认，可向开票方提交开票申请",
+        count: summary.toRequest,
+        target: `${role}-settle-bill`,
+      },
+    );
+  } else {
+    todos.push(
+      {
+        key: "entrust",
+        label: "待受理委托",
+        hint: "商家新发起的商品委托，受理后可加价上架",
+        count: goods.pending,
+        target: "provider-goods",
+        urgent: goods.pending > 0,
+      },
+      todo(role, "bargain", "议价待回复", "代理商品的买/租方出价，需在底价之上回复", orders.filter((o) => o.status === "negotiating")),
+      todo(role, "statement", "待发对账单", "代理订单货已交付或到期，向买/租方发送对账单", orders.filter((o) => o.status === "toReconcile")),
+      todo(role, "receipt", "待确认到账", "买/租方已上传线下付款凭证", orders.filter((o) => pendingPayment(o) && collectorRole(o) === "provider")),
+      todo(role, "check", "归还待验收", "承租方已归还，需验收并结算押金", rents.filter((o) => o.status === "checking")),
+      billTodo(),
+      invoiceTodo(),
+    );
+  }
+
+  const active = orders.filter(isActive);
+  const renting = rents.filter((o) => o.status === "renting");
+  const monthAmount = orders.filter((o) => inMonth(o.createdAt) && o.status !== "cancelled").reduce((n, o) => n + settleAmount(o), 0);
+  const money = (n: number) => `¥${n.toLocaleString("zh-CN", { maximumFractionDigits: 0 })}`;
+
+  const kpis: Dashboard["kpis"] =
+    role === "seller"
+      ? [
+          { label: "进行中订单", value: String(active.length), sub: `销售 ${active.filter((o) => o.kind === "sale").length} · 租赁 ${active.filter((o) => o.kind === "rent").length}` },
+          { label: "租赁中", value: `${renting.length} 单`, sub: `${renting.reduce((n, o) => n + o.quantity, 0).toLocaleString()} 件在租` },
+          { label: "本月成交额", value: money(monthAmount), sub: `${orders.filter((o) => inMonth(o.createdAt)).length} 笔新订单`, tone: "good" },
+          { label: "应收合计", value: money(summary.receivable), sub: summary.overdue ? `${summary.overdue} 单逾期` : "无逾期", tone: summary.overdue ? "warn" : "default" },
+        ]
+      : role === "buyer"
+        ? [
+            { label: "进行中订单", value: String(active.length), sub: `销售 ${active.filter((o) => o.kind === "sale").length} · 租赁 ${active.filter((o) => o.kind === "rent").length}` },
+            { label: "在租商品", value: `${renting.length} 单`, sub: `${renting.reduce((n, o) => n + o.quantity, 0).toLocaleString()} 件在租` },
+            { label: "待付合计", value: money(summary.payable), sub: summary.overdue ? `${summary.overdue} 单逾期` : "无逾期", tone: summary.payable ? "warn" : "default" },
+            { label: "押金占用", value: money(summary.holding), sub: "归还验收后退还" },
+          ]
+        : [
+            { label: "受托商品", value: `${goods.accepted} 项`, sub: `${goods.listed} 项运营中 · ${goods.pending} 项待受理` },
+            { label: "进行中订单", value: String(active.length), sub: `销售 ${active.filter((o) => o.kind === "sale").length} · 租赁 ${active.filter((o) => o.kind === "rent").length}` },
+            { label: "本月代理成交", value: money(monthAmount), sub: `${orders.filter((o) => inMonth(o.createdAt)).length} 笔新订单`, tone: "good" },
+            { label: "待收 / 待付", value: `${money(summary.receivable)} / ${money(summary.payable)}`, sub: "买/租方待付 · 应付委托商家", tone: summary.payable ? "warn" : "default" },
+          ];
+
+  const recentOrders = [...orders].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, 6);
+
+  return { role, me, roleLabel: actorOf[role], todos, kpis, recentOrders, bills, summary, ledger, reminders };
+}
