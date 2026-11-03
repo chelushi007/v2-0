@@ -965,18 +965,23 @@ function ProgressCard({ o }: { o: SaleOrder }) {
 
 /* ---------- 页面 ---------- */
 
+export type SaleDetailTab = Tab;
+
 export function SaleDetailPage({
   order: o,
   role,
   onBack,
   onChange,
+  initialTab = "订单商品",
 }: {
   order: SaleOrder;
   role: OrderRole;
   onBack: () => void;
   onChange: AfterSaleChange<SaleOrder>;
+  /** 从列表操作直达某个页签（如「处理售后」直达售后管理） */
+  initialTab?: Tab;
 }) {
-  const [tab, setTab] = useState<Tab>("订单商品");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const ready: Record<Tab, boolean> = {
     订单商品: true,
     议价记录: Boolean(o.bargains?.length),

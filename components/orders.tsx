@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ActionLink, bizMeta } from "@/components/goods-list";
 import { Select } from "@/components/shop-form-fields";
-import { SaleDetailPage } from "@/components/sale-order-detail";
+import { SaleDetailPage, type SaleDetailTab } from "@/components/sale-order-detail";
 import { RentDetailPage } from "@/components/rent-order-detail";
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
@@ -2082,6 +2082,20 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     ),
   );
 
+  // 售后（全部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
+  // 具体操作在订单详情「售后管理」页签内完成，此处仅声明入口
+  const afterSaleEntry = (id: string, label: string, primary = false): ActionDef<SaleOrder> => ({
+    id,
+    group: "售后",
+    label,
+    tone: primary ? "primary" : undefined,
+    instant: true,
+    apply: (x) => x,
+    toast: () => "",
+  });
+  const req = o.afterSale;
+  const respondent: OrderRole = o.provider ? "provider" : "seller";
+
   if (role === "buyer") {
     if (s === "toShip")
       list.push({
@@ -2112,7 +2126,18 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
           apply: (x) => x,
           toast: () => "已打开电子发票",
         });
+      if (!req && !o.closed) list.push(afterSaleEntry("afterSaleApply", "申请退货"));
     }
+    if (s === "afterSale" && req) {
+      if (req.state === "处理中" && !req.returnLogistics)
+        list.push(afterSaleEntry("afterSaleReturn", "填写退货物流", true));
+      else list.push(afterSaleEntry("afterSaleView", "查看售后"));
+    }
+  }
+  if (role === respondent && s === "afterSale" && req) {
+    if (req.state === "待受理") list.push(afterSaleEntry("afterSaleHandle", "受理退货", true));
+    else if (req.state === "处理中")
+      list.push(afterSaleEntry("afterSaleDone", "确认退货完成", true));
   }
   if (role === "seller") {
     if (s === "toShip")
@@ -2250,6 +2275,8 @@ function SaleOrders({ role }: { role: OrderRole }) {
     : undefined;
   const [shipId, setShipId] = useState<string | null>(null);
   const shipRow = shipId ? rows.find((o) => o.id === shipId) : undefined;
+  /** 打开详情时默认定位的页签：售后操作入口直达「售后管理」 */
+  const [detailTab, setDetailTab] = useState<SaleDetailTab>("订单商品");
   /** 服务商本地操作页：确认商家发起的结算单 / 支付商家货款 */
   const [providerPage, setProviderPage] = useState<{
     id: string;
@@ -2525,6 +2552,10 @@ function SaleOrders({ role }: { role: OrderRole }) {
         <ActionCell
           actions={saleActions(o, role)}
           onAction={(a) => {
+            if (a.id.startsWith("afterSale")) {
+              setDetailTab("售后管理");
+              return setDetailId(o.id);
+            }
             if (a.id === "contract") return setContractId(o.id);
             if (a.id === "statement" && role !== "buyer")
               return setReconcileId(o.id);
@@ -2545,7 +2576,14 @@ function SaleOrders({ role }: { role: OrderRole }) {
             trigger(o, a);
           }}
           extra={
-            <ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>
+            <ActionLink
+              onClick={() => {
+                setDetailTab("订单商品");
+                setDetailId(o.id);
+              }}
+            >
+              详情
+            </ActionLink>
           }
         />
       ),
@@ -2556,9 +2594,10 @@ function SaleOrders({ role }: { role: OrderRole }) {
     return (
       <>
         <SaleDetailPage
-          key={detailRow.id}
+          key={`${detailRow.id}-${detailTab}`}
           order={detailRow}
           role={role}
+          initialTab={detailTab}
           onBack={() => setDetailId(null)}
           onChange={commit}
         />
