@@ -1,13 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Download } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/shop-form-fields";
 import { ActionLink, Tag } from "@/components/goods-list";
 import {
-  DetailModal,
   FilterPanel,
   FilterRow,
   IdCell,
@@ -17,21 +15,37 @@ import {
   PartyCell,
   Stamp,
   StatusTabs,
+  Toast,
   emptyBaseFilters,
   type BaseFilters,
   type Column,
   type Kpi,
 } from "@/components/orders-shared";
-import { DEMO, TODAY, fmtMoney, type OrderRole } from "@/lib/orders-data";
 import {
+  BillConfirmPage,
+  BillDetailPage,
+  BillPayPage,
+  BillStateTag,
+  InvoiceStageTag,
+  IssueInvoicePage,
+  RequestInvoicePage,
+} from "@/components/settle-forms";
+import { TODAY, actorOf, fmtMoney, type OrderRole } from "@/lib/orders-data";
+import {
+  billActions,
   billStateMeta,
   billStateOrder,
   billSummary,
   billTypes,
   billsFor,
+  confirmBillPayment,
   isOverdue,
+  issueInvoice,
   ledgerFor,
   ledgerSummary,
+  payBill,
+  requestInvoice,
+  useSettleVersion,
   type AnyOrder,
   type Bill,
   type BillState,
@@ -78,26 +92,109 @@ function DirectionTag({ d }: { d: Bill["direction"] }) {
   );
 }
 
-function StateTag({ s, overdue }: { s: BillState; overdue?: boolean }) {
-  const m = billStateMeta[s];
-  return (
-    <span className="flex flex-wrap items-center gap-1">
-      <Tag className={m.cls}>{m.label}</Tag>
-      {overdue && <Tag className="bg-rose-50 text-rose-700 ring-rose-200">逾期</Tag>}
-    </span>
-  );
+function useToast() {
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2400);
+    return () => clearTimeout(t);
+  }, [toast]);
+  return [toast, setToast] as const;
 }
 
 /* ---------- 结算单 ---------- */
 
+type BillPage = { kind: "detail" | "pay" | "confirm" | "issue" | "request"; id: string };
+
 function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
-  const all = useMemo(() => billsFor(role), [role]);
+  const version = useSettleVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- version 变化时重新叠加本地操作
+  const all = useMemo(() => billsFor(role), [role, version]);
   const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
   const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
   const [type, setType] = useState<BillType | "">("");
   const [direction, setDirection] = useState<"" | "应收" | "应付">("");
   const [state, setState] = useState<BillState | "">("");
-  const [detail, setDetail] = useState<Bill | null>(null);
+  const [page, setPage] = useState<BillPage | null>(null);
+  const [toast, setToast] = useToast();
+  const by = actorOf[role];
+  const pageBill = page ? all.find((b) => b.id === page.id) : undefined;
+  const close = () => setPage(null);
+  const backToDetail = (id: string) => setPage({ kind: "detail", id });
+
+  if (page && pageBill) {
+    const open = () => onOpenOrder(pageBill.order);
+    if (page.kind === "pay")
+      return (
+        <BillPayPage
+          key={pageBill.id}
+          bill={pageBill}
+          role={role}
+          onBack={() => backToDetail(pageBill.id)}
+          onSubmit={(v) => {
+            payBill(pageBill, v, by);
+            setToast(v.method === "在线支付" ? `支付成功 ${fmtMoney(v.amount)}` : `已登记转账 ${fmtMoney(v.amount)}，等待${pageBill.payee}确认`);
+            backToDetail(pageBill.id);
+          }}
+        />
+      );
+    if (page.kind === "confirm")
+      return (
+        <BillConfirmPage
+          key={pageBill.id}
+          bill={pageBill}
+          onBack={() => backToDetail(pageBill.id)}
+          onSubmit={(no, v) => {
+            confirmBillPayment(pageBill, no, v, by);
+            setToast("已确认到账");
+            backToDetail(pageBill.id);
+          }}
+        />
+      );
+    if (page.kind === "issue")
+      return (
+        <IssueInvoicePage
+          key={pageBill.id}
+          bill={pageBill}
+          onBack={() => backToDetail(pageBill.id)}
+          onSubmit={(v) => {
+            issueInvoice(pageBill, v, by);
+            setToast(`已开具${v.type}`);
+            backToDetail(pageBill.id);
+          }}
+        />
+      );
+    if (page.kind === "request")
+      return (
+        <RequestInvoicePage
+          key={pageBill.id}
+          bill={pageBill}
+          role={role}
+          onBack={() => backToDetail(pageBill.id)}
+          onSubmit={(v) => {
+            requestInvoice(pageBill, v, by);
+            setToast("开票申请已提交");
+            backToDetail(pageBill.id);
+          }}
+        />
+      );
+    return (
+      <>
+        <BillDetailPage
+          key={pageBill.id}
+          bill={pageBill}
+          role={role}
+          onBack={close}
+          onOpenOrder={open}
+          onPay={() => setPage({ kind: "pay", id: pageBill.id })}
+          onConfirm={() => setPage({ kind: "confirm", id: pageBill.id })}
+          onIssue={() => setPage({ kind: "issue", id: pageBill.id })}
+          onRequest={() => setPage({ kind: "request", id: pageBill.id })}
+        />
+        <Toast message={toast} />
+      </>
+    );
+  }
 
   const parties = [...new Set(all.map((b) => b.party))];
   const base = all.filter(
@@ -115,6 +212,7 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
           { label: "待付合计", value: fmtMoney(sum.payable), tone: sum.payable > 0 ? "warn" : "default" },
           { label: "押金占用中", value: fmtMoney(sum.holding) },
           { label: "待我方处理", value: `${sum.mine} 单`, tone: sum.mine > 0 ? "warn" : "default" },
+          { label: "可申请开票", value: `${sum.toRequest} 单` },
           { label: "本月已结清", value: fmtMoney(sum.settledThisMonth), tone: "good" },
         ]
       : role === "seller"
@@ -122,12 +220,14 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
             { label: "待收合计", value: fmtMoney(sum.receivable), tone: sum.receivable > 0 ? "warn" : "default" },
             { label: "逾期未收", value: `${sum.overdue} 单`, tone: sum.overdue > 0 ? "warn" : "default" },
             { label: "待我方处理", value: `${sum.mine} 单`, tone: sum.mine > 0 ? "warn" : "default" },
+            { label: "待开票", value: `${sum.toInvoice} 单`, tone: sum.toInvoice > 0 ? "warn" : "default" },
             { label: "本月已结清", value: fmtMoney(sum.settledThisMonth), tone: "good" },
           ]
         : [
             { label: "待收（买/租方）", value: fmtMoney(sum.receivable), tone: sum.receivable > 0 ? "warn" : "default" },
             { label: "待付（委托商家）", value: fmtMoney(sum.payable), tone: sum.payable > 0 ? "warn" : "default" },
             { label: "待我方处理", value: `${sum.mine} 单`, tone: sum.mine > 0 ? "warn" : "default" },
+            { label: "待开票", value: `${sum.toInvoice} 单`, tone: sum.toInvoice > 0 ? "warn" : "default" },
             { label: "本月已结清", value: fmtMoney(sum.settledThisMonth), tone: "good" },
           ];
 
@@ -204,7 +304,13 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
       key: "state",
       label: "状态",
       width: "120px",
-      render: (b) => <StateTag s={b.state} overdue={isOverdue(b)} />,
+      render: (b) => <BillStateTag bill={b} />,
+    },
+    {
+      key: "invoice",
+      label: "发票",
+      width: "96px",
+      render: (b) => <InvoiceStageTag bill={b} />,
     },
     {
       key: "updated",
@@ -215,15 +321,22 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
     {
       key: "actions",
       label: "操作",
-      width: "130px",
-      render: (b) => (
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <ActionLink onClick={() => setDetail(b)}>查看</ActionLink>
-          <ActionLink onClick={() => onOpenOrder(b.order)}>
-            {b.actor === "me" ? "去处理" : "订单"}
-          </ActionLink>
-        </span>
-      ),
+      width: "170px",
+      render: (b) => {
+        const a = billActions(b, role);
+        return (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <ActionLink onClick={() => setPage({ kind: "detail", id: b.id })}>查看</ActionLink>
+            {a.canPay && <ActionLink onClick={() => setPage({ kind: "pay", id: b.id })}>支付</ActionLink>}
+            {a.canConfirm && <ActionLink onClick={() => setPage({ kind: "confirm", id: b.id })}>确认到账</ActionLink>}
+            {a.canIssue && <ActionLink onClick={() => setPage({ kind: "issue", id: b.id })}>开票</ActionLink>}
+            {a.canRequest && <ActionLink onClick={() => setPage({ kind: "request", id: b.id })}>申请开票</ActionLink>}
+            {!a.canPay && !a.canConfirm && !a.canIssue && !a.canRequest && (
+              <ActionLink onClick={() => onOpenOrder(b.order)}>{b.actor === "me" ? "去处理" : "订单"}</ActionLink>
+            )}
+          </span>
+        );
+      },
     },
   ];
 
@@ -290,89 +403,8 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
           }
         />
       </section>
-      {detail && <BillDetail bill={detail} role={role} onClose={() => setDetail(null)} onOpenOrder={onOpenOrder} />}
+      <Toast message={toast} />
     </div>
-  );
-}
-
-function BillDetail({
-  bill: b,
-  role,
-  onClose,
-  onOpenOrder,
-}: {
-  bill: Bill;
-  role: OrderRole;
-  onClose: () => void;
-  onOpenOrder: (o: AnyOrder) => void;
-}) {
-  const o = b.order;
-  const payments = (o.payments ?? []).filter((p) => !p.statementNo || p.statementNo === b.id);
-  const relatedPayments =
-    b.type === "押金" ? (o.kind === "rent" && o.depositPayment ? [o.depositPayment] : []) : b.type === "代理结算" ? [] : payments.filter((p) => p.statementNo === b.id);
-  const me = role === "seller" ? DEMO.seller : role === "buyer" ? DEMO.buyer : DEMO.provider;
-  const payer = b.direction === "payable" ? me : b.party;
-  const payee = b.direction === "payable" ? b.party : me;
-
-  return (
-    <DetailModal
-      heading="结算单详情"
-      title={b.id}
-      status={<StateTag s={b.state} overdue={isOverdue(b)} />}
-      onClose={onClose}
-      actions={
-        <Button
-          variant="outline"
-          onClick={() => {
-            onClose();
-            onOpenOrder(o);
-          }}
-        >
-          {b.actor === "me" ? "前往订单处理" : "查看订单"}
-        </Button>
-      }
-      sections={[
-        {
-          title: "结算信息",
-          rows: [
-            ["结算单类型", b.type],
-            ["收付方向", <DirectionTag key="d" d={b.direction} />],
-            ["付款方", payer],
-            ["收款方", payee],
-            ["结算金额", <span key="a" className="font-medium tabular-nums">{fmtMoney(b.amount)}</span>],
-            ["已到账", <span key="p" className="tabular-nums">{fmtMoney(b.paid)}</span>],
-            ["周期 / 范围", b.period ?? "—"],
-            ["结算期限", b.due ? <span className={cn(isOverdue(b) && "text-rose-600")}>{b.due}</span> : "—"],
-            ["发起时间", b.createdAt],
-            ["最近更新", b.updatedAt],
-            ...(b.note ? ([["说明", b.note]] as [string, React.ReactNode][]) : []),
-          ],
-        },
-        {
-          title: "关联订单",
-          rows: [
-            ["订单号", <span key="id" className="font-mono text-xs">{o.id}</span>],
-            ["订单类型", orderKindLabel(o)],
-            ["商品", `${o.goods.name} · ${o.quantity.toLocaleString()} ${o.goods.unit}`],
-            ["业务模式", o.provider ? `服务商代理（${o.provider}）` : "商家自营"],
-            ["付款条件", o.payTerm],
-            ["合同号", o.contractNo ?? "—"],
-          ],
-        },
-        ...(relatedPayments.length
-          ? [
-              {
-                title: "支付记录",
-                rows: relatedPayments.flatMap((p) => [
-                  [p.no, `${fmtMoney(p.amount)} · ${p.method} · ${p.state}`],
-                  ["支付时间 / 凭证", `${p.at}${p.ref ? ` · ${p.ref}` : ""}`],
-                ]) as [string, React.ReactNode][],
-              },
-            ]
-          : []),
-      ]}
-      timeline={o.timeline}
-    />
   );
 }
 
@@ -381,7 +413,9 @@ function BillDetail({
 const LEDGER_KINDS: LedgerKind[] = ["货款", "租金", "押金", "退押金", "押金扣除", "代理货款"];
 
 function LedgerPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
-  const all = useMemo(() => ledgerFor(role), [role]);
+  const version = useSettleVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- version 变化时重新叠加本地操作
+  const all = useMemo(() => ledgerFor(role), [role, version]);
   const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
   const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
   const [kind, setKind] = useState<LedgerKind | "">("");
@@ -415,7 +449,7 @@ function LedgerPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) 
           ]
         : [
             { label: "本月收入（买/租方）", value: fmtMoney(sum.inMonth), tone: "good" },
-            { label: "本月支出（商家 / 退押金）", value: fmtMoney(sum.outMonth) },
+            { label: "本月支出（商家 / 退押���）", value: fmtMoney(sum.outMonth) },
             { label: "累计净流入", value: fmtMoney(sum.inTotal - sum.outTotal) },
             { label: "待确认到账", value: `${sum.pending} 笔`, tone: sum.pending > 0 ? "warn" : "default" },
           ];
@@ -560,8 +594,11 @@ function LedgerPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) 
 /* ---------- 结算总览 ---------- */
 
 function OverviewPage({ role, onGo, onOpenOrder }: Props) {
-  const bills = useMemo(() => billsFor(role), [role]);
-  const ledger = useMemo(() => ledgerFor(role), [role]);
+  const version = useSettleVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- version 变化时重新叠加本地操作
+  const bills = useMemo(() => billsFor(role), [role, version]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 同上
+  const ledger = useMemo(() => ledgerFor(role), [role, version]);
   const bs = billSummary(bills);
   const ls = ledgerSummary(ledger);
   const todo = bills.filter((b) => b.actor === "me").slice(0, 6);
@@ -624,7 +661,7 @@ function OverviewPage({ role, onGo, onOpenOrder }: Props) {
                       {b.party} · {b.order.id}
                     </span>
                   </span>
-                  <StateTag s={b.state} overdue={isOverdue(b)} />
+                  <BillStateTag bill={b} />
                   <span className="w-24 text-right font-medium tabular-nums">{fmtMoney(b.amount - b.paid)}</span>
                   <ActionLink onClick={() => onOpenOrder(b.order)}>去处理</ActionLink>
                 </li>
