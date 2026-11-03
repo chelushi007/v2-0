@@ -19,11 +19,18 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
   {
     id: `${prefix}-settle`,
     label: '结算管理',
-    description: `${role}的结算单、账单明细与资金往来`,
+    description: `${role}的应收应付概览、待处理结算单与最近资金流水`,
     children: [
-      { id: `${prefix}-settle-bill`, label: '结算单', description: '按周期生成的结算单列表与确认' },
-      { id: `${prefix}-settle-detail`, label: '账单明细', description: '每笔收支、押金、租金明细' },
-      { id: `${prefix}-settle-account`, label: '账户与提现', description: '账户余额、提现申请与记录' },
+      {
+        id: `${prefix}-settle-bill`,
+        label: '结算单',
+        description: '订单对账单、押金与代理结算单的跟踪：按类型 / 方向 / 状态查询，逾期提醒，跳转订单处理',
+      },
+      {
+        id: `${prefix}-settle-detail`,
+        label: '账单明细',
+        description: '每笔货款、租金、押金、退押金、代理货款的资金流水，按科目与收支方向查询、导出',
+      },
     ],
   },
   {

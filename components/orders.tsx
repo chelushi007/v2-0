@@ -964,8 +964,15 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
   return list;
 }
 
-function RentOrders({ role }: { role: OrderRole }) {
+function RentOrders({
+  role,
+  initialKeyword = "",
+}: {
+  role: OrderRole;
+  initialKeyword?: string;
+}) {
   const own = rentOrdersData.filter((o) => ownsOrder(o, role));
+  const initialFilters = { ...emptyBaseFilters, keyword: initialKeyword };
   const {
     rows,
     dialog,
@@ -978,8 +985,8 @@ function RentOrders({ role }: { role: OrderRole }) {
     setDialog,
     setDetailId,
   } = useOrderList(own);
-  const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
-  const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
+  const [draft, setDraft] = useState<BaseFilters>(initialFilters);
+  const [applied, setApplied] = useState<BaseFilters>(initialFilters);
   const [termDraft, setTermDraft] = useState("");
   const [termApplied, setTermApplied] = useState("");
   const [status, setStatus] = useState<RentStatus | "">("");
@@ -1026,7 +1033,7 @@ function RentOrders({ role }: { role: OrderRole }) {
   const kpis: Record<OrderRole, Kpi[]> = {
     seller: [
       {
-        label: "待对账 / 待收款",
+        label: "待对账 / ���收款",
         value: String(n("toReconcile", "unpaid")),
         tone: n("toReconcile", "unpaid") ? "warn" : "default",
       },
@@ -1905,7 +1912,7 @@ function RentOrders({ role }: { role: OrderRole }) {
           active={status}
           countOf={countOf}
           onSelect={setStatus}
-          ariaLabel="租赁订单状态"
+          ariaLabel="租赁���单状态"
           right={`共 ${visible.length} 条`}
         />
         <OrderTable
@@ -2295,8 +2302,15 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
   return list;
 }
 
-function SaleOrders({ role }: { role: OrderRole }) {
+function SaleOrders({
+  role,
+  initialKeyword = "",
+}: {
+  role: OrderRole;
+  initialKeyword?: string;
+}) {
   const own = saleOrdersData.filter((o) => ownsOrder(o, role));
+  const initialFilters = { ...emptyBaseFilters, keyword: initialKeyword };
   const {
     rows,
     dialog,
@@ -2337,8 +2351,8 @@ function SaleOrders({ role }: { role: OrderRole }) {
   const buyerRow = buyerPage
     ? rows.find((o) => o.id === buyerPage.id)
     : undefined;
-  const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
-  const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
+  const [draft, setDraft] = useState<BaseFilters>(initialFilters);
+  const [applied, setApplied] = useState<BaseFilters>(initialFilters);
   const [termDraft, setTermDraft] = useState("");
   const [termApplied, setTermApplied] = useState("");
   const [status, setStatus] = useState<SaleStatus | "">("");
@@ -2697,7 +2711,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
                       ref: v.ref || undefined,
                     },
                   },
-                  `服务商支付商家货款 ${fmtMoney(ss.payable)}（${v.method}）`,
+                  `服务商支���商家货款 ${fmtMoney(ss.payable)}（${v.method}）`,
                   by,
                   [v.ref, v.note].filter(Boolean).join(" · "),
                 ),
@@ -3101,12 +3115,16 @@ function SaleOrders({ role }: { role: OrderRole }) {
 export function OrdersPage({
   role,
   kind,
+  initialKeyword,
 }: {
   role: OrderRole;
   kind: OrdersKind;
+  /** 从结算管理等入口跳转时预填的订单号 */
+  initialKeyword?: string;
 }) {
-  if (kind === "rent") return <RentOrders key={role} role={role} />;
-  return <SaleOrders key={role} role={role} />;
+  if (kind === "rent")
+    return <RentOrders key={role} role={role} initialKeyword={initialKeyword} />;
+  return <SaleOrders key={role} role={role} initialKeyword={initialKeyword} />;
 }
 
 export const demoAccounts = DEMO;

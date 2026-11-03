@@ -8,6 +8,7 @@ import { GoodsList } from '@/components/goods-list'
 import { GoodsPublish } from '@/components/goods-publish'
 import { ProviderGoods } from '@/components/provider-goods'
 import { OrdersPage, type OrdersKind } from '@/components/orders'
+import { SettlePage, type SettleView } from '@/components/settle-pages'
 import type { OrderRole } from '@/lib/orders-data'
 import type { MenuNode } from '@/lib/menu'
 
@@ -17,6 +18,14 @@ const ORDER_KINDS: Record<string, OrdersKind> = { rent: 'rent', sale: 'sale' }
 function parseOrdersRoute(id: string): { role: OrderRole; kind: OrdersKind } | null {
   const m = /^(seller|buyer|provider)-orders-(rent|sale)$/.exec(id)
   return m ? { role: m[1] as OrderRole, kind: ORDER_KINDS[m[2]] } : null
+}
+
+const SETTLE_VIEWS: Record<string, SettleView> = { '': 'overview', bill: 'bill', detail: 'detail' }
+
+/** 解析 `${role}-settle` / `${role}-settle-bill` / `${role}-settle-detail` */
+function parseSettleRoute(id: string): { role: OrderRole; view: SettleView } | null {
+  const m = /^(seller|buyer|provider)-settle(?:-(bill|detail))?$/.exec(id)
+  return m ? { role: m[1] as OrderRole, view: SETTLE_VIEWS[m[2] ?? ''] } : null
 }
 
 type Props = {
@@ -212,6 +221,15 @@ export function PageCanvas({ path, onNavigate }: Props) {
       ? subTitle
       : node.label
   const ordersRoute = parseOrdersRoute(node.id)
+  const settleRoute = parseSettleRoute(node.id)
+  // 从结算管理跳转到订单列表时预填订单号，离开订单页后清空
+  const [orderFocus, setOrderFocus] = useState<string | undefined>(undefined)
+  if (orderFocus && !ordersRoute) setOrderFocus(undefined)
+
+  const openOrder = (role: OrderRole, order: { id: string; kind: 'rent' | 'sale' }) => {
+    setOrderFocus(order.id)
+    onNavigate(`${role}-orders-${order.kind}`)
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -227,7 +245,15 @@ export function PageCanvas({ path, onNavigate }: Props) {
       ) : node.id === 'provider-goods' ? (
         <ProviderGoods key={node.id} onTitleChange={setSubTitle} />
       ) : ordersRoute ? (
-        <OrdersPage key={node.id} role={ordersRoute.role} kind={ordersRoute.kind} />
+        <OrdersPage key={`${node.id}-${orderFocus ?? ''}`} role={ordersRoute.role} kind={ordersRoute.kind} initialKeyword={orderFocus} />
+      ) : settleRoute ? (
+        <SettlePage
+          key={node.id}
+          role={settleRoute.role}
+          view={settleRoute.view}
+          onOpenOrder={(o) => openOrder(settleRoute.role, o)}
+          onGo={(v) => onNavigate(`${settleRoute.role}-settle-${v}`)}
+        />
       ) : isHub ? (
         <HubLayout node={node} onNavigate={onNavigate} />
       ) : node.id === 'ops-dashboard' ? (
