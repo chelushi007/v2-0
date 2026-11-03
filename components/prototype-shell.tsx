@@ -7,7 +7,7 @@ import { SidebarTree } from '@/components/sidebar-tree'
 import { TopBar } from '@/components/top-bar'
 import { PageCanvas } from '@/components/page-canvas'
 import { EntryPage, PortalPage } from '@/components/landing-pages'
-import { findPath, menuTree, resolveMenuTarget, workspaceMenu, type RoleId } from '@/lib/menu'
+import { findPath, menuTree, workspaceMenu, type RoleId } from '@/lib/menu'
 
 type View = 'portal' | 'entry' | 'workbench'
 
@@ -35,8 +35,7 @@ export function PrototypeShell() {
       return next
     })
 
-  const navigate = (rawId: string) => {
-    const id = resolveMenuTarget(rawId)
+  const navigate = (id: string) => {
     setActiveId(id)
     const trail = findPath(menuTree, id)
     if (trail) {
@@ -53,7 +52,7 @@ export function PrototypeShell() {
 
   const enterWorkbench = (nextRole: RoleId) => {
     setRole(nextRole)
-    setActiveId(resolveMenuTarget(workspaceMenu(nextRole)[0].id))
+    setActiveId(workspaceMenu(nextRole)[0].id)
     setExpanded(new Set())
     setView('workbench')
   }

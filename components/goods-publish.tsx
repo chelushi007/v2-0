@@ -294,8 +294,8 @@ type FlowNode = { key: string; title: string; desc: string; icon: React.Componen
 const FLOW_NODES: FlowNode[] = [
   { key: 'fill', title: '填写商品信息', desc: '基本信息、库存、运营方式、运费', icon: FileText, tone: 'current' },
   { key: 'draft', title: '保存草稿', desc: '可随时修改，不对外展示', icon: Save, tone: 'default' },
-  { key: 'live', title: '发布商品 · 无需审核', desc: '直接进入「运营中」', icon: CheckCircle2, tone: 'success' },
-  { key: 'review', title: '上架 · 提交平台审核', desc: '审核通过后对外展示', icon: ShieldCheck, tone: 'default' },
+  { key: 'live', title: '发布商品 · 无需审核', desc: '进入「待运营」', icon: CheckCircle2, tone: 'success' },
+  { key: 'review', title: '上架 · 提交平台审核', desc: '审核通过后对外展示，转为「运营中」', icon: ShieldCheck, tone: 'default' },
 ]
 
 const flowTone: Record<FlowNode['tone'], { ring: string; icon: string; title: string }> = {
@@ -740,7 +740,7 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
           ? '请完善运费设置'
           : !agreed
             ? '勾选同意商品发布规范后方可提交'
-            : '发布无需平台审核，商品直接进入「运营中」；之后可在商品列表中选择租售方式上架，上架需提交平台审核'
+            : '发布无需平台审核，商品进入「待运营」；之后可在商品列表中选择租售方式上架，上架审核通过后转为「运营中」'
 
   const regionLabel = [region.province, region.city, region.district].filter(Boolean).join(' / ')
 

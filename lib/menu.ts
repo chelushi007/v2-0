@@ -3,8 +3,6 @@ export type MenuNode = {
   label: string
   description?: string
   emphasized?: boolean
-  /** 父级仅作分组入口，没有自己的页面：点击时直接进入第一个子级 */
-  groupOnly?: boolean
   children?: MenuNode[]
 }
 
@@ -13,7 +11,6 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
     id: `${prefix}-orders`,
     label: '订单管理',
     description: `${role}查看与处理所有销售、租赁订单`,
-    groupOnly: true,
     children: [
       { id: `${prefix}-orders-sale`, label: '销售订单', description: '销售类订单列表、发货与签收' },
       { id: `${prefix}-orders-rent`, label: '租赁订单', description: '租赁类订单列表、状态流转与归还处理' },
@@ -120,14 +117,6 @@ export function getRole(id: RoleId): Role {
 
 export function workspaceMenu(role: RoleId): MenuNode[] {
   return menuTree.find((n) => n.id === role)?.children ?? []
-}
-
-/** 将仅作分组的父级入口解析为其默认子级（第一个子级），其余 id 原样返回 */
-export function resolveMenuTarget(id: string): string {
-  const trail = findPath(menuTree, id)
-  const node = trail?.[trail.length - 1]
-  if (node?.groupOnly && node.children?.length) return resolveMenuTarget(node.children[0].id)
-  return id
 }
 
 export function findPath(nodes: MenuNode[], id: string, trail: MenuNode[] = []): MenuNode[] | null {

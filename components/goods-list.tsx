@@ -70,8 +70,11 @@ type Listing = {
   used: number;
 };
 
-/** 商品状态：草稿 / 运营中 / 已下架 / 违规下架；新增商品无需审核，发布后直接进入「运营中」，审核发生在上架环节 */
-type GoodsStatus = "draft" | "active" | "off" | "violation";
+/**
+ * 商品状态：草稿 / 待运营 / 运营中 / 已下架 / 违规下架
+ * 新增商品无需审核，发布后进入「待运营」（从未上架成功）；任一上架单审核通过后转为「运营中」，审核发生在上架环节
+ */
+type GoodsStatus = "draft" | "pending" | "active" | "off" | "violation";
 
 type Goods = {
   code: string;
@@ -529,7 +532,7 @@ const goodsData: Goods[] = [
     subCategory: "模板类",
     unit: "㎡",
     stock: 4200,
-    status: "active",
+    status: "pending",
     location: "上海市 松江区 车墩镇 北松公路 1688 号堆场",
     images: ["/images/goods-aluminum-formwork.png"],
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
@@ -608,7 +611,7 @@ const listingStatusMeta: Record<
   },
 };
 
-const goodsStatusOrder: GoodsStatus[] = ["draft", "active", "off", "violation"];
+const goodsStatusOrder: GoodsStatus[] = ["draft", "pending", "active", "off", "violation"];
 
 const goodsStatusMeta: Record<
   GoodsStatus,
@@ -618,6 +621,11 @@ const goodsStatusMeta: Record<
     label: "草稿",
     className: "bg-muted text-muted-foreground ring-border",
     countClass: "text-muted-foreground",
+  },
+  pending: {
+    label: "待运营",
+    className: "bg-sky-50 text-sky-700 ring-sky-200",
+    countClass: "text-sky-700",
   },
   active: {
     label: "运营中",
@@ -892,8 +900,10 @@ type GoodsAction =
   | "entrust"
   | "publish";
 
+const operable = new Set<GoodsStatus>(["pending", "active", "off"]);
+
 function canList(items: Goods[]) {
-  return items.some((g) => g.status === "active" || g.status === "off");
+  return items.some((g) => operable.has(g.status));
 }
 
 /** 操作列中的「违规原因」：鼠标移入 / 键盘聚焦时浮层显示原因全文 */
@@ -998,7 +1008,7 @@ function entrustsOf(name: string, records: EntrustRecord[]) {
 }
 
 function canEntrust(items: Goods[]) {
-  return items.some((g) => g.status === "active" || g.status === "off");
+  return items.some((g) => operable.has(g.status));
 }
 
 export function Modal({
@@ -1899,7 +1909,7 @@ function ListDialog({
       <div className="flex items-start gap-2 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>
-          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；审核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时撤回。
+          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；审核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时���回。
         </span>
       </div>
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
@@ -2552,7 +2562,7 @@ function OffDialog({
   );
 }
 
-/** 发布商品：草稿发布或违规下架整改后恢复，无需平台审核，确认后直接进入「运营中」；审核在上架环节进行 */
+/** 发布商品：草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
 function PublishDialog({
   items,
   onClose,
@@ -2596,7 +2606,9 @@ function PublishDialog({
       }
     >
       <p className="text-sm leading-relaxed text-muted-foreground">
-        新增商品无需平台审核，确认后商品直接进入「运营中」，可随时编辑、上架或委托。商品上架时需提交平台审核，审核通过后方可对外展示。
+        {resubmit
+          ? "整改完成后商品恢复为「运营中」，无需平台审核；重新上架时需提交平台审核。"
+          : "新增商品无需平台审核，确认后商品进入「待运营」，可随时编辑、上架或委托。商品上架时需提交平台审核，首次审核通过后转为「运营中」。"}
       </p>
 
       <ListGroup title="提交内容">
@@ -3899,10 +3911,11 @@ export function GoodsList({
             setGoods((list) =>
               list.map((g) => {
                 const l = byCode.get(g.code);
+                // 提交上架仅进入审核，待运营商品需等审核通过才转为运营中；已下架商品曾上架成功，恢复运营中
                 return l
                   ? {
                       ...g,
-                      status: "active" as const,
+                      status: g.status === "off" ? ("active" as const) : g.status,
                       statusNote: undefined,
                       updatedAt: now(),
                       listings: [l, ...g.listings],
@@ -4228,10 +4241,10 @@ export function GoodsList({
           onConfirm={() =>
             updateGroupStatus(
               dialogGoods.name,
-              "active",
+              dialogGoods.status === "draft" ? "pending" : "active",
               undefined,
               dialogGoods.status === "draft"
-                ? `已发布：${dialogGoods.name}（${dialogItems.length} 个规格），商品进入运营中，上架时需提交平台审核`
+                ? `已发布：${dialogGoods.name}（${dialogItems.length} 个规格），商品进入待运营，上架审核通过后转为运营中`
                 : `已恢复：${dialogGoods.name}（${dialogItems.length} 个规格），商品进入运营中`,
             )
           }
