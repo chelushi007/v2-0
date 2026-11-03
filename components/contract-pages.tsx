@@ -34,6 +34,7 @@ import {
   contractSummary,
   contractsFor,
   decideRenewal,
+  initiateContract,
   meName,
   requestRenewal,
   signContract,
@@ -41,10 +42,14 @@ import {
   uploadContractFile,
   useContractVersion,
   type Contract,
+  type ContractInitiate,
   type ContractKind,
   type ContractState,
   type SignMode,
 } from "@/lib/contract-data";
+import { SaleContractPage } from "@/components/sale-contract-page";
+import { SaleContractConfirmPage } from "@/components/sale-buyer-pages";
+import { RentContractConfirmPage, RentContractPage } from "@/components/rent-pages";
 
 type Props = {
   role: OrderRole;
@@ -107,7 +112,22 @@ function dueLabel(c: Contract) {
 
 /* ================= 列表 ================= */
 
-type ContractPage = { kind: "detail" | "sign" | "renew" | "decide" | "upload" | "terminate"; id: string };
+type ContractPage = { kind: "detail" | "initiate" | "sign" | "renew" | "decide" | "upload" | "terminate"; id: string };
+
+/**
+ * 发起 / 确认页复用订单管理中的合同页面，它们按订单读取合同字段；
+ * 对本地发起的合同，把合同编号、签署方式与流转记录回填到订单快照上。
+ */
+function orderSnapshot(c: Contract): AnyOrder {
+  const extra = c.events.filter((e) => !c.order.timeline.includes(e));
+  return {
+    ...c.order,
+    contractNo: c.state === "draft" ? undefined : c.id,
+    contractSign: c.signMode,
+    contractState: c.state === "toSign" ? "待签署" : c.order.contractState,
+    timeline: [...c.order.timeline, ...extra],
+  } as AnyOrder;
+}
 
 export function ContractManagePage({ role, initialContractId, onOpenOrder }: Props) {
   const version = useContractVersion();
@@ -126,20 +146,31 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
 
   if (page && pageContract) {
     const c = pageContract;
-    if (page.kind === "sign")
-      return (
-        <SignContractPage
-          key={c.id}
-          contract={c}
-          role={role}
-          onBack={() => backToDetail(c.id)}
-          onSubmit={(v) => {
-            signContract(c, v, by);
-            setToast(c.signMode === "线上" ? "电子签署完成，合同已生效" : "已确认线下合同，合同归档生效");
-            backToDetail(c.id);
-          }}
-        />
+    const snapshot = orderSnapshot(c);
+    if (page.kind === "initiate") {
+      const onInitiate = (v: ContractInitiate) => {
+        initiateContract(c, v, by);
+        setToast(v.mode === "线上" ? `线上合同已发起，等待${c.kind === "租赁合同" ? "承租方" : "买方"}签署` : "线下合同已登记，等待对方确认");
+        backToDetail(v.no);
+      };
+      return snapshot.kind === "rent" ? (
+        <RentContractPage key={c.id} order={snapshot} onBack={() => backToDetail(c.id)} onSubmit={onInitiate} />
+      ) : (
+        <SaleContractPage key={c.id} order={snapshot} onBack={() => backToDetail(c.id)} onSubmit={onInitiate} />
       );
+    }
+    if (page.kind === "sign") {
+      const onSign = (v: { signer: string; note: string }) => {
+        signContract(c, { signer: v.signer || c.partyA, note: v.note }, by);
+        setToast(c.signMode === "线上" ? "电子签署完成，合同已生效" : "已确认线下合同，合同归档生效");
+        backToDetail(c.id);
+      };
+      return snapshot.kind === "rent" ? (
+        <RentContractConfirmPage key={c.id} order={snapshot} onBack={() => backToDetail(c.id)} onSubmit={onSign} />
+      ) : (
+        <SaleContractConfirmPage key={c.id} order={snapshot} onBack={() => backToDetail(c.id)} onSubmit={onSign} />
+      );
+    }
     if (page.kind === "renew")
       return (
         <RenewPage
@@ -219,7 +250,9 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
 
   const kpis: Kpi[] = [
     { label: "履行中合同", value: `${sum.active} 份`, tone: "default" },
-    { label: role === "buyer" ? "待我签署" : "待对方签署", value: `${sum.toSign} 份`, tone: sum.toSign > 0 ? "warn" : "default" },
+    role === "buyer"
+      ? { label: "待我签署", value: `${sum.mine} 份`, tone: sum.mine > 0 ? "warn" : "default" }
+      : { label: "待发起 / 待对方签署", value: `${sum.draftMine} / ${sum.toSign} 份`, tone: sum.draftMine > 0 ? "warn" : "default" },
     {
       label: "30 天内到期 / 已逾期",
       value: `${sum.expiring} / ${sum.overdue} 份`,
@@ -233,7 +266,12 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
       key: "id",
       label: "合同编号 / 类型",
       width: "minmax(170px,1.2fr)",
-      render: (c) => <IdCell id={c.id} sub={`${c.kind} · ${c.signMode}签`} />,
+      render: (c) =>
+        c.state === "draft" ? (
+          <IdCell id="— 待发起 —" sub={`${c.kind} · 发起时生成编号`} />
+        ) : (
+          <IdCell id={c.id} sub={`${c.kind} · ${c.signMode}签`} />
+        ),
     },
     { key: "orderKind", label: "订单类型", width: "92px", render: (c) => <OrderKindTag order={c.order} /> },
     {
@@ -293,6 +331,7 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
         return (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <ActionLink onClick={() => setPage({ kind: "detail", id: c.id })}>查看</ActionLink>
+            {a.canInitiate && <ActionLink onClick={() => setPage({ kind: "initiate", id: c.id })}>发起合同</ActionLink>}
             {a.canSign && <ActionLink onClick={() => setPage({ kind: "sign", id: c.id })}>{c.signMode === "线上" ? "签署" : "确认合同"}</ActionLink>}
             {a.canDecideRenewal && <ActionLink onClick={() => setPage({ kind: "decide", id: c.id })}>处理续租</ActionLink>}
             {a.canRenew && (c.state === "expiring" || c.state === "overdue") && (
@@ -379,7 +418,7 @@ function ContractPageBar({ title, contract: c, onBack, extra }: { title: string;
         </Button>
         <span className="h-4 w-px bg-border" aria-hidden />
         <h1 className="text-base font-semibold">{title}</h1>
-        <span className="font-mono text-xs text-muted-foreground">{c.id}</span>
+        <span className="font-mono text-xs text-muted-foreground">{c.state === "draft" ? c.order.id : c.id}</span>
         <ContractStateTag contract={c} />
       </div>
       {extra}
@@ -420,8 +459,8 @@ function ContractInfoCard({ contract: c }: { contract: Contract }) {
       <InfoGrid
         rows={[
           ["合同类型", c.kind],
-          ["签署方式", `${c.signMode}${c.signMode === "线上" ? "电子签" : "纸质签"}`],
-          ["签署时间", c.signedAt ?? <span className="text-amber-600">待签署</span>],
+          ["签署方式", c.state === "draft" ? <span className="text-muted-foreground">发起时选择</span> : `${c.signMode}${c.signMode === "线上" ? "电子签" : "纸质签"}`],
+          ["签署时间", c.signedAt ?? <span className="text-amber-600">{c.state === "draft" ? "待发起" : "待签署"}</span>],
           ["甲方（买/租方）", c.partyA],
           ["乙方（出卖/出租方）", c.partyB],
           ["代理方", c.agent ?? "—"],
@@ -515,6 +554,12 @@ function ContractDetailPage({
                 处理续租申请
               </Button>
             )}
+            {a.canInitiate && (
+              <Button size="sm" className={PRIMARY_BTN} onClick={() => onAction("initiate")}>
+                <FileSignature data-icon="inline-start" />
+                发起合同
+              </Button>
+            )}
             {a.canSign && (
               <Button size="sm" className={PRIMARY_BTN} onClick={() => onAction("sign")}>
                 <FileSignature data-icon="inline-start" />
@@ -525,6 +570,13 @@ function ContractDetailPage({
         }
       />
 
+      {c.state === "draft" && (
+        <p className="rounded-md border border-violet-200 bg-violet-50 px-4 py-2 text-xs leading-relaxed text-violet-800">
+          {a.canInitiate
+            ? "订单已确认，尚未发起合同。可选择线上电子签（对方收到短信后签署）或登记线下已盖章的纸质合同并上传扫描件。"
+            : `订单已确认，等待${c.agent ?? c.partyB}发起${c.kind}。`}
+        </p>
+      )}
       {c.state === "toSign" && (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-2 text-xs leading-relaxed text-amber-800">
           {a.canSign
@@ -585,110 +637,6 @@ function ContractDetailPage({
             {c.events.length ? <Timeline items={c.events} /> : <p className="text-xs text-muted-foreground">暂无记录</p>}
           </Card>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/* ================= 签署 / 确认 ================= */
-
-function SignContractPage({
-  contract: c,
-  role,
-  onBack,
-  onSubmit,
-}: {
-  contract: Contract;
-  role: OrderRole;
-  onBack: () => void;
-  onSubmit: (v: { signer: string; phone?: string; signedAt?: string; note?: string }) => void;
-}) {
-  const online = c.signMode === "线上";
-  const [signer, setSigner] = useState("");
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
-  const [signedAt, setSignedAt] = useState(TODAY);
-  const [note, setNote] = useState("");
-  const [agreed, setAgreed] = useState(false);
-  const valid = signer.trim() && agreed && (online ? phone.trim().length >= 11 && code.trim().length >= 4 : signedAt);
-
-  return (
-    <div className="flex flex-col gap-4">
-      <ContractPageBar title={online ? "电子签署合同" : "确认线下合同"} contract={c} onBack={onBack} />
-      <div className="grid gap-4 xl:grid-cols-3">
-        <div className="flex flex-col gap-4 xl:col-span-2">
-          <Card title="签署信息">
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              签署主体：{meName(role)}（甲方）。
-              {online
-                ? "验证码将发送至签署人手机号，输入后即完成电子签章。"
-                : "请核对对方上传的盖章扫描件与纸质合同一致后确认；确认即视为合同归档生效。"}
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <DialogField label="签署人" required>
-                <DialogInput label="签署人" value={signer} onChange={setSigner} placeholder="请输入姓名" />
-              </DialogField>
-              {online ? (
-                <>
-                  <DialogField label="签署人手机号" required>
-                    <DialogInput label="签署人手机号" value={phone} onChange={setPhone} placeholder="请输入手机号" />
-                  </DialogField>
-                  <DialogField label="短信验证码" required>
-                    <div className="flex gap-2">
-                      <input aria-label="短信验证码" className={INPUT_CLS} value={code} onChange={(e) => setCode(e.target.value)} placeholder="6 位验证码" />
-                      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setCode("886677")}>
-                        获取验证码
-                      </Button>
-                    </div>
-                  </DialogField>
-                </>
-              ) : (
-                <DialogField label="纸质合同签署日期" required>
-                  <input type="date" aria-label="纸质合同签署日期" className={INPUT_CLS} value={signedAt} onChange={(e) => setSignedAt(e.target.value)} />
-                </DialogField>
-              )}
-            </div>
-            <DialogField label="备注">
-              <textarea aria-label="备注" className={TEXTAREA_CLS} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="可选" />
-            </DialogField>
-            <label className="flex items-start gap-2 text-xs leading-relaxed">
-              <input type="checkbox" className="mt-0.5" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-              <span>
-                我已阅读并同意《{c.kind}》全部条款{online ? "及《电子签名服务协议》" : ""}，确认以上信息真实有效。
-              </span>
-            </label>
-          </Card>
-          <Card title="主要条款摘要">
-            <dl className="flex flex-col divide-y divide-border">
-              {clauseSummary(c).map(([k, v]) => (
-                <div key={k} className="grid gap-1 py-2 text-sm sm:grid-cols-[120px_1fr]">
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="leading-relaxed">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </Card>
-        </div>
-        <div className="flex flex-col gap-4">
-          <ContractInfoCard contract={c} />
-          {!online && c.file && (
-            <Card title="对方上传的扫描件">
-              <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2">
-                <FileText className="size-5 shrink-0 text-muted-foreground" />
-                <span className="truncate text-sm">{c.file.name}</span>
-              </div>
-            </Card>
-          )}
-        </div>
-      </div>
-      <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-        <Button variant="outline" onClick={onBack}>
-          取消
-        </Button>
-        <Button className={PRIMARY_BTN} disabled={!valid} onClick={() => onSubmit({ signer: signer.trim(), phone, signedAt: online ? undefined : signedAt, note: note.trim() || undefined })}>
-          <FileSignature data-icon="inline-start" />
-          {online ? "确认签署" : "确认合同"}
-        </Button>
       </div>
     </div>
   );
