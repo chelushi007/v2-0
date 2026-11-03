@@ -7,7 +7,8 @@ import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid, PageBar } from "@/components/sale-page-shared";
 import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-tab";
-import { VoucherPreview } from "@/components/payment-voucher";
+import { BargainHistory } from "@/components/order-bargain-history";
+import { AttachmentGallery, VoucherPreview } from "@/components/payment-voucher";
 import { fmtSettleDue } from "@/components/sale-reconcile-page";
 import {
   belowMinOrderLines,
@@ -24,7 +25,6 @@ import {
   saleAmount,
   taxLabel,
   taxRatesOf,
-  type Bargain,
   type OrderRole,
   type SaleOrder,
 } from "@/lib/orders-data";
@@ -102,7 +102,7 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
   const tax = goodsTax(o);
   const below = belowMinOrderLines(o);
   const cols =
-    "grid-cols-[minmax(0,2.2fr)_minmax(90px,1fr)_minmax(110px,1fr)_80px_minmax(110px,1fr)]";
+    "grid-cols-[minmax(0,2.2fr)_minmax(90px,1fr)_minmax(120px,1.1fr)_64px_minmax(110px,1fr)]";
   return (
     <div className="flex flex-col gap-4">
       <div className="overflow-hidden rounded-md border border-border">
@@ -117,7 +117,7 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
             {lines.length > 1 && <span className="ml-1">（{lines.length} 项）</span>}
           </span>
           <span className="text-right">数量</span>
-          <span className="text-right">单价</span>
+          <span className="text-right">销售单价（含税）</span>
           <span className="text-right">税率</span>
           <span className="text-right">小计</span>
         </div>
@@ -155,8 +155,13 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
                     </span>
                   )}
                 </span>
-                <span className="text-right tabular-nums">
-                  {unitPrice(l.unitPrice, l.unit)}
+                <span className="flex flex-col items-end tabular-nums">
+                  <span>{unitPrice(l.unitPrice, l.unit)}</span>
+                  {l.marketPrice !== undefined && (
+                    <span className="text-[11px] text-muted-foreground">
+                      市场 {unitPrice(l.marketPrice, l.unit)}
+                    </span>
+                  )}
                 </span>
                 <span className="text-right text-xs text-muted-foreground">
                   {taxLabel(l.taxRate)}
@@ -462,6 +467,41 @@ function ShipmentTab({ o }: { o: SaleOrder }) {
         {[...o.shipments].reverse().map((s) => {
           const isPickup = s.mode === "买方自提";
           const signed = received || s.state === "已签收";
+          const r = s.receipt;
+          const receiptRows: Row[] = r
+            ? [
+                ["签收人", `${r.receiver}${r.phone ? ` · ${r.phone}` : ""}`],
+                ["签收时间", r.receivedAt],
+                [
+                  "验收结果",
+                  r.intact ? (
+                    <span key="ok" className="text-emerald-700">货物完好</span>
+                  ) : (
+                    <span key="warn" className="text-amber-700">存在差异 / 破损</span>
+                  ),
+                ],
+                [
+                  "实收数量",
+                  <span key="recv" className="flex flex-col gap-0.5">
+                    {r.lines.map((l) => {
+                      const g = nameOf(l.code);
+                      const sent = s.lines.find((x) => x.code === l.code)?.quantity ?? 0;
+                      const short = l.quantity < sent;
+                      return (
+                        <span key={l.code} className={cn("text-xs", short && "text-amber-700")}>
+                          {g?.name ?? l.code}：{l.quantity.toLocaleString()} {g?.unit ?? ""}
+                          {short && `（发 ${sent.toLocaleString()}，少 ${(sent - l.quantity).toLocaleString()}）`}
+                        </span>
+                      );
+                    })}
+                  </span>,
+                ],
+                ...(r.note ? ([["收货备注", r.note]] as Row[]) : []),
+                ...(r.attachments?.length
+                  ? ([["收货附件", <AttachmentGallery key="att" items={r.attachments} />]] as Row[])
+                  : []),
+              ]
+            : [];
           return (
             <DocCard
               key={s.no}
@@ -506,6 +546,12 @@ function ShipmentTab({ o }: { o: SaleOrder }) {
                   ["备注", s.note ?? "—"],
                 ]}
               />
+              {receiptRows.length > 0 && (
+                <div className="flex flex-col gap-2 border-t border-border pt-3">
+                  <h4 className="text-xs font-medium text-muted-foreground">买方签收</h4>
+                  <InfoGrid cols={2} rows={receiptRows} />
+                </div>
+              )}
             </DocCard>
           );
         })}
@@ -761,134 +807,17 @@ function PaymentInvoiceTab({ o }: { o: SaleOrder }) {
 
 /* ---------- 议价记录 ---------- */
 
-const bargainTone: Record<Bargain["action"], string> = {
-  出价: "bg-violet-50 text-violet-700 ring-violet-200",
-  还价: "bg-sky-50 text-sky-700 ring-sky-200",
-  接受: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  拒绝: "bg-red-50 text-red-700 ring-red-200",
-};
-
 function BargainTab({ o }: { o: SaleOrder }) {
-  const list = o.bargains ?? [];
   const unit = o.goods.unit;
-  const listPrice = o.lines?.[0]?.unitPrice ?? o.unitPrice;
-  if (list.length === 0)
-    return (
-      <Empty
-        text={
-          o.status === "negotiating"
-            ? "买方尚未出价"
-            : "该订单按挂牌价成交，无议价记录"
-        }
-      />
-    );
-  const latest = list[list.length - 1];
-  const settled = list.find((b) => b.action === "接受");
-  const rejected = list.find((b) => b.action === "拒绝");
-  const rounds = list.filter((b) => b.action === "出价" || b.action === "还价")
-    .length;
-
   return (
-    <div className="flex flex-col gap-4">
-      <InfoGrid
-        cols={2}
-        rows={[
-          ["挂牌单价", unitPrice(listPrice, unit)],
-          [
-            settled ? "成交单价" : rejected ? "被拒单价" : "买方最新出价",
-            <span
-              key="p"
-              className={cn(
-                "font-medium",
-                settled
-                  ? "text-emerald-700"
-                  : rejected
-                    ? "text-red-700"
-                    : "text-violet-700",
-              )}
-            >
-              {unitPrice(
-                settled?.price ?? rejected?.price ?? o.bidPrice ?? latest.price,
-                unit,
-              )}
-            </span>,
-          ],
-          ["议价轮次", `${rounds} 轮`],
-          [
-            "议价状态",
-            settled
-              ? `已成交 · ${settled.at}`
-              : rejected
-                ? `已拒绝 · ${rejected.at}`
-                : latest.by === "买/租方"
-                  ? "待商家处理"
-                  : "待买方回应",
-          ],
-        ]}
-      />
-      <div className="flex flex-col gap-2">
-        <SectionTitle title="议价过程" extra={`共 ${list.length} 条记录`} />
-        <ol className="flex flex-col">
-          {list.map((b, i) => {
-            const prev = list[i - 1];
-            const diff = prev ? b.price - prev.price : 0;
-            return (
-              <li
-                key={`${b.at}-${i}`}
-                className="relative flex gap-3 pb-4 last:pb-0"
-              >
-                <span className="flex flex-col items-center">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "mt-1.5 size-2 shrink-0 rounded-full",
-                      b.action === "接受"
-                        ? "bg-emerald-500"
-                        : b.action === "拒绝"
-                          ? "bg-red-500"
-                          : b.by === "买/租方"
-                            ? "bg-violet-500"
-                            : "bg-sky-500",
-                    )}
-                  />
-                  {i < list.length - 1 && (
-                    <span aria-hidden className="mt-1 w-px flex-1 bg-border" />
-                  )}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="font-medium">{b.by}</span>
-                    <Tag className={bargainTone[b.action]}>{b.action}</Tag>
-                    <span className="tabular-nums">{unitPrice(b.price, unit)}</span>
-                    {prev && diff !== 0 && (
-                      <span
-                        className={cn(
-                          "text-xs tabular-nums",
-                          diff > 0 ? "text-red-600" : "text-emerald-700",
-                        )}
-                      >
-                        {diff > 0 ? "+" : ""}
-                        {diff.toLocaleString("zh-CN", {
-                          maximumFractionDigits: 2,
-                        })}
-                      </span>
-                    )}
-                    <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                      {b.at}
-                    </span>
-                  </div>
-                  {b.note && (
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {b.note}
-                    </p>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-    </div>
+    <BargainHistory
+      list={o.bargains ?? []}
+      listPrice={o.lines?.[0]?.unitPrice ?? o.unitPrice}
+      bidPrice={o.bidPrice}
+      negotiating={o.status === "negotiating"}
+      fmt={(n) => unitPrice(n, unit)}
+      buyerLabel="买方"
+    />
   );
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ActionLink, bizMeta } from "@/components/goods-list";
 import { Select } from "@/components/shop-form-fields";
 import { SaleDetailPage, type SaleDetailTab } from "@/components/sale-order-detail";
-import { RentDetailPage } from "@/components/rent-order-detail";
+import { RentDetailPage, type RentDetailTab } from "@/components/rent-order-detail";
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
@@ -847,6 +847,34 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
     ((s === "toReconcile" || s === "unpaid") && o.payTerm === "先款后货");
   if (beforeDelivery) list.push(cancel);
 
+  // 售后（全部退租）：承租方在租赁中发起，由受理方（自营为商家、代理为服务商）响应；
+  // 具体操作在订单详情「售后管理」页签内完成，此处仅声明入口（与销售订单一致）
+  const afterSaleEntry = (id: string, label: string, primary = false): ActionDef<RentOrder> => ({
+    id,
+    group: "售后",
+    label,
+    tone: primary ? "primary" : undefined,
+    instant: true,
+    apply: (x) => x,
+    toast: () => "",
+  });
+  const req = o.afterSale;
+  const respondent: OrderRole = o.provider ? "provider" : "seller";
+  const afterSaleOpen = Boolean(req && (req.state === "待受理" || req.state === "处理中"));
+
+  if (role === "buyer") {
+    if (s === "renting" && !req) list.push(afterSaleEntry("afterSaleApply", "申请退租"));
+    if (req && afterSaleOpen) {
+      if (req.state === "处理中" && !req.returnLogistics)
+        list.push(afterSaleEntry("afterSaleReturn", "填写归还物流", true));
+      else list.push(afterSaleEntry("afterSaleView", "查看售后"));
+    }
+  }
+  if (role === respondent && req && afterSaleOpen) {
+    if (req.state === "待受理") list.push(afterSaleEntry("afterSaleHandle", "受理退租", true));
+    else list.push(afterSaleEntry("afterSaleDone", "确认退租完成", true));
+  }
+
   if (role === "buyer") {
     if (s === "toShip")
       list.push({
@@ -955,6 +983,8 @@ function RentOrders({ role }: { role: OrderRole }) {
   const [termDraft, setTermDraft] = useState("");
   const [termApplied, setTermApplied] = useState("");
   const [status, setStatus] = useState<RentStatus | "">("");
+  /** 打开详情时默认定位的页签：售后操作入口直达「售后管理」 */
+  const [detailTab, setDetailTab] = useState<RentDetailTab>("租赁信息");
   /** 合同 / 对账 / 支付等在本地页面中完成 */
   const [page, setPage] = useState<{ id: string; kind: RentPageKind } | null>(
     null,
@@ -1252,11 +1282,24 @@ function RentOrders({ role }: { role: OrderRole }) {
         <ActionCell
           actions={rentActions(o, role)}
           onAction={(a) => {
+            if (a.id.startsWith("afterSale")) {
+              setDetailTab("售后管理");
+              return setDetailId(o.id);
+            }
             if (RENT_PAGE_KINDS.includes(a.id as RentPageKind))
               return setPage({ id: o.id, kind: a.id as RentPageKind });
             trigger(o, a);
           }}
-          extra={<ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>}
+          extra={
+            <ActionLink
+              onClick={() => {
+                setDetailTab("租赁信息");
+                setDetailId(o.id);
+              }}
+            >
+              详情
+            </ActionLink>
+          }
         />
       ),
     },
@@ -1266,9 +1309,10 @@ function RentOrders({ role }: { role: OrderRole }) {
     return (
       <>
         <RentDetailPage
-          key={detailRow.id}
+          key={`${detailRow.id}-${detailTab}`}
           order={detailRow}
           role={role}
+          initialTab={detailTab}
           onBack={() => setDetailId(null)}
           onChange={commit}
         />
@@ -2075,7 +2119,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         toast: () => "",
       });
   }
-  // 买方���对账异议在「确认对账」页面内处理，不单独列出
+  // 买方的对账异议在「确认对账」页面内处理，不单独列出
   list.push(
     ...settleActions(o, role).filter(
       (a) => !(role === "buyer" && a.id === "dispute"),
@@ -2379,7 +2423,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
         tone: n("toReconcile", "unpaid") ? "warn" : "default",
       },
       {
-        label: "待付商家���款",
+        label: "待付商家货款",
         value: fmtMoney(
           rows
             .filter((o) => {

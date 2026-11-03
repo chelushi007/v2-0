@@ -37,6 +37,10 @@ export type OrderGoods = {
   taxRate?: string;
   /** 上架单约定的起订量（出售） */
   minOrder?: number;
+  /** 上架时登记的市场参考单价（出售，含税） */
+  marketPrice?: number;
+  /** 上架时登记的市场参考日租金（出租，含税） */
+  marketRent?: number;
 };
 
 /** 税率字符串转小数，不含税 / 未设置返回 0 */
@@ -253,7 +257,7 @@ export function pendingPayment(o: { payments?: Payment[] }) {
 export type DepositState = "待缴纳" | "待确认" | "已收讫" | "已退还" | "已扣除";
 
 /**
- * 押金结算：订单完成后，收款方全额退还，或按损耗 / ���期等原因扣除部分后退还余额。
+ * 押金结算：订单完成后，收款方全额退还，或按损耗 / 逾期等原因扣除部分后退还余额。
  * 扣除时须填写原因并可附图佐证，供承租方查看。
  */
 export type DepositSettlement = {
@@ -494,7 +498,7 @@ export type AfterRequest = {
   state: AfterRequestState;
   /** 申请原因 */
   reason: string;
-  /** ���请数量（当前仅支持全部） */
+  /** 申请数量（当前仅支持全部） */
   quantity: number;
   /** 涉及金额：退租为应退押金，退货为应退货款 */
   amount: number;
@@ -826,6 +830,8 @@ const G = {
     listingNo: "S240115001",
     taxRate: "13%",
     minOrder: 5,
+    marketPrice: 4650,
+    marketRent: 11.8,
   },
   hBeam: {
     code: "G2024020002",
@@ -835,6 +841,8 @@ const G = {
     listingNo: "S240220003",
     taxRate: "13%",
     minOrder: 10,
+    marketPrice: 4350,
+    marketRent: 9.6,
   },
   scaffold: {
     code: "G2024040003",
@@ -844,6 +852,8 @@ const G = {
     listingNo: "S240412002",
     taxRate: "13%",
     minOrder: 500,
+    marketPrice: 25,
+    marketRent: 0.03,
   },
   fence: {
     code: "G2024060004",
@@ -853,6 +863,8 @@ const G = {
     listingNo: "S240608001",
     taxRate: "9%",
     minOrder: 50,
+    marketPrice: 350,
+    marketRent: 0.9,
   },
   box: {
     code: "G2024070006",
@@ -862,6 +874,8 @@ const G = {
     listingNo: "S240703004",
     taxRate: "不含税",
     minOrder: 2,
+    marketPrice: 15200,
+    marketRent: 34,
   },
   formwork: {
     code: "G2024080105",
@@ -871,6 +885,8 @@ const G = {
     listingNo: "S240812006",
     taxRate: "13%",
     minOrder: 200,
+    marketPrice: 180,
+    marketRent: 0.4,
   },
   hoist: {
     code: "G2024090011",
@@ -880,6 +896,8 @@ const G = {
     listingNo: "S240905002",
     taxRate: "13%",
     minOrder: 1,
+    marketPrice: 275000,
+    marketRent: 860,
   },
 } satisfies Record<string, OrderGoods>;
 
@@ -1016,7 +1034,7 @@ export const rentOrdersData: RentOrder[] = [
       { at: "2024-10-28 09:10", label: "买/租方提交订单", by: "买/租方" },
       {
         at: "2024-10-28 10:00",
-        label: "���务商接受出价 ¥1.5/片/天，订单成交",
+        label: "服务商接受出价 ¥1.5/片/天，订单成交",
         by: "服务商",
         note: "商家底价 ¥1.2/片/天",
       },
@@ -1039,7 +1057,7 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
-  // 服务商代理 · 后付 · 待对账（尾款）：验收完���，商家已按底价发起结算单，待服务商确认；同时待服务商与承租方做尾款对账
+  // 服务商代理 · 后付 · 待对账（尾款）：验收完成，商家已按底价发起结算单，待服务商确认；同时待服务商与承租方做尾款对账
   {
     kind: "rent",
     id: "RO2024070916",
@@ -1113,7 +1131,7 @@ export const rentOrdersData: RentOrder[] = [
       { at: "2024-07-09 09:00", label: "买/租方提交订单", by: "买/租方" },
       {
         at: "2024-07-09 10:20",
-        label: "服务商确认订单，货到��款，租期结束后结算",
+        label: "服务商确认订单，货到付款，租期结束后结算",
         by: "服务商",
         note: "成交价 ¥9.5/吨/天 · 商家底价 ¥8/吨/天",
       },
@@ -1337,7 +1355,7 @@ export const rentOrdersData: RentOrder[] = [
     startDate: "2024-09-25",
     dueDate: "2025-03-23",
     address: ADDR.suzhou,
-    shipCompany: "自��车队",
+    shipCompany: "自有车队",
     logistics: "沪A·D1286 / 王师傅 138****2210",
     payMethod: "线下支付",
     invoice: "已开票",
@@ -1592,7 +1610,7 @@ export const rentOrdersData: RentOrder[] = [
       { at: "2024-10-20 11:00", label: "买/租方提交订单", by: "买/租方" },
       {
         at: "2024-10-20 16:30",
-        label: "商家发起线上合同，双方签署���成",
+        label: "商家发起线上合同，双方签署完成",
         by: "商家",
         note: "HT-2024-1020-11",
       },
@@ -1846,7 +1864,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-18 15:00",
-        label: "��家发送对账单 ¥136,540（一次性）",
+        label: "商家发送对账单 ¥136,540（一次性）",
         by: "商家",
       },
       { at: "2024-10-19 09:10", label: "买/租方确认对账", by: "买/租方" },
@@ -1920,6 +1938,107 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-09-22 11:00",
         label: "买/租方确认收货，开始计租",
         by: "买/租方",
+      },
+    ],
+  },
+  // 商家自营 · 预付 · 租赁中 · 售后：承租方申请全部退租，待商家受理（商家受理 → 承租方归还 → 商家验收退押金）
+  {
+    kind: "rent",
+    id: "RO2024100906",
+    shop: "杭州分公司脚手架专营店",
+    status: "renting",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    goods: G.formwork,
+    quantity: 400,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.42,
+    deposit: 60,
+    freight: 1200,
+    startDate: "2024-10-15",
+    dueDate: "2025-01-14",
+    address: ADDR.hangzhou,
+    shipCompany: "杭州专线货运",
+    logistics: "浙A·F2218 / 王师傅 137****6650",
+    payMethod: "在线支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-1009-06",
+    contractSign: "线上",
+    contractState: "已签署",
+    depositState: "已收讫",
+    depositPayment: {
+      no: "YJ2024100906-01",
+      amount: 24000,
+      method: "在线支付",
+      at: "2024-10-10 10:20",
+      ref: "ZFB2024101010200451",
+      state: "已到账",
+    },
+    statementAmount: 16320,
+    statements: [
+      {
+        no: "DZ2024100906-01",
+        seq: 1,
+        amount: 16320,
+        cycle: "按月",
+        period: "第 1 期 2024-10-15 ~ 2024-11-14（含进场运费）",
+        periodStart: "2024-10-15",
+        periodEnd: "2024-11-14",
+        lines: [{ code: G.formwork.code, quantity: 400 }],
+        settleDue: "2024-10-14",
+        note: "租金 ¥5,040（预收 1 个月）+ 押金 ¥24,000 另计 + 进场运费 ¥1,200",
+        state: "已确认",
+        createdAt: "2024-10-11 09:00",
+        repliedAt: "2024-10-11 10:30",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024100906-01",
+        amount: 16320,
+        method: "在线支付",
+        at: "2024-10-11 11:05",
+        ref: "ZFB2024101111050873",
+        state: "已到账",
+        statementNo: "DZ2024100906-01",
+      },
+    ],
+    afterSale: {
+      no: "TZ2024100906-01",
+      state: "待受理",
+      reason: "项目主体结构提前封顶，剩余模板无继续使用需求，申请全部退租并退还押金",
+      quantity: 400,
+      amount: 24000,
+      appliedAt: "2024-11-02 16:40",
+    },
+    createdAt: "2024-10-09 14:30",
+    updatedAt: "2024-11-02 16:40",
+    timeline: [
+      { at: "2024-10-09 14:30", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-09 16:00",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-1009-06",
+      },
+      { at: "2024-10-10 10:20", label: "买/租方在线缴纳押金 ¥24,000", by: "买/租方" },
+      { at: "2024-10-10 10:21", label: "商家确认押金收讫", by: "商家" },
+      {
+        at: "2024-10-11 09:00",
+        label: "商家发起第 1 期对账单（预收首月租金 + 进场运费）",
+        by: "商家",
+        note: "DZ2024100906-01",
+      },
+      { at: "2024-10-11 10:30", label: "买/租方确认对账单", by: "买/租方" },
+      { at: "2024-10-11 11:05", label: "买/租方在线支付 ¥16,320", by: "买/租方" },
+      { at: "2024-10-13 08:30", label: "商家发货", by: "商家" },
+      { at: "2024-10-15 09:10", label: "买/租方确认收货，开始计租", by: "买/租方" },
+      {
+        at: "2024-11-02 16:40",
+        label: "承租方申请全部退租，待商家受理",
+        by: "买/租方",
+        note: "TZ2024100906-01 · 项目主体结构提前封顶，剩余模板无继续使用需求",
       },
     ],
   },
@@ -2422,7 +2541,7 @@ export const rentOrdersData: RentOrder[] = [
     timeline: [
       {
         at: "2024-10-27 15:45",
-        label: "买/租方提交订单，待出租方发起合��与对账",
+        label: "买/租方提交订单，待出租方发起合同与对账",
         by: "买/租方",
       },
     ],
@@ -3216,7 +3335,7 @@ export const saleOrdersData: SaleOrder[] = [
       },
       {
         at: "2024-10-28 16:10",
-        label: "服务��收到议价，待处理（商家底价 ¥9,200/个）",
+        label: "服务商收到议价，待处理（商家底价 ¥9,200/个）",
         by: "服务商",
       },
     ],
