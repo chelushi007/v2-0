@@ -15,6 +15,8 @@ import {
   ShoppingCart,
   Store,
   Trash2,
+  Search,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -62,7 +64,20 @@ export function PortalPage({
     window.setTimeout(() => setToast(null), 2600)
   }
 
-  const goods = useMemo(() => portalGoods.filter((g) => biz === 'all' || g.biz === biz), [biz])
+  const [search, setSearch] = useState<SearchState>({ keyword: '', region: '', category: '' })
+
+  const goods = useMemo(
+    () =>
+      portalGoods.filter((g) => {
+        if (biz !== 'all' && g.biz !== biz) return false
+        if (search.region && regionOf(g.location) !== search.region) return false
+        if (search.category && g.category !== search.category) return false
+        if (!search.keyword.trim()) return true
+        const categoryName = portalCategories.find((c) => c.code === g.category)?.name ?? ''
+        return fuzzyMatch([g.name, g.spec, g.shop, g.location, categoryName, g.id, g.materialCode].join(' '), search.keyword)
+      }),
+    [biz, search],
+  )
 
   const addToPurchase = (g: PortalGoods, qty: number, days?: number) => {
     setPurchase((prev) => {
@@ -97,6 +112,8 @@ export function PortalPage({
             goods={goods}
             biz={biz}
             onBiz={setBiz}
+            search={search}
+            onSearch={setSearch}
             purchaseCount={purchase.length}
             bargainCount={bargains.length}
             onOpenGoods={(id) => setView({ kind: 'detail', id })}
@@ -197,6 +214,8 @@ function Home({
   goods,
   biz,
   onBiz,
+  search,
+  onSearch,
   purchaseCount,
   bargainCount,
   onOpenGoods,
@@ -206,6 +225,8 @@ function Home({
   goods: PortalGoods[]
   biz: BizFilter
   onBiz: (b: BizFilter) => void
+  search: SearchState
+  onSearch: (s: SearchState) => void
   purchaseCount: number
   bargainCount: number
   onOpenGoods: (id: string) => void
@@ -224,6 +245,7 @@ function Home({
     },
     { icon: Receipt, label: '我的结算单', desc: '本月待付 ¥86,400', onClick: () => onOpenWorkbench('buyer', 'buyer-settle') },
   ]
+  const hasSearch = Boolean(search.keyword.trim() || search.region || search.category)
 
   return (
     <>
@@ -259,22 +281,15 @@ function Home({
         <MyWorkbenchPanel entries={entries} />
       </section>
 
-      {/* 分类 */}
-      <section className="rounded-md border border-border bg-card p-4">
-        <div className="flex flex-wrap gap-2">
-          {portalCategories.map((c) => (
-            <span key={c.code} className="flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-sm hover:border-[#1890ff] hover:text-[#1890ff]">
-              {c.name}
-              <span className="text-xs text-muted-foreground">{c.count}</span>
-            </span>
-          ))}
-        </div>
-      </section>
+      <SearchPanel search={search} onSearch={onSearch} resultCount={goods.length} />
 
       {/* 商品列表 */}
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{biz === 'rent' ? '租赁专区' : biz === 'sale' ? '出售专区' : '热门商品'}</h2>
+          <h2 className="text-lg font-semibold">
+            {hasSearch ? '搜索结果' : biz === 'rent' ? '租赁专区' : biz === 'sale' ? '出售专区' : '热门商品'}
+            {hasSearch && <span className="ml-2 text-sm font-normal text-muted-foreground">共 {goods.length} 件</span>}
+          </h2>
           <div role="tablist" className="flex items-center gap-1 rounded border border-border bg-card p-0.5 text-sm">
             {(
               [
@@ -348,6 +363,139 @@ function Home({
         </div>
       </section>
     </>
+  )
+}
+
+type SearchState = { keyword: string; region: string; category: string }
+
+/** 取地区的省/市级（"上海 · 嘉定" → "上海"） */
+const regionOf = (location: string) => location.split('·')[0].trim()
+const portalRegions = Array.from(new Set(portalGoods.map((g) => regionOf(g.location))))
+
+const normalizeText = (s: string) => s.toLowerCase().replace(/[\s·、，,×x\-_/()（）]/g, '')
+
+/** 模糊检索：按空格拆词，每个词满足 子串命中 或 字符顺序命中（如 "铝模" 匹配 "铝合金模板"） */
+function fuzzyMatch(haystack: string, keyword: string) {
+  const hay = normalizeText(haystack)
+  return keyword
+    .split(/\s+/)
+    .map(normalizeText)
+    .filter(Boolean)
+    .every((term) => {
+      if (hay.includes(term)) return true
+      let i = 0
+      for (const ch of hay) {
+        if (ch === term[i]) i++
+        if (i === term.length) return true
+      }
+      return false
+    })
+}
+
+const SELECT_CLS =
+  'h-10 rounded border border-border bg-background px-3 text-sm outline-none focus:border-[#1890ff] disabled:text-muted-foreground'
+
+function SearchPanel({ search, onSearch, resultCount }: { search: SearchState; onSearch: (s: SearchState) => void; resultCount: number }) {
+  const hasFilter = Boolean(search.keyword.trim() || search.region || search.category)
+  const hot = ['铝模', '盘扣', '钢管', '安全网', '竹胶板']
+  return (
+    <section aria-label="商品搜索" className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
+      <form
+        className="flex flex-col gap-2 md:flex-row"
+        onSubmit={(e) => e.preventDefault()}
+        role="search"
+      >
+        <div className="flex gap-2">
+          <select
+            aria-label="地区"
+            value={search.region}
+            onChange={(e) => onSearch({ ...search, region: e.target.value })}
+            className={cn(SELECT_CLS, 'w-32')}
+          >
+            <option value="">全部地区</option>
+            {portalRegions.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="分类"
+            value={search.category}
+            onChange={(e) => onSearch({ ...search, category: e.target.value })}
+            className={cn(SELECT_CLS, 'w-40')}
+          >
+            <option value="">全部分类</option>
+            {portalCategories.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label className="flex h-10 flex-1 items-center gap-2 rounded border border-border bg-background px-3 text-sm focus-within:border-[#1890ff]">
+          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            value={search.keyword}
+            onChange={(e) => onSearch({ ...search, keyword: e.target.value })}
+            placeholder="搜索商品名称、规格、店铺或编码，支持模糊检索"
+            aria-label="搜索关键词"
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+          />
+          {search.keyword && (
+            <button type="button" onClick={() => onSearch({ ...search, keyword: '' })} aria-label="清空关键词" className="text-muted-foreground hover:text-foreground">
+              <X className="size-4" />
+            </button>
+          )}
+        </label>
+        <Button type="submit" className={cn(PRIMARY_BTN, 'h-10 px-6')}>
+          搜索
+        </Button>
+      </form>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">分类：</span>
+          {portalCategories.map((c) => {
+            const active = search.category === c.code
+            return (
+              <button
+                key={c.code}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSearch({ ...search, category: active ? '' : c.code })}
+                className={cn(
+                  'flex items-center gap-1 rounded border px-2.5 py-1',
+                  active ? 'border-[#1890ff] bg-[#1890ff]/10 text-[#1890ff]' : 'border-border hover:border-[#1890ff] hover:text-[#1890ff]',
+                )}
+              >
+                {c.name}
+                <span className={cn(active ? 'text-[#1890ff]/70' : 'text-muted-foreground')}>{c.count}</span>
+              </button>
+            )
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">热搜：</span>
+          {hot.map((h) => (
+            <button key={h} type="button" onClick={() => onSearch({ ...search, keyword: h })} className="text-muted-foreground hover:text-[#1890ff]">
+              {h}
+            </button>
+          ))}
+        </div>
+        {hasFilter && (
+          <div className="ml-auto flex items-center gap-3">
+            <span className="text-muted-foreground">
+              匹配 <span className="font-medium text-foreground">{resultCount}</span> 件
+            </span>
+            <button type="button" onClick={() => onSearch({ keyword: '', region: '', category: '' })} className="text-[#1890ff] hover:underline">
+              清除筛选
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
   )
 }
 
