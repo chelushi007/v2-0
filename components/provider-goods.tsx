@@ -807,14 +807,17 @@ function ShopPicker({
   );
 }
 
+/** 受理：以页面形式在商品管理内打开，选择受理店铺与收益方式 */
 function AcceptDialog({
   goods,
   shops,
+  backLabel,
   onClose,
   onConfirm,
 }: {
   goods: EntrustedGoods;
   shops: ProviderShop[];
+  backLabel?: string;
   onClose: () => void;
   onConfirm: (shopId: string, feeMode: EntrustFeeMode) => void;
 }) {
@@ -832,7 +835,8 @@ function AcceptDialog({
     <Modal
       title="受理委托"
       titleId="accept-dialog-title"
-      width="max-w-[560px]"
+      mode="page"
+      backLabel={backLabel}
       onClose={onClose}
       footer={
         <>
@@ -2326,13 +2330,16 @@ export function ProviderGoods({
       ? dialogItems.filter((g) => isAccepted(g))
       : [];
   const listPage = dialogGoods && listItems.length > 0;
+  const acceptPage = dialog?.action === "accept" && dialogGoods;
   const pageTitle = listPage
     ? listItems.every((g) => g.status === "off")
       ? "重新上架"
       : listItems[0].feeMode === "serviceFee"
         ? "按原价上架"
         : "加价上架"
-    : null;
+    : acceptPage
+      ? "受理委托"
+      : null;
   useEffect(() => {
     onTitleChange?.(pageTitle);
   }, [pageTitle, onTitleChange]);
@@ -2364,6 +2371,30 @@ export function ProviderGoods({
               `已提交上架单 ${created[0].listing.batch}：${dialogGoods.name}（${bizMeta[dialogGoods.type].label} ${created.length} 个规格共 ${qty.toLocaleString()} ${dialogGoods.unit}，待平台审批）`,
             );
           }}
+        />
+      ) : acceptPage ? (
+        <AcceptDialog
+          key={orderKey(dialogGoods)}
+          goods={dialogGoods}
+          shops={providerShops}
+          backLabel={detailGroup ? "返回委托详情" : "返回商品列表"}
+          onClose={() => setDialog(null)}
+          onConfirm={(shopId, feeMode) =>
+            update(
+              orderIds(dialogGoods),
+              (g) => ({
+                ...g,
+                status: "accepted",
+                acceptedAt: nowStamp(),
+                shopId,
+                feeMode,
+                statusNote: undefined,
+              }),
+              `已受理委托单 ${dialogGoods.id}：${dialogGoods.name}，归属「${providerShopName(shopId)}」，${
+                feeMode === "markup" ? "可加价上架" : "可按原价上架、按成交额收取服务费"
+              }`,
+            )
+          }
         />
       ) : detailGroup ? (
         <EntrustDetail
@@ -2688,29 +2719,6 @@ export function ProviderGoods({
         </>
       )}
 
-      {dialog?.action === "accept" && dialogGoods && (
-        <AcceptDialog
-          goods={dialogGoods}
-          shops={providerShops}
-          onClose={() => setDialog(null)}
-          onConfirm={(shopId, feeMode) =>
-            update(
-              orderIds(dialogGoods),
-              (g) => ({
-                ...g,
-                status: "accepted",
-                acceptedAt: nowStamp(),
-                shopId,
-                feeMode,
-                statusNote: undefined,
-              }),
-              `已受理委托单 ${dialogGoods.id}：${dialogGoods.name}，归属「${providerShopName(shopId)}」，${
-                feeMode === "markup" ? "可加价上架" : "可按原价上架、按成交额收取服务费"
-              }`,
-            )
-          }
-        />
-      )}
       {dialog?.action === "return" && dialogGoods && (
         <ReturnDialog
           goods={dialogGoods}
