@@ -214,7 +214,7 @@ export function buildDashboard(role: OrderRole, goods: GoodsStats, shopStats?: P
         hint:
           shopStats && shopStats.open === 0
             ? "暂无运营中店铺，需先开通店铺才能受理"
-            : "商家新发起的商品委托，受理时选择受理店铺后可加价上架",
+            : "商家新发起的商品委托，受理时选择受理店铺与收益方式（加价 / 服务费）后上架",
         count: goods.pending,
         target: "provider-goods",
         urgent: goods.pending > 0,

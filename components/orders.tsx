@@ -83,6 +83,7 @@ import {
   rentReceivedQty,
   rentShippedQty,
   pendingPayment,
+  providerBaseLabel,
   providerGain,
   providerSettleView,
   rentAmount,
@@ -1186,13 +1187,13 @@ function RentOrders({
     },
     {
       key: "spread",
-      label: "底价 / 对外",
+      label: "对外 / 底价·费率",
       width: "128px",
       roles: ["provider"],
       render: (o) => (
         <MoneyCell
           main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}/${o.goods.unit}/天`}
-          sub={`底价 ¥ ${(o.basePrice ?? 0).toLocaleString("zh-CN", { maximumFractionDigits: 3 })}`}
+          sub={providerBaseLabel(o, (n) => `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}`)}
         />
       ),
     },
@@ -2584,13 +2585,13 @@ function SaleOrders({
     },
     {
       key: "price",
-      label: "底价 / 成交价",
+      label: "成交价 / 底价·费率",
       width: "120px",
       roles: ["provider"],
       render: (o) => (
         <MoneyCell
           main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}/${o.goods.unit}`}
-          sub={`底价 ¥ ${(o.basePrice ?? 0).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`}
+          sub={providerBaseLabel(o, (n) => `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`)}
         />
       ),
     },

@@ -18,6 +18,7 @@ import {
   goodsAmount,
   goodsTax,
   orderLines,
+  isServiceFeeOrder,
   providerGain,
   providerSettleView,
   buyerDueAmount,
@@ -230,7 +231,9 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
               ] as Row[])
             : []),
           ...(role === "provider"
-            ? ([["商家底价", unitPrice(o.basePrice ?? 0, o.goods.unit)]] as Row[])
+            ? isServiceFeeOrder(o)
+              ? ([["收益方式", `按委托价原价上架 · 服务费率 ${o.serviceFeeRate ?? 0}%`]] as Row[])
+              : ([["商家底价", unitPrice(o.basePrice ?? 0, o.goods.unit)]] as Row[])
             : []),
           ["收货地址", o.address],
           ...(o.remark ? ([["备注", o.remark]] as Row[]) : []),
@@ -1023,7 +1026,11 @@ export function SaleDetailPage({
                     </div>
                   )}
                   <div className="flex items-baseline justify-between border-t border-border pt-2 text-emerald-700">
-                    <dt className="text-xs">服务收益（留存服务费）</dt>
+                    <dt className="text-xs">
+                      {isServiceFeeOrder(o)
+                        ? `服务收益（服务费 ${o.serviceFeeRate ?? 0}%）`
+                        : "服务收益（留存服务费）"}
+                    </dt>
                     <dd className="font-medium tabular-nums">{fmtMoney(providerGain(o))}</dd>
                   </div>
                 </>

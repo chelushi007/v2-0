@@ -19,9 +19,12 @@ import { cn } from "@/lib/utils";
 import {
   addEntrusts,
   entrustStatusLabel,
+  feeModeMeta,
+  feeTermsText,
   nextEntrustId,
   removeEntrust,
   useEntrusts,
+  type EntrustFeeMode,
   type EntrustLine,
   type EntrustRecord,
   type EntrustStatus,
@@ -496,7 +499,7 @@ const goodsData: Goods[] = [
         payTerm: "先款后货",
         type: "sale",
         status: "rejected",
-        reviewNote: "缺少产品合格证明材料，请补充后重新提交上架",
+        reviewNote: "缺���产品合格证明材料，请补充后重新提交上架",
         marketPrice: 17500,
         price: 16800,
         minOrder: 1,
@@ -1403,6 +1406,19 @@ function EntrustDialog({
     Math.max(g.stock - lockedStock(g) - entrustedQty(g.code, records), 0);
   const [types, setTypes] = useState<BizType[]>(["sale"]);
   const [providers, setProviders] = useState<string[]>([]);
+  const [feeModes, setFeeModes] = useState<EntrustFeeMode[]>(["markup"]);
+  const [markupLimit, setMarkupLimit] = useState("15");
+  const [serviceFeeRate, setServiceFeeRate] = useState("");
+  const toggleFeeMode = (m: EntrustFeeMode) =>
+    setFeeModes((cur) =>
+      cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m],
+    );
+  const allowMarkup = feeModes.includes("markup");
+  const allowFee = feeModes.includes("serviceFee");
+  const markupLimitOk =
+    !allowMarkup || (markupLimit !== "" && Number(markupLimit) > 0 && Number(markupLimit) <= 100);
+  const serviceFeeRateOk =
+    !allowFee || (serviceFeeRate !== "" && Number(serviceFeeRate) > 0 && Number(serviceFeeRate) < 100);
   const [lines, setLines] = useState<Record<string, EntrustDraftLine>>(() =>
     Object.fromEntries(
       items.map((g) => {
@@ -1460,6 +1476,9 @@ function EntrustDialog({
   const ok =
     types.length > 0 &&
     providers.length > 0 &&
+    feeModes.length > 0 &&
+    markupLimitOk &&
+    serviceFeeRateOk &&
     anyIncluded &&
     lineState.every((x) => x.qtyOk && x.saleOk && x.rentOk);
   const totalQty = lineState.reduce((s, x) => s + (x.included ? x.qty : 0), 0);
@@ -1490,6 +1509,11 @@ function EntrustDialog({
         unit: head.unit,
         provider,
         types: orderedTypes,
+        feeModes: (["markup", "serviceFee"] as EntrustFeeMode[]).filter((m) =>
+          feeModes.includes(m),
+        ),
+        markupLimit: allowMarkup ? Number(markupLimit) : undefined,
+        serviceFeeRate: allowFee ? Number(serviceFeeRate) : undefined,
         lines: recordLines,
         status: "pending",
         createdAt,
@@ -1548,7 +1572,7 @@ function EntrustDialog({
         <DialogField
           label="委托方式"
           required
-          hint="每张委托单对应一种租售方式；服务商受理后按委托价加价上架，差价为服务商收益"
+          hint="每张委托单对应一种租售方式；服务商按下方约定的收益方式受理并上架"
         >
           <div
             role="radiogroup"
@@ -1590,6 +1614,71 @@ function EntrustDialog({
           <ProviderCombobox value={providers} onChange={setProviders} />
         </DialogField>
       </div>
+
+      <DialogField
+        label="服务商收益方式"
+        required
+        hint={
+          feeModes.length === 0
+            ? "请至少允许一种收益方式"
+            : feeModes.length === 2
+              ? "两种方式均允许，由服务商受理时二选一；平台将按您设定的幅度与费率校验服务商的上架价"
+              : feeModeMeta[feeModes[0]].desc
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(["markup", "serviceFee"] as EntrustFeeMode[]).map((m) => {
+            const active = feeModes.includes(m);
+            const isMarkup = m === "markup";
+            return (
+              <div
+                key={m}
+                className={cn(
+                  "flex flex-col gap-2 rounded border p-3 transition-colors",
+                  active ? "border-[#1890ff]/60 bg-[#1890ff]/5" : "border-border",
+                )}
+              >
+                <label className="flex cursor-pointer items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={() => toggleFeeMode(m)}
+                    className="mt-0.5 accent-[#1890ff]"
+                  />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-sm font-medium">{feeModeMeta[m].label}</span>
+                    <span className="text-xs leading-4 text-muted-foreground">
+                      {feeModeMeta[m].desc}
+                    </span>
+                  </span>
+                </label>
+                <div className="flex items-center gap-2 pl-6">
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {isMarkup ? "加价幅度上限" : "服务费率"}
+                  </span>
+                  <div className="w-32">
+                    <DialogInput
+                      label={isMarkup ? "加价幅度上限" : "服务费率"}
+                      type="number"
+                      value={isMarkup ? markupLimit : serviceFeeRate}
+                      onChange={isMarkup ? setMarkupLimit : setServiceFeeRate}
+                      placeholder={isMarkup ? "如 15" : "如 8"}
+                      suffix="%"
+                      disabled={!active}
+                      invalid={active && !(isMarkup ? markupLimitOk : serviceFeeRateOk)}
+                    />
+                  </div>
+                  <span className="text-[11px] leading-4 text-muted-foreground">
+                    {isMarkup
+                      ? "服务商加价不得超过委托价 × 该比例"
+                      : "按成交金额 × 费率，从货款中扣收"}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </DialogField>
 
       <DialogField
         label="委托明细"
@@ -2867,7 +2956,7 @@ const specSummaryColumns =
 const batchLineColumns =
   "118px minmax(150px,1.2fr) 90px 90px minmax(170px,1fr) 100px 90px 90px 120px";
 const entrustColumns =
-  "110px 92px minmax(170px,1fr) 90px 110px minmax(200px,1.2fr) 80px 90px";
+  "110px 92px minmax(170px,1fr) 120px 110px minmax(200px,1.2fr) 80px 90px";
 
 const entrustStatusMeta: Record<
   EntrustStatus,
@@ -2965,12 +3054,30 @@ function EntrustTable({
                 </span>
               )}
             </span>
-            <span className="flex flex-wrap gap-1">
-              {r.types.map((t) => (
-                <Tag key={t} className={bizMeta[t].className}>
-                  {bizMeta[t].label}
-                </Tag>
-              ))}
+            <span className="flex flex-col items-start gap-1">
+              <span className="flex flex-wrap gap-1">
+                {r.types.map((t) => (
+                  <Tag key={t} className={bizMeta[t].className}>
+                    {bizMeta[t].label}
+                  </Tag>
+                ))}
+              </span>
+              <span
+                className="text-[11px] leading-4 text-muted-foreground"
+                title={
+                  r.acceptedFeeMode
+                    ? `服务商已选：${feeModeMeta[r.acceptedFeeMode].short}`
+                    : feeTermsText(r)
+                }
+              >
+                {r.acceptedFeeMode
+                  ? `${feeModeMeta[r.acceptedFeeMode].short} · ${
+                      r.acceptedFeeMode === "markup"
+                        ? `≤ ${r.markupLimit ?? 0}%`
+                        : `${r.serviceFeeRate ?? 0}%`
+                    }`
+                  : feeTermsText(r)}
+              </span>
             </span>
             <span className="flex flex-col text-xs leading-5 tabular-nums">
               <span className="text-sm">
@@ -3366,7 +3473,7 @@ function ListingDetail({
           <span>上架数量</span>
           <span>{rent ? "已租" : "已售"}</span>
           <span>剩余</span>
-          <span>状态</span>
+          <span>���态</span>
         </div>
         {batch.rows.map(({ g, l }) => {
           const m = listingStatusMeta[l.status];
@@ -3580,7 +3687,7 @@ function GoodsDetail({
           </div>
           <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <div className="sm:col-span-2 xl:col-span-3">
-              <DescItem label="商品名称">{group.name}</DescItem>
+              <DescItem label="商品名��">{group.name}</DescItem>
             </div>
             <DescItem label="所属店铺">{head.shop}</DescItem>
             <DescItem label="品类">

@@ -160,8 +160,16 @@ type OrderBase = {
   provider?: string;
   /** 代理成交时成交商品所属的服务商店铺（受理委托时选定，上架带入） */
   providerShopId?: string;
-  /** 代理成交时商家给服务商的底价 */
+  /** 代理成交时商家给服务商的底价；服务费模式下等于成交单价（按委托价原价上架） */
   basePrice?: number;
+  /**
+   * 代理成交时服务商的收益方式：
+   * markup（默认）为加价销售，收益 = 成交价 − 底价；
+   * serviceFee 为按委托价原价上架，收益 = 成交金额 × 服务费率，从应付商家货款中扣收。
+   */
+  feeMode?: ProviderFeeMode;
+  /** 服务费模式下的服务费率（%） */
+  serviceFeeRate?: number;
   /** 对买/租方的成交单价 */
   unitPrice: number;
   payTerm: PayTerm;
@@ -696,8 +704,31 @@ export function saleAmount(o: SaleOrder) {
   return goodsAmount(o) + o.freight;
 }
 
-/** 服务商代理收益 = (对外价 - 底价) × 数量 (× 租期) */
+/** 服务商收益方式（与委托单约定一致） */
+export type ProviderFeeMode = "markup" | "serviceFee";
+
+/** 是否为服务费模式的代理订单 */
+export function isServiceFeeOrder(o: Pick<RentOrder | SaleOrder, "feeMode">) {
+  return o.feeMode === "serviceFee";
+}
+
+/** 代理订单的成交货款（不含运费）：出售为成交价 × 数量，出租为成交价 × 数量 × 租期 */
+function dealGoodsAmount(o: RentOrder | SaleOrder) {
+  return o.kind === "rent"
+    ? o.unitPrice * o.quantity * rentDays(o)
+    : o.unitPrice * o.quantity;
+}
+
+/**
+ * 服务商代理收益：
+ * 加价模式 = (对外价 − 底价) × 数量 (× 租期)；
+ * 服务费模式 = 成交货款 × 服务费率。
+ */
 export function providerGain(o: RentOrder | SaleOrder) {
+  if (!o.provider && !o.basePrice) return 0;
+  if (isServiceFeeOrder(o)) {
+    return Math.round(dealGoodsAmount(o) * (o.serviceFeeRate ?? 0)) / 100;
+  }
   if (!o.basePrice) return 0;
   const diff = o.unitPrice - o.basePrice;
   return o.kind === "rent"
@@ -705,9 +736,17 @@ export function providerGain(o: RentOrder | SaleOrder) {
     : diff * o.quantity;
 }
 
-/** 服务商应付委托商家的货款（按商家底价） */
+/** 服务商结算给委托商家的货款：加价模式按底价计，服务费模式为成交货款扣除服务费 */
 export function sellerGoodsAmount(o: SaleOrder) {
+  if (isServiceFeeOrder(o)) return dealGoodsAmount(o) - providerGain(o);
   return (o.basePrice ?? o.unitPrice) * o.quantity;
+}
+
+/** 列表 / 详情中「底价」位置的说明：服务费模式显示费率而非底价 */
+export function providerBaseLabel(o: RentOrder | SaleOrder, fmt: (n: number) => string) {
+  return isServiceFeeOrder(o)
+    ? `原价上架 · 服务费 ${o.serviceFeeRate ?? 0}%`
+    : `底价 ${fmt(o.basePrice ?? 0)}`;
 }
 
 /** 服务商应付委托商家合计 = 底价货款 + 转付运费 */
@@ -1006,7 +1045,9 @@ export const rentOrdersData: RentOrder[] = [
     provider: DEMO.provider,
     providerShopId: "SPS20240315001",
     buyer: P.dingli,
-    basePrice: 1.2,
+    basePrice: 1.5,
+    feeMode: "serviceFee",
+    serviceFeeRate: 10,
     unitPrice: 1.5,
     deposit: 180,
     freight: 6500,
@@ -1040,7 +1081,7 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-10-28 10:00",
         label: "服务商接受出价 ¥1.5/片/天，订单成交",
         by: "服务商",
-        note: "商家底价 ¥1.2/片/天",
+        note: "按委托价原价上架 ¥1.5/片/天，服务费率 10%",
       },
       {
         at: "2024-10-28 11:30",
@@ -3829,7 +3870,9 @@ export const saleOrdersData: SaleOrder[] = [
     provider: DEMO.provider,
     providerShopId: "SPS20240315001",
     buyer: P.scg4,
-    basePrice: 18,
+    basePrice: 21,
+    feeMode: "serviceFee",
+    serviceFeeRate: 8,
     unitPrice: 21,
     freight: 2800,
     address: ADDR.hangzhou,
@@ -3861,7 +3904,7 @@ export const saleOrdersData: SaleOrder[] = [
         at: "2024-10-30 11:00",
         label: "服务商确认订单，货到付款",
         by: "服务商",
-        note: "成交价 ¥21/根，商家底价 ¥18/根",
+        note: "按委托价原价上架成交 ¥21/根，服务费率 8%",
       },
       {
         at: "2024-10-30 15:30",

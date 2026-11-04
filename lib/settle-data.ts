@@ -359,7 +359,10 @@ function rawBillsFor(role: OrderRole): Bill[] {
         due: ss.settleDue,
         createdAt: ss.createdAt,
         updatedAt: ss.settledAt ?? ss.confirmedAt ?? ss.createdAt,
-        note: `底价货款 ¥${ss.goodsAmount.toLocaleString()} + 转付运费 ¥${ss.freight.toLocaleString()}；服务商留存服务费 ¥${ss.serviceFee.toLocaleString()}`,
+        note:
+          o.feeMode === "serviceFee"
+            ? `成交货款扣除 ${o.serviceFeeRate ?? 0}% 服务费后 ¥${ss.goodsAmount.toLocaleString()} + 转付运费 ¥${ss.freight.toLocaleString()}；服务商收取服务费 ¥${ss.serviceFee.toLocaleString()}`
+            : `底价货款 ¥${ss.goodsAmount.toLocaleString()} + 转付运费 ¥${ss.freight.toLocaleString()}；服务商留存服务费 ¥${ss.serviceFee.toLocaleString()}`,
         order: o,
       });
     }

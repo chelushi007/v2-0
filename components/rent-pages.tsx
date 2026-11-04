@@ -52,6 +52,8 @@ import {
   pendingPayment,
   rentAmount,
   rentDays,
+  isServiceFeeOrder,
+  providerGain,
   rentInTransitShipments,
   rentReceivedQty,
   rentReceivedShipments,
@@ -656,7 +658,7 @@ export function RentContractConfirmPage({
             <InfoGrid
               rows={[
                 ["合同模板", template.name],
-                ["签署方式", offline ? "线下纸质签" : "线上电子签"],
+                ["��署方式", offline ? "线下纸质签" : "线上电子签"],
                 ["出租方（乙方）", o.provider ?? o.seller],
                 ["承租方（甲方）", o.buyer],
                 ["租期", `${o.startDate} ~ ${o.dueDate}（${days} 天）`],
@@ -1421,10 +1423,11 @@ export function RentSellerSettlePage({
 }) {
   const ss = o.sellerSettle;
   const days = rentDays(o);
+  const byFee = isServiceFeeOrder(o);
   const base = o.basePrice ?? o.unitPrice;
-  const baseRent = base * o.quantity * days;
   const dealRent = o.unitPrice * o.quantity * days;
-  const fee = dealRent - baseRent;
+  const fee = providerGain(o);
+  const baseRent = dealRent - fee;
   const payableCalc = baseRent + o.freight;
   const diff = ss ? ss.payable - payableCalc : 0;
   const latest = o.statements?.[o.statements.length - 1];
@@ -1445,7 +1448,9 @@ export function RentSellerSettlePage({
             title="双边结算总览"
             extra={
               <span className="text-xs text-muted-foreground">
-                承租方按成交价付租金给服务商，服务商按商家底价结算给委托方
+                {byFee
+                  ? `承租方按成交价付租金给服务商，服务商扣除 ${o.serviceFeeRate ?? 0}% 服务费后结算给委托方`
+                  : "承租方按成交价付租金给服务商，服务商按商家底价结算给委托方"}
               </span>
             }
           >
@@ -1464,14 +1469,20 @@ export function RentSellerSettlePage({
                 <span className="text-xs text-emerald-700">服务商留存服务费</span>
                 <span className="text-lg font-semibold tabular-nums text-emerald-700">{fmtMoney(fee)}</span>
                 <span className="text-xs text-muted-foreground">
-                  （成交价 − 底价）× 数量 × 天数
+                  {byFee
+                    ? `成交租金 ${fmtMoney(dealRent)} × 服务费率 ${o.serviceFeeRate ?? 0}%`
+                    : "（成交价 − 底价）× 数量 × 天数"}
                 </span>
               </div>
               <div className="flex flex-col gap-1 rounded border border-violet-200 bg-violet-50/60 px-4 py-3">
-                <span className="text-xs text-violet-700">应付委托商家（底价）</span>
+                <span className="text-xs text-violet-700">
+                  {byFee ? "应付委托商家（扣除服务费）" : "应付委托商家（底价）"}
+                </span>
                 <span className="text-lg font-semibold tabular-nums">{fmtMoney(payableCalc)}</span>
                 <span className="text-xs text-muted-foreground">
-                  {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(base)} × {days} 天 + 转付运费 {fmtMoney(o.freight)}
+                  {byFee
+                    ? `成交租金 ${fmtMoney(dealRent)} − 服务费 ${fmtMoney(fee)} + 转付运费 ${fmtMoney(o.freight)}`
+                    : `${o.quantity.toLocaleString()} ${o.goods.unit} × ${fmtRate(base)} × ${days} 天 + 转付运费 ${fmtMoney(o.freight)}`}
                 </span>
               </div>
             </div>
@@ -1503,7 +1514,7 @@ export function RentSellerSettlePage({
                 <div className="overflow-hidden rounded border border-border text-sm">
                   <div className="flex items-center justify-between px-4 py-2.5">
                     <span>
-                      底价租金
+                      {byFee ? "扣费后租金" : "底价租金"}
                       <span className="ml-2 text-xs text-muted-foreground">
                         商家结算单 {fmtMoney(ss.goodsAmount)} · 系统核算 {fmtMoney(baseRent)}
                       </span>
@@ -2831,7 +2842,7 @@ export function RentReceivePage({
               </div>
               {pending.length === 0 && (
                 <p className="border-t border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                  当前没有在途批次，待商家发出下一批后再签收
+                  当前没有���途批次，待商家发出下一批后再签收
                 </p>
               )}
               {pending.map((s) => {

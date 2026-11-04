@@ -88,7 +88,7 @@ export const menuTree: MenuNode[] = [
         id: 'provider-goods',
         label: '商品管理',
         emphasized: true,
-        description: '受理商家委托的商品并选择受理店铺，在底价基础上加价、以店铺名义上架代为出售与出租',
+        description: '受理商家委托的商品并选择受理店铺，按约定加价或按原价上架收取服务费，以店铺名义代为出售与出租',
       },
       ...workbenchCommon('provider', '服务商'),
     ],

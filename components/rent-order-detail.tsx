@@ -20,6 +20,7 @@ import {
   depositTotal,
   fmtMoney,
   overdueDays,
+  providerBaseLabel,
   providerGain,
   rentAmount,
   rentDays,
@@ -144,7 +145,7 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
               </span>
             )}
             {role === "provider" && o.basePrice !== undefined && (
-              <span className="text-xs text-muted-foreground">底价 {fmtRate(o.basePrice)}</span>
+              <span className="text-xs text-muted-foreground">{providerBaseLabel(o, fmtRate)}</span>
             )}
           </span>
           <span className="text-right text-xs text-muted-foreground">{taxLabel(o.goods.taxRate)}</span>
