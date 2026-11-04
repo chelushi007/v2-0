@@ -244,34 +244,13 @@ export const portalShops: PortalShop[] = [
   { name: "南京周转材料处置店", kind: "委托", location: "江苏南京", goodsCount: 15, dealCount: 96, rating: 4.6, main: "退场物资处置" },
 ];
 
-/** 左侧分类导航：一级分类 + 热门子类 */
 export const portalCategories = [
-  { code: "0000390905", name: "模板类", subs: ["铝合金模板", "箱梁模板"], count: 128 },
-  { code: "0000410102", name: "支护类", subs: ["钢板桩", "格构柱"], count: 64 },
-  { code: "0000410101", name: "支架类", subs: ["抱箍", "钢管", "扣件"], count: 96 },
-  { code: "0000410105", name: "贝雷类", subs: ["贝雷片", "贝雷销"], count: 22 },
-  { code: "0000120401", name: "轨道类", subs: ["钢轨", "鱼尾板", "道岔"], count: 15 },
-  { code: "0000120311", name: "型钢类", subs: ["工字钢", "H型钢", "C型钢"], count: 74 },
-  { code: "0000130601", name: "隧道工装类", subs: ["装药台车", "二衬台"], count: 12 },
-  { code: "0000130701", name: "造桥机类", subs: ["铁路智能架梁造桥机"], count: 6 },
-  { code: "0000150101", name: "电力电缆类", subs: ["钢芯电缆", "铝芯"], count: 40 },
-  { code: "0000410110", name: "临建类", subs: ["箱式房", "岗亭", "围挡"], count: 18 },
-  { code: "0000210101", name: "其他材料", subs: ["走道板", "防护栏杆"], count: 52 },
-];
-
-/** 特色专区：限时特惠 / 专题货源，按参考布局排成 5 格 */
-export const portalFeatures = [
-  { id: "f1", title: "铝合金模板 · 千平项目直租专场", sub: "日租低至 ¥1.3/㎡", image: "/images/goods-aluminum-formwork.png", goodsId: "G-R-001" },
-  { id: "f2", title: "盘扣脚手架 · 现货 6 万米", sub: "免租期 7 天", image: "/images/goods-ringlock.png", goodsId: "G-R-002" },
-  { id: "f3", title: "钢支撑 · 基坑支护整体方案", sub: "含进出场运输", image: "/images/goods-steel-strut.png", goodsId: "G-R-003" },
-  { id: "f4", title: "竹胶板 · 工厂直发", sub: "满 500 张 95 折", image: "/images/goods-bamboo-plywood.png", goodsId: "G-S-001" },
-  { id: "f5", title: "安全密目网 · 消防阻燃", sub: "当日发货", image: "/images/goods-safety-net.png", goodsId: "G-S-003" },
-];
-
-/** 首屏轮播 */
-export const portalBanners = [
-  { id: "b1", image: "/images/portal-banner-main.png", title: "直购直租", sub: "项目周转物资集采商城" },
-  { id: "b2", image: "/images/portal-banner-promo.png", title: "工程建材一站式集采", sub: "直通央企项目好货源" },
+  { code: "0000390905", name: "模板体系", count: 128 },
+  { code: "0000410101", name: "脚手架 · 支撑", count: 96 },
+  { code: "0000120311", name: "钢材 · 型材", count: 74 },
+  { code: "0000210101", name: "安全防护", count: 52 },
+  { code: "0000130501", name: "机械设备", count: 31 },
+  { code: "0000410110", name: "临建 · 板房", count: 18 },
 ];
 
 /** 进货单条目（买/租方在门户挑选、尚未下单的商品） */

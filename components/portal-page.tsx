@@ -3,30 +3,19 @@
 import { useMemo, useState } from 'react'
 import Image from 'next/image'
 import {
-  Anchor,
   ArrowRight,
   BadgeCheck,
   ChevronRight,
   ClipboardList,
-  Columns3,
-  Construction,
   FileSignature,
-  Grid2x2,
   Handshake,
-  Heart,
-  Home as HomeIcon,
-  Landmark,
-  Layers,
-  LayoutGrid,
   MapPin,
-  Mountain,
   Package,
+  Receipt,
   Search,
   ShoppingCart,
   Store,
-  TrainTrack,
   Trash2,
-  Zap,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -34,11 +23,10 @@ import { DialogField, DialogInput, Modal, PRIMARY_BTN } from '@/components/goods
 import {
   fmtCny,
   initialPurchaseList,
-  portalBanners,
   portalCategories,
-  portalFeatures,
   portalGoods,
   portalShops,
+  portalStats,
   priceUnit,
   type PortalBiz,
   type PortalGoods,
@@ -101,6 +89,8 @@ export function PortalPage({
     <div className="flex min-h-full flex-col bg-[#f0f2f5]">
       <PortalHeader
         purchaseCount={purchase.length}
+        keyword={keyword}
+        onKeyword={setKeyword}
         active={view.kind === 'purchase' ? 'purchase' : biz}
         onNav={(b) => {
           setBiz(b)
@@ -117,8 +107,6 @@ export function PortalPage({
             goods={goods}
             biz={biz}
             onBiz={setBiz}
-            keyword={keyword}
-            onKeyword={setKeyword}
             purchaseCount={purchase.length}
             bargainCount={bargains.length}
             onOpenGoods={(id) => setView({ kind: 'detail', id })}
@@ -184,6 +172,8 @@ export function PortalPage({
 
 function PortalHeader({
   purchaseCount,
+  keyword,
+  onKeyword,
   active,
   onNav,
   onPurchase,
@@ -191,6 +181,8 @@ function PortalHeader({
   onEnter,
 }: {
   purchaseCount: number
+  keyword: string
+  onKeyword: (v: string) => void
   active: BizFilter | 'purchase'
   onNav: (b: BizFilter) => void
   onPurchase: () => void
@@ -226,7 +218,17 @@ function PortalHeader({
             </button>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-1">
+        <label className="ml-auto hidden h-9 w-64 items-center gap-2 rounded border border-border bg-background px-3 text-sm focus-within:border-[#1890ff] lg:flex">
+          <Search className="size-4 text-muted-foreground" aria-hidden />
+          <input
+            value={keyword}
+            onChange={(e) => onKeyword(e.target.value)}
+            placeholder="搜索商品、规格或店铺"
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-xs"
+            aria-label="搜索商品"
+          />
+        </label>
+        <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" onClick={onOrders} className="text-muted-foreground">
             <ClipboardList data-icon="inline-start" />
             我的订单
@@ -259,8 +261,6 @@ function Home({
   goods,
   biz,
   onBiz,
-  keyword,
-  onKeyword,
   purchaseCount,
   bargainCount,
   onOpenGoods,
@@ -270,40 +270,90 @@ function Home({
   goods: PortalGoods[]
   biz: BizFilter
   onBiz: (b: BizFilter) => void
-  keyword: string
-  onKeyword: (v: string) => void
   purchaseCount: number
   bargainCount: number
   onOpenGoods: (id: string) => void
   onPurchase: () => void
   onOpenWorkbench: (role: RoleId, menuId: string) => void
 }) {
+  const quick = [
+    { icon: ClipboardList, label: '我的订单', desc: `待付款 2 · 待收货 1${bargainCount ? ` · 议价中 ${bargainCount}` : ''}`, onClick: () => onOpenWorkbench('buyer', 'buyer-orders') },
+    { icon: ShoppingCart, label: '我的进货单', desc: `${purchaseCount} 件待下单商品`, onClick: onPurchase },
+    { icon: FileSignature, label: '我的合同', desc: '1 份待签署', onClick: () => onOpenWorkbench('buyer', 'buyer-contract') },
+    { icon: Receipt, label: '结算账单', desc: '本月待付 ¥86,400', onClick: () => onOpenWorkbench('buyer', 'buyer-settle') },
+  ]
+
   return (
     <>
-      {/* 首屏：分类导航 | 搜索 + 轮播 | 个人面板 */}
-      <section className="grid gap-4 lg:grid-cols-[220px_1fr_300px]">
-        <CategoryNav onPick={(k) => onKeyword(k)} />
-        <div className="flex min-w-0 flex-col gap-4">
-          <SearchBar biz={biz} onBiz={onBiz} keyword={keyword} onKeyword={onKeyword} />
-          <BannerCarousel />
+      {/* 首屏：平台价值 + 开通店铺引导 */}
+      <section className="grid gap-4 lg:grid-cols-[1fr_360px]">
+        <div className="flex flex-col justify-between gap-6 rounded-md bg-[#1f2d3d] p-8 text-white">
+          <div className="flex flex-col gap-3">
+            <span className="w-fit rounded-sm bg-white/10 px-2 py-0.5 text-xs text-white/80">建筑周转物资 · 租赁与销售</span>
+            <h1 className="text-balance text-2xl font-semibold leading-snug md:text-3xl">
+              模板、脚手架、钢支撑
+              <br />
+              在线询价、议价、签约、结算一站完成
+            </h1>
+            <p className="max-w-lg text-pretty text-sm leading-relaxed text-white/70">
+              商家自营与委托代理商品统一展示，支持在线议价与合同签署；押金由平台托管、归还后原路退回。
+            </p>
+          </div>
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {[
+              ['入驻店铺', portalStats.shops],
+              ['在售在租商品', portalStats.goods],
+              ['累计成交', portalStats.deals],
+              ['累计交易额', portalStats.gmv],
+            ].map(([k, v]) => (
+              <div key={k} className="flex flex-col gap-0.5">
+                <dt className="text-xs text-white/60">{k}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-        <UserPanel purchaseCount={purchaseCount} bargainCount={bargainCount} onPurchase={onPurchase} onOpenWorkbench={onOpenWorkbench} />
+
+        <OpenShopGuide onOpen={() => onOpenWorkbench('seller', 'seller-shop')} />
       </section>
 
-      {/* 特色专区 */}
-      <section className="flex flex-col gap-5">
-        <SectionTitle title="特色专区" sub="建材限时特惠 · 直享专属底价" />
-        <FeatureGrid onOpenGoods={onOpenGoods} />
+      {/* 快捷入口 */}
+      <section aria-label="快捷入口" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {quick.map((q) => (
+          <button
+            key={q.label}
+            type="button"
+            onClick={q.onClick}
+            className="flex items-center gap-3 rounded-md border border-border bg-card p-4 text-left transition-colors hover:border-[#1890ff]"
+          >
+            <div className="flex size-10 shrink-0 items-center justify-center rounded bg-[#1890ff]/10 text-[#1890ff]">
+              <q.icon className="size-5" aria-hidden />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{q.label}</p>
+              <p className="truncate text-xs text-muted-foreground">{q.desc}</p>
+            </div>
+            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+          </button>
+        ))}
       </section>
 
-      {/* 热门商品 */}
-      <section className="flex flex-col gap-5">
-        <SectionTitle title="热门商品" sub="爆款现货充足 · 采购高效省心" />
+      {/* 分类 */}
+      <section className="rounded-md border border-border bg-card p-4">
+        <div className="flex flex-wrap gap-2">
+          {portalCategories.map((c) => (
+            <span key={c.code} className="flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-sm hover:border-[#1890ff] hover:text-[#1890ff]">
+              {c.name}
+              <span className="text-xs text-muted-foreground">{c.count}</span>
+            </span>
+          ))}
+        </div>
+      </section>
+
+      {/* 商品列表 */}
+      <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            {biz === 'rent' ? '租赁专区' : biz === 'sale' ? '出售专区' : '全部商品'} · 共 {goods.length} 件
-            {keyword.trim() && <span>，关键词「{keyword.trim()}」</span>}
-          </p>
+          <h2 className="text-lg font-semibold">{biz === 'rent' ? '租赁专区' : biz === 'sale' ? '出售专区' : '热门商品'}</h2>
           <div role="tablist" className="flex items-center gap-1 rounded border border-border bg-card p-0.5 text-sm">
             {(
               [
@@ -328,7 +378,7 @@ function Home({
         {goods.length === 0 ? (
           <div className="rounded-md border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">没有匹配的商品</div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {goods.map((g) => (
               <GoodsCard key={g.id} goods={g} onClick={() => onOpenGoods(g.id)} />
             ))}
@@ -336,18 +386,9 @@ function Home({
         )}
       </section>
 
-      {/* 推广横幅 */}
-      <section className="relative aspect-[6/1] min-h-[120px] w-full overflow-hidden rounded-md">
-        <Image src="/images/portal-banner-promo.png" alt="" fill sizes="(min-width: 1152px) 1152px, 100vw" className="object-cover" />
-        <div className="absolute inset-0 flex flex-col justify-center gap-1 bg-gradient-to-r from-[#0b2a5b]/80 via-[#0b2a5b]/40 to-transparent px-8 text-white">
-          <span className="text-sm text-white/80">租售店铺 · 平台托管交易</span>
-          <h2 className="text-balance text-xl font-semibold md:text-2xl">工程周转物资一站式集采 · 直通央企项目好货源</h2>
-        </div>
-      </section>
-
       {/* 优选店铺 */}
-      <section className="flex flex-col gap-5">
-        <SectionTitle title="优选店铺" sub="资质已审核 · 平台认证商家" />
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">优选店铺</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {portalShops.map((s) => (
             <div key={s.name} className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
@@ -378,178 +419,42 @@ function Home({
   )
 }
 
-function SectionTitle({ title, sub }: { title: string; sub: string }) {
-  return (
-    <div className="flex flex-col items-center gap-1">
-      <div className="flex w-full items-center gap-4">
-        <span className="h-px flex-1 bg-gradient-to-l from-[#1890ff] to-transparent" aria-hidden />
-        <h2 className="text-xl font-semibold tracking-wide">{title}</h2>
-        <span className="h-px flex-1 bg-gradient-to-r from-[#1890ff] to-transparent" aria-hidden />
-      </div>
-      <p className="text-sm text-muted-foreground">{sub}</p>
-    </div>
-  )
-}
-
-const categoryIcons = [LayoutGrid, Anchor, Construction, Layers, TrainTrack, Columns3, Mountain, Landmark, Zap, HomeIcon, Grid2x2]
-
-function CategoryNav({ onPick }: { onPick: (keyword: string) => void }) {
-  return (
-    <nav aria-label="物资分类" className="hidden rounded-md border border-border bg-card py-2 lg:block">
-      <ul className="flex flex-col">
-        {portalCategories.map((c, i) => {
-          const Icon = categoryIcons[i % categoryIcons.length]
-          return (
-            <li key={c.code}>
-              <button type="button" onClick={() => onPick(c.subs[0])} className="group flex w-full items-center gap-2 px-4 py-2 text-left hover:bg-[#1890ff]/5">
-                <Icon className="size-4 shrink-0 text-muted-foreground group-hover:text-[#1890ff]" aria-hidden />
-                <span className="shrink-0 text-sm font-medium group-hover:text-[#1890ff]">{c.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{c.subs.join(' / ')}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </nav>
-  )
-}
-
-function SearchBar({ biz, onBiz, keyword, onKeyword }: { biz: BizFilter; onBiz: (b: BizFilter) => void; keyword: string; onKeyword: (v: string) => void }) {
-  return (
-    <form role="search" onSubmit={(e) => e.preventDefault()} className="flex h-12 items-stretch overflow-hidden rounded-md border border-[#1890ff] bg-card">
-      <label className="flex items-center border-r border-border bg-muted/40 pl-3 pr-2 text-sm">
-        <span className="sr-only">交易方式</span>
-        <select value={biz} onChange={(e) => onBiz(e.target.value as BizFilter)} className="bg-transparent pr-1 outline-none">
-          <option value="all">直购直租</option>
-          <option value="rent">直租</option>
-          <option value="sale">直购</option>
-        </select>
-      </label>
-      <input
-        value={keyword}
-        onChange={(e) => onKeyword(e.target.value)}
-        placeholder="请输入您要搜索的商品、规格或店铺"
-        aria-label="搜索商品"
-        className="min-w-0 flex-1 bg-transparent px-4 text-sm outline-none placeholder:text-muted-foreground/70"
-      />
-      <button type="submit" className="flex w-24 items-center justify-center bg-[#1890ff] text-white hover:bg-[#1890ff]/90" aria-label="搜索">
-        <Search className="size-5" aria-hidden />
-      </button>
-    </form>
-  )
-}
-
-function BannerCarousel() {
-  const [idx, setIdx] = useState(0)
-  const b = portalBanners[idx]
-  return (
-    <div className="relative aspect-[21/9] w-full overflow-hidden rounded-md bg-muted">
-      <Image key={b.id} src={b.image} alt="" fill priority sizes="(min-width: 1024px) 600px, 100vw" className="object-cover" />
-      <div className="absolute inset-0 flex flex-col justify-center gap-2 bg-gradient-to-r from-[#0b2a5b]/70 via-[#0b2a5b]/20 to-transparent px-8 text-white">
-        <h1 className="text-3xl font-semibold tracking-wide md:text-4xl">{b.title}</h1>
-        <p className="text-base text-white/85 md:text-lg">{b.sub}</p>
-      </div>
-      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5" role="tablist" aria-label="轮播">
-        {portalBanners.map((x, i) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            aria-selected={i === idx}
-            aria-label={`第 ${i + 1} 张`}
-            onClick={() => setIdx(i)}
-            className={cn('h-1.5 rounded-full transition-all', i === idx ? 'w-6 bg-white' : 'w-1.5 bg-white/50')}
-          />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function UserPanel({
-  purchaseCount,
-  bargainCount,
-  onPurchase,
-  onOpenWorkbench,
-}: {
-  purchaseCount: number
-  bargainCount: number
-  onPurchase: () => void
-  onOpenWorkbench: (role: RoleId, menuId: string) => void
-}) {
-  const entries = [
-    { icon: Heart, label: '我的收藏', desc: '关注的商品', onClick: onPurchase },
-    { icon: Store, label: '关注店铺', desc: '常用供应商', onClick: () => onOpenWorkbench('buyer', 'buyer-orders') },
-    { icon: FileSignature, label: '我的合同', desc: '1 份待签署', onClick: () => onOpenWorkbench('buyer', 'buyer-contract') },
-    { icon: ClipboardList, label: '我的订单', desc: bargainCount ? `议价中 ${bargainCount}` : '待付款 2 · 待收货 1', onClick: () => onOpenWorkbench('buyer', 'buyer-orders') },
+function OpenShopGuide({ onOpen }: { onOpen: () => void }) {
+  const steps = [
+    ['提交资质', '营业执照、经营范围、联系人'],
+    ['平台审核', '1 个工作日内完成'],
+    ['发布商品', '出租 / 出售商品上架即可成交'],
   ]
   return (
-    <aside className="flex flex-col gap-3">
-      <button type="button" onClick={onPurchase} className="flex items-center gap-3 rounded-md border border-border bg-card px-4 py-3 text-left transition-colors hover:border-[#1890ff]">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#1890ff]/10 text-[#1890ff]">
-          <ShoppingCart className="size-5" aria-hidden />
+    <aside className="flex flex-col gap-4 rounded-md border border-border bg-card p-5">
+      <div className="flex items-start gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded bg-[#1890ff]/10 text-[#1890ff]">
+          <Store className="size-5" aria-hidden />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-base font-semibold">我的进货单</p>
-          <p className="text-xs text-muted-foreground">待下单 / 议价中的商品</p>
+        <div>
+          <h2 className="text-base font-semibold">开通店铺，闲置物资变收益</h2>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">面向施工单位、租赁商与物资公司，免费开店，按成交收取服务费。</p>
         </div>
-        <span className="text-3xl font-semibold text-[#1890ff] tabular-nums">{purchaseCount}</span>
-      </button>
-
-      <div className="grid grid-cols-2 gap-3">
-        {entries.map((e) => (
-          <button key={e.label} type="button" onClick={e.onClick} className="flex flex-col items-center gap-1.5 rounded-md border border-border bg-card px-3 py-4 text-center transition-colors hover:border-[#1890ff]">
-            <e.icon className="size-6 text-[#1890ff]" aria-hidden />
-            <span className="text-sm font-medium">{e.label}</span>
-            <span className="truncate text-xs text-muted-foreground">{e.desc}</span>
-          </button>
+      </div>
+      <ol className="flex flex-col gap-3">
+        {steps.map(([t, d], i) => (
+          <li key={t} className="flex items-start gap-3">
+            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1890ff] text-[11px] font-medium text-white">{i + 1}</span>
+            <div>
+              <p className="text-sm font-medium">{t}</p>
+              <p className="text-xs text-muted-foreground">{d}</p>
+            </div>
+          </li>
         ))}
-      </div>
-
-      <OpenShopGuide onOpen={() => onOpenWorkbench('seller', 'seller-shop')} />
+      </ol>
+      <Button className={PRIMARY_BTN} onClick={onOpen}>
+        免费开通店铺
+        <ArrowRight data-icon="inline-end" />
+      </Button>
+      <button type="button" onClick={onOpen} className="text-center text-xs text-muted-foreground hover:text-[#1890ff]">
+        已有店铺？进入商家工作台
+      </button>
     </aside>
-  )
-}
-
-function OpenShopGuide({ onOpen }: { onOpen: () => void }) {
-  return (
-    <div className="relative flex-1 overflow-hidden rounded-md border border-border bg-card">
-      <div className="absolute inset-y-0 right-0 w-1/2">
-        <Image src="/images/portal-shop-entry.png" alt="" fill sizes="150px" className="object-cover object-left" />
-        <div className="absolute inset-0 bg-gradient-to-r from-card to-transparent" aria-hidden />
-      </div>
-      <div className="relative flex h-full min-h-[150px] flex-col justify-center gap-1.5 p-5">
-        <h2 className="text-lg font-semibold">店铺入驻</h2>
-        <p className="text-xs text-muted-foreground">免费开店 · 集采客源全覆盖</p>
-        <p className="text-xs text-muted-foreground">提交资质 → 平台审核 → 发布商品</p>
-        <Button size="sm" variant="outline" onClick={onOpen} className="mt-2 w-fit border-[#1890ff] text-[#1890ff] hover:bg-[#1890ff]/5 hover:text-[#1890ff]">
-          立即入驻
-          <ChevronRight data-icon="inline-end" />
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-function FeatureGrid({ onOpenGoods }: { onOpenGoods: (id: string) => void }) {
-  const [f1, f2, f3, f4, f5] = portalFeatures
-  const tile = (f: (typeof portalFeatures)[number], className: string, sizes: string) => (
-    <button key={f.id} type="button" onClick={() => onOpenGoods(f.goodsId)} className={cn('group relative overflow-hidden rounded-md bg-muted text-left', className)}>
-      <Image src={f.image} alt="" fill sizes={sizes} className="object-cover transition-transform duration-300 group-hover:scale-105" />
-      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-gradient-to-t from-black/70 to-transparent px-4 pb-3 pt-10 text-white">
-        <span className="text-sm font-medium">{f.title}</span>
-        <span className="text-xs text-white/80">{f.sub}</span>
-      </div>
-    </button>
-  )
-  return (
-    <div className="grid auto-rows-[200px] grid-cols-2 gap-3 lg:grid-cols-4">
-      {tile(f1, 'row-span-2', '(min-width:1024px) 280px, 50vw')}
-      {tile(f2, 'row-span-2', '(min-width:1024px) 280px, 50vw')}
-      {tile(f3, 'col-span-2', '(min-width:1024px) 570px, 100vw')}
-      {tile(f4, '', '(min-width:1024px) 280px, 50vw')}
-      {tile(f5, '', '(min-width:1024px) 280px, 50vw')}
-    </div>
   )
 }
 
