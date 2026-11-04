@@ -10,20 +10,27 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
   {
     id: `${prefix}-orders`,
     label: '订单管理',
-    description: `${role}查看与处理所有租赁、销售订单`,
+    description: `${role}查看与处理所有销售、租赁订单`,
     children: [
-      { id: `${prefix}-orders-rent`, label: '租赁订单', description: '租赁类订单列表、状态流转与归还处理' },
       { id: `${prefix}-orders-sale`, label: '销售订单', description: '销售类订单列表、发货与签收' },
+      { id: `${prefix}-orders-rent`, label: '租赁订单', description: '租赁类订单列表、状态流转与归还处理' },
     ],
   },
   {
     id: `${prefix}-settle`,
     label: '结算管理',
-    description: `${role}的结算单、账单明细与资金往来`,
+    description: `${role}的应收应付概览、待处理结算单与最近资金流水`,
     children: [
-      { id: `${prefix}-settle-bill`, label: '结算单', description: '按周期生成的结算单列表与确认' },
-      { id: `${prefix}-settle-detail`, label: '账单明细', description: '每笔收支、押金、租金明细' },
-      { id: `${prefix}-settle-account`, label: '账户与提现', description: '账户余额、提现申请与记录' },
+      {
+        id: `${prefix}-settle-bill`,
+        label: '结算单',
+        description: '订单对账单、押金与代理结算单的跟踪：按类型 / 方向 / 状态查询，逾期提醒，跳转订单处理',
+      },
+      {
+        id: `${prefix}-settle-detail`,
+        label: '账单明细',
+        description: '每笔货款、租金、押金、退押金、代理货款的资金流水，按科目与收支方向查询、导出',
+      },
     ],
   },
   {
@@ -70,12 +77,18 @@ export const menuTree: MenuNode[] = [
     id: 'provider',
     label: '用户工作台-服务商',
     children: [
-      { id: 'provider-dashboard', label: '我的工作台', description: '服务商概览：受托商品、服务订单、佣金结算' },
+      { id: 'provider-dashboard', label: '我的工作台', description: '服务商概览：店铺、受托商品、服务订单、佣金结算' },
+      {
+        id: 'provider-shop',
+        label: '店铺管理',
+        emphasized: true,
+        description: '服务商店铺列表、新增店铺、服务方式 / 受理类目 / 服务区域维护与开通 / 关闭；受托商品挂在店铺下上架',
+      },
       {
         id: 'provider-goods',
         label: '商品管理',
         emphasized: true,
-        description: '受理商家委托的商品，在底价基础上加价上架、代为出售与出租',
+        description: '受理商家委托的商品并选择受理店铺，按约定加价或按原价上架收取服务费，以店铺名义代为出售与出租',
       },
       ...workbenchCommon('provider', '服务商'),
     ],
@@ -84,12 +97,30 @@ export const menuTree: MenuNode[] = [
     id: 'ops',
     label: '运营工作台',
     children: [
-      { id: 'ops-dashboard', label: '运营概览', description: '平台整体 GMV、店铺数、订单与用户趋势' },
-      { id: 'ops-users', label: '用户管理', description: '商家、买/租方、服务商账号管理与权限' },
-      { id: 'ops-audit-shop', label: '店铺审核', description: '店铺入驻与资质审核' },
-      { id: 'ops-audit-goods', label: '商品审核', description: '商品发布与变更审核' },
-      { id: 'ops-orders', label: '订单监控', description: '全平台订单、纠纷与异常监控' },
-      { id: 'ops-settings', label: '系统设置', description: '租售规则、费率、字典与通知配置' },
+      { id: 'ops-dashboard', label: '运营概览', description: '全平台概览：GMV、订单、店铺、商品与服务费趋势，待办审核入口' },
+      {
+        id: 'ops-shop',
+        label: '店铺管理',
+        description: '平台全部店铺的查询与入驻 / 变更审核',
+        children: [
+          { id: 'ops-shop-query', label: '店铺查询', description: '按店铺、所属单位、状态查询全平台店铺，查看店铺档案与经营数据，冻结 / 恢复店铺' },
+          { id: 'ops-shop-audit', label: '店铺审核', description: '商家新开店铺、资质变更的审核：核对营业执照、经营范围与联系人，通过或驳回' },
+        ],
+      },
+      {
+        id: 'ops-goods',
+        label: '商品管理',
+        description: '平台全部商品与上架单的查询与审核',
+        children: [
+          { id: 'ops-goods-query', label: '商品查询', description: '按商品、店铺、业务类型、状态查询全平台在售 / 在租商品，强制下架违规商品' },
+          { id: 'ops-goods-audit', label: '上架审核', description: '商家 / 服务商提交的上架单审核：核对价格、税率、起订量与描述合规性（新增商品无需审核）' },
+        ],
+      },
+      { id: 'ops-orders', label: '订单监控', description: '全平台销售、租赁订单监控：状态分布、超时预警、纠纷与异常订单处理' },
+      { id: 'ops-settle', label: '结算监控', description: '全平台对账单、押金与代理结算单监控：逾期未付、对账争议、确认超时、结清未开票、押金滞留预警与催办' },
+      { id: 'ops-contracts', label: '合同监控', description: '全平台租赁 / 买卖合同监控：成交未发起、签署超时、到期与逾期、线下合同缺文件、续期待处理预警与催办' },
+      { id: 'ops-fee', label: '服务费管理', description: '平台服务费的确认、查询与统计：按订单成交金额 × 费率向收款方收取' },
+      { id: 'ops-system', label: '系统管理', description: '违禁词、服务费率、业务参数、数据字典与系统公告等配置' },
     ],
   },
 ]

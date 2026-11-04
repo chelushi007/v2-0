@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { ActionLink, bizMeta } from "@/components/goods-list";
 import { Select } from "@/components/shop-form-fields";
-import { SaleDetailPage } from "@/components/sale-order-detail";
-import { RentDetailPage } from "@/components/rent-order-detail";
+import { SaleDetailPage, type SaleDetailTab } from "@/components/sale-order-detail";
+import { RentDetailPage, type RentDetailTab } from "@/components/rent-order-detail";
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
@@ -21,17 +21,20 @@ import {
   RentPayPage,
   RentCollectPage,
   RentDepositSettlePage,
+  RentReceivePage,
   RentReconcilePage,
   RentReturnPage,
   RentSellerSettlePage,
   RentShipPage,
   RentStatementConfirmPage,
   RentStatementTag,
+  rentShipmentsOf,
 } from "@/components/rent-pages";
 import {
   SaleContractConfirmPage,
   SalePayPage,
   SaleReceivePage,
+  shipmentsOf as saleShipmentsOf,
   SaleStatementConfirmPage,
 } from "@/components/sale-buyer-pages";
 import {
@@ -76,8 +79,11 @@ import {
   overdueDays,
   ownsOrder,
   payTermOptions,
+  rentInTransitShipments,
+  rentReceivedQty,
   rentShippedQty,
   pendingPayment,
+  providerBaseLabel,
   providerGain,
   providerSettleView,
   rentAmount,
@@ -106,6 +112,11 @@ import {
   type Statement,
   type StatementState,
 } from "@/lib/orders-data";
+import {
+  providerShopById,
+  providerShopName,
+  useProviderShops,
+} from "@/lib/provider-shop-store";
 
 export type OrdersKind = "rent" | "sale";
 
@@ -119,6 +130,7 @@ const RENT_PAGE_KINDS = [
   "payDirect",
   "confirmPaid",
   "ship",
+  "receive",
   "collect",
   "return",
   "depositPay",
@@ -201,6 +213,23 @@ function inRange(date: string, from: string, to: string) {
 
 function sourceOf(o: { provider?: string }) {
   return o.provider ? "服务商代理" : "自营";
+}
+
+/** 服务商视角：成交商品所属的受理店铺 */
+function ProviderShopCell({ shopId }: { shopId?: string }) {
+  const shop = providerShopById(shopId);
+  if (!shop) return <span className="text-xs text-muted-foreground">—</span>;
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="truncate text-xs" title={shop.name}>
+        {shop.name}
+      </span>
+      <span className="text-[11px] text-muted-foreground">
+        {shop.region.city}
+        {shop.status !== "open" ? " · 店铺已停用" : ""}
+      </span>
+    </span>
+  );
 }
 
 /** 对手方：商家 / 服务商看承租(购买)方，买/租方看出租(出售)方 */
@@ -756,23 +785,20 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
       list.push(page("sign", "确认合同", "合同"));
   }
 
-  // 押金：双方签署合同后，承租方缴纳 → 收款方（委托：服务商；自营：商家）确认收讫
+  // 押金：双方签署合同后，承租方在线缴纳；押金仅支持在线支付，到账即自动确认，
+  // 收款方（委托：服务商；自营：商家）无需人工确认 / 登记，只能催缴
   if (s === "toDeposit" && o.contractState === "已签署") {
     const ds = depositStateOf(o);
     if (role === "buyer" && ds === "待缴纳") list.push(page("depositPay", "缴纳押金", "押金"));
-    if (collector) {
-      if (ds === "待确认") list.push(page("depositConfirm", "确认押金", "押金"));
-      if (ds === "待缴纳") {
-        list.push(page("depositConfirm", "登记押金到账", "押金"));
-        list.push({
-          id: "urgeDeposit",
-          group: "押金",
-          label: "催缴押金",
-          instant: true,
-          apply: (x) => withEvent(x, `${by}催促缴纳押金`, by),
-          toast: () => "已发送押金缴纳提醒",
-        });
-      }
+    if (collector && ds === "待缴纳") {
+      list.push({
+        id: "urgeDeposit",
+        group: "押金",
+        label: "催缴押金",
+        instant: true,
+        apply: (x) => withEvent(x, `${by}催促缴纳押金`, by),
+        toast: () => "已发送押金缴纳提醒",
+      });
     }
   }
 
@@ -822,6 +848,72 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
   return list;
 }
 
+/**
+ * 结束订单：已完成的订单各方均可结束（归档）。
+ * 结束仅影响本方后续的售后 / 开票等入口，不改变订单状态与资金往来，
+ * 二次确认文案按角色提示其尚未办结的事项。
+ */
+function closeOrderAction<T extends RentOrder | SaleOrder>(o: T, role: OrderRole): ActionDef<T> {
+  const by = actorOf[role];
+  const rent = o.kind === "rent" ? (o as RentOrder) : null;
+  const depositOpen = rent ? depositStateOf(rent) === "已收讫" : false;
+  const invoiceOpen = o.invoice === "待开票";
+  const settleOpen = Boolean(o.sellerSettle && o.sellerSettle.state !== "已结算");
+  const thing = o.kind === "rent" ? "退租" : "退货";
+  const warns: string[] = [];
+  const counterpart = role === "buyer" ? (o.provider ? "服务商" : "商家") : "买/租方";
+
+  if (role === "seller") {
+    if (invoiceOpen) warns.push("本单发票尚未开具，结束后将不能再从订单发起开票");
+    if (depositOpen) warns.push("押金尚未退还 / 扣除，请先在「押金」环节完成结算");
+    if (o.provider && settleOpen) warns.push("与服务商的代理结算单尚未结清，结束订单不影响结算单继续流转");
+  } else if (role === "buyer") {
+    warns.push(`结束后将不能再对本单申请${thing}，请确认货物已验收无误`);
+    if (invoiceOpen) warns.push(`${counterpart}尚未开具发票，结束后请在「结算管理」中跟进开票`);
+    if (depositOpen) warns.push("押金尚未退回，请在收到退还押金后再结束订单");
+  } else {
+    warns.push(`结束后将不能再受理${counterpart}的${thing}申请`);
+    if (settleOpen) warns.push("与委托商家的代理结算单尚未结清，结束订单不影响结算单继续流转");
+    if (invoiceOpen) warns.push("本单发票尚未开具，结束后将不能再从订单发起开票");
+  }
+
+  const lead =
+    role === "seller"
+      ? "订单将归档至「已完成」，不再出现待办提醒，资金往来以结算管理为准。"
+      : role === "buyer"
+        ? "结束表示您已确认本次交易履约完毕，订单将归档。"
+        : "结束表示代理服务已履约完毕，订单将归档。";
+
+  return {
+    id: "close",
+    group: "合同",
+    label: "结束订单",
+    title: `结束订单 ${o.id}`,
+    confirmLabel: "确认结束",
+    intro: (
+      <div className="flex flex-col gap-2 text-sm">
+        <p className="text-foreground">{lead}</p>
+        {warns.length > 0 && (
+          <ul className="flex list-disc flex-col gap-1 rounded-md bg-amber-50 px-3 py-2 pl-7 text-amber-800 ring-1 ring-amber-200">
+            {warns.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">结束后不可撤销，订单记录与结算单仍可随时查看。</p>
+      </div>
+    ),
+    apply: (x) =>
+      withEvent(
+        { ...x, closed: true, closedBy: by, closedAt: nowStamp() },
+        `${by}结束订单`,
+        by,
+        warns.length > 0 ? `结束时提示：${warns.join("；")}` : undefined,
+      ),
+    toast: () => "订单已结束",
+  };
+}
+
 function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
   const by = actorOf[role];
   const s = o.status;
@@ -841,6 +933,34 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
     ((s === "toReconcile" || s === "unpaid") && o.payTerm === "先款后货");
   if (beforeDelivery) list.push(cancel);
 
+  // 售后（全部退租）：承租方在租赁中发起，由受理方（自营为商家、代理为服务商）响应；
+  // 具体操作在订单详情「售后管理」页签内完成，此处仅声明入口（与销售订单一致）
+  const afterSaleEntry = (id: string, label: string, primary = false): ActionDef<RentOrder> => ({
+    id,
+    group: "售后",
+    label,
+    tone: primary ? "primary" : undefined,
+    instant: true,
+    apply: (x) => x,
+    toast: () => "",
+  });
+  const req = o.afterSale;
+  const respondent: OrderRole = o.provider ? "provider" : "seller";
+  const afterSaleOpen = Boolean(req && (req.state === "待受理" || req.state === "处理中"));
+
+  if (role === "buyer") {
+    if (s === "renting" && !req) list.push(afterSaleEntry("afterSaleApply", "申请退租"));
+    if (req && afterSaleOpen) {
+      if (req.state === "处理中" && !req.returnLogistics)
+        list.push(afterSaleEntry("afterSaleReturn", "填写归还物流", true));
+      else list.push(afterSaleEntry("afterSaleView", "查看售后"));
+    }
+  }
+  if (role === respondent && req && afterSaleOpen) {
+    if (req.state === "待受理") list.push(afterSaleEntry("afterSaleHandle", "受理退租", true));
+    else list.push(afterSaleEntry("afterSaleDone", "确认退租完成", true));
+  }
+
   if (role === "buyer") {
     if (s === "toShip")
       list.push({
@@ -850,18 +970,16 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
         apply: (x) => withEvent(x, "催促发货", by),
         toast: () => "已发送发货提醒",
       });
-    if (s === "shipped")
+    // 确认收货在本地页面（RentReceivePage）中完成，按批次签收；分批出场时在途批次到场即可签收
+    const inTransit = rentInTransitShipments(o).length > 0;
+    if (s === "shipped" || (s === "toShip" && inTransit))
       list.push({
         id: "receive",
-        label: "确认收货",
-        confirmLabel: "确认收货",
-        apply: (x) =>
-          withEvent(
-            { ...x, status: "renting" },
-            "买/租方确认收货，开始计租",
-            by,
-          ),
-        toast: () => "已确认收货",
+        label: s === "shipped" ? "确认收货" : "签收到场批次",
+        tone: "primary",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
       });
     // 申请归还在本地页面（RentReturnPage）中完成，此处仅声明入口
     if (s === "renting")
@@ -929,11 +1047,19 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
       });
     }
   }
+  if (s === "done" && !o.closed) list.push(closeOrderAction(o, role));
   return list;
 }
 
-function RentOrders({ role }: { role: OrderRole }) {
+function RentOrders({
+  role,
+  initialKeyword = "",
+}: {
+  role: OrderRole;
+  initialKeyword?: string;
+}) {
   const own = rentOrdersData.filter((o) => ownsOrder(o, role));
+  const initialFilters = { ...emptyBaseFilters, keyword: initialKeyword };
   const {
     rows,
     dialog,
@@ -946,11 +1072,13 @@ function RentOrders({ role }: { role: OrderRole }) {
     setDialog,
     setDetailId,
   } = useOrderList(own);
-  const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
-  const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
+  const [draft, setDraft] = useState<BaseFilters>(initialFilters);
+  const [applied, setApplied] = useState<BaseFilters>(initialFilters);
   const [termDraft, setTermDraft] = useState("");
   const [termApplied, setTermApplied] = useState("");
   const [status, setStatus] = useState<RentStatus | "">("");
+  /** 打开详情时默认定位的页签：售后操作入口直达「售后管理」 */
+  const [detailTab, setDetailTab] = useState<RentDetailTab>("租赁信息");
   /** 合同 / 对账 / 支付等在本地页面中完成 */
   const [page, setPage] = useState<{ id: string; kind: RentPageKind } | null>(
     null,
@@ -968,6 +1096,7 @@ function RentOrders({ role }: { role: OrderRole }) {
       return false;
     if (f.party && counterpart(o, role) !== f.party) return false;
     if (f.source && sourceOf(o) !== f.source) return false;
+    if (f.shop && providerShopName(o.providerShopId) !== f.shop) return false;
     if (term && o.payTerm !== term) return false;
     if (!inRange(o.createdAt, f.from, f.to)) return false;
     return true;
@@ -977,6 +1106,7 @@ function RentOrders({ role }: { role: OrderRole }) {
   const countOf = (s: RentStatus | "") =>
     s ? base.filter((o) => o.status === s).length : base.length;
   const parties = [...new Set(rows.map((o) => counterpart(o, role)))];
+  const providerShops = useProviderShops();
 
   const n = (...s: RentStatus[]) =>
     rows.filter((o) => s.includes(o.status)).length;
@@ -1094,6 +1224,13 @@ function RentOrders({ role }: { role: OrderRole }) {
       render: (o) => <PartyCell name={o.seller} />,
     },
     {
+      key: "providerShop",
+      label: "受理店铺",
+      width: "minmax(130px,1fr)",
+      roles: ["provider"],
+      render: (o) => <ProviderShopCell shopId={o.providerShopId} />,
+    },
+    {
       key: "lessee",
       label: "承租方",
       width: "minmax(130px,1fr)",
@@ -1114,13 +1251,13 @@ function RentOrders({ role }: { role: OrderRole }) {
     },
     {
       key: "spread",
-      label: "底价 / 对外",
+      label: "对外 / 底价·费率",
       width: "128px",
       roles: ["provider"],
       render: (o) => (
         <MoneyCell
           main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}/${o.goods.unit}/天`}
-          sub={`底价 ¥ ${(o.basePrice ?? 0).toLocaleString("zh-CN", { maximumFractionDigits: 3 })}`}
+          sub={providerBaseLabel(o, (n) => `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}`)}
         />
       ),
     },
@@ -1248,11 +1385,24 @@ function RentOrders({ role }: { role: OrderRole }) {
         <ActionCell
           actions={rentActions(o, role)}
           onAction={(a) => {
+            if (a.id.startsWith("afterSale")) {
+              setDetailTab("售后管理");
+              return setDetailId(o.id);
+            }
             if (RENT_PAGE_KINDS.includes(a.id as RentPageKind))
               return setPage({ id: o.id, kind: a.id as RentPageKind });
             trigger(o, a);
           }}
-          extra={<ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>}
+          extra={
+            <ActionLink
+              onClick={() => {
+                setDetailTab("租赁信息");
+                setDetailId(o.id);
+              }}
+            >
+              详情
+            </ActionLink>
+          }
         />
       ),
     },
@@ -1262,9 +1412,10 @@ function RentOrders({ role }: { role: OrderRole }) {
     return (
       <>
         <RentDetailPage
-          key={detailRow.id}
+          key={`${detailRow.id}-${detailTab}`}
           order={detailRow}
           role={role}
+          initialTab={detailTab}
           onBack={() => setDetailId(null)}
           onChange={commit}
         />
@@ -1284,60 +1435,16 @@ function RentOrders({ role }: { role: OrderRole }) {
           deposit
           onBack={close}
           onSubmit={(v) => {
-            const online = v.method === "在线支付";
+            // 押金仅支持在线支付：到账即自动确认，直接进入下一环节
             const payment: Payment = {
               no: `YJ${pageRow.id.slice(2)}-01`,
               amount: v.amount,
-              method: v.method,
+              method: "在线支付",
               at: nowStamp(),
               ref: v.ref || undefined,
-              voucher: v.voucher,
-              state: online ? "已到账" : "待确认",
+              state: "已到账",
             };
-            const collectorLabel = actorOf[collectorRole(pageRow)];
-            commit(
-              withEvent(
-                {
-                  ...pageRow,
-                  status: online ? afterDeposit(pageRow) : pageRow.status,
-                  depositState: online ? ("已收讫" as const) : ("待确认" as const),
-                  depositPayment: payment,
-                  reconcile:
-                    online && pageRow.payTerm === "先款后货"
-                      ? ("待对账" as const)
-                      : pageRow.reconcile,
-                },
-                online
-                  ? `承租方在线缴纳押金（${v.channel}）${fmtMoney(v.amount)}，押金收讫，订单转${
-                      pageRow.payTerm === "先款后货" ? "待对账" : "待发货"
-                    }`
-                  : `承租方线下支付缴纳押金 ${fmtMoney(v.amount)}，等待${collectorLabel}确认收讫`,
-                by,
-                [v.payer, v.ref, v.note].filter(Boolean).join(" · ") || undefined,
-              ),
-              online ? "押金缴纳成功" : `押金转账已登记，等待${collectorLabel}确认`,
-            );
-            close();
-          }}
-        />
-      ) : page.kind === "depositConfirm" ? (
-        <RentConfirmPayPage
-          key={pageRow.id}
-          order={pageRow}
-          deposit
-          onBack={close}
-          onSubmit={(v) => {
-            const prior = pageRow.depositPayment;
-            const payment: Payment = prior
-              ? { ...prior, state: "已到账", amount: v.amount, ref: v.ref || prior.ref }
-              : {
-                  no: `YJ${pageRow.id.slice(2)}-01`,
-                  amount: v.amount,
-                  method: pageRow.payMethod,
-                  at: `${v.receivedAt} ${nowStamp().slice(11)}`,
-                  ref: v.ref || undefined,
-                  state: "已到账",
-                };
+            const next = pageRow.payTerm === "先款后货" ? "待对账" : "待发货";
             commit(
               withEvent(
                 {
@@ -1348,13 +1455,11 @@ function RentOrders({ role }: { role: OrderRole }) {
                   reconcile:
                     pageRow.payTerm === "先款后货" ? ("待对账" as const) : pageRow.reconcile,
                 },
-                `${by}确认押金收讫 ${fmtMoney(v.amount)}，订单转${
-                  pageRow.payTerm === "先款后货" ? "待对账" : "待发货"
-                }`,
+                `承租方在线缴纳押金（${v.channel ?? "在线支付"}）${fmtMoney(v.amount)}，自动确认到账，订单转${next}`,
                 by,
-                [v.ref, v.note].filter(Boolean).join(" · ") || undefined,
+                [v.payer, v.note].filter(Boolean).join(" · ") || undefined,
               ),
-              `已确认押金 ${fmtMoney(v.amount)}`,
+              "押金缴纳成功，已自动确认到账",
             );
             close();
           }}
@@ -1423,6 +1528,69 @@ function RentOrders({ role }: { role: OrderRole }) {
               prepay
                 ? `已收回，退还押金 ${fmtMoney(depositTotal(pageRow))}`
                 : "已收回，待对账",
+            );
+            close();
+          }}
+        />
+      ) : page.kind === "receive" ? (
+        <RentReceivePage
+          key={pageRow.id}
+          order={pageRow}
+          onBack={close}
+          onSubmit={(v) => {
+            const unit = pageRow.goods.unit;
+            const picked = new Map(v.items.map((i) => [i.no, i.quantity]));
+            const shipments = rentShipmentsOf(pageRow).map((s) => {
+              const got = picked.get(s.no);
+              if (got === undefined) return s;
+              return {
+                ...s,
+                state: "已签收" as const,
+                receipt: {
+                  receiver: v.receiver,
+                  phone: v.phone || undefined,
+                  receivedAt: v.receivedAt,
+                    quantity: got,
+                    intact: v.intact,
+                    note: v.note || undefined,
+                    attachments: v.attachments.length ? v.attachments : undefined,
+                  },
+              };
+            });
+            const next = { ...pageRow, shipments };
+            const allSigned = shipments.every((s) => s.state === "已签收");
+            const complete = allSigned && rentShippedQty(next) >= pageRow.quantity;
+            const seqs = shipments
+              .filter((s) => picked.has(s.no))
+              .map((s) => `第 ${s.seq} 批`)
+              .join("、");
+            const thisQty = v.items.reduce((sum, i) => sum + i.quantity, 0);
+            const thisShipped = shipments
+              .filter((s) => picked.has(s.no))
+              .reduce((sum, s) => sum + s.quantity, 0);
+            const short = thisShipped - thisQty;
+            const multi = shipments.length > 1;
+            const condition =
+              v.intact && short === 0 ? "货物完好" : "存在差异 / 破损";
+            commit(
+              withEvent(
+                { ...next, status: complete ? ("renting" as const) : pageRow.status },
+                complete
+                  ? `买/租方确认收货${multi ? `（${seqs}，累计实收 ${rentReceivedQty(next).toLocaleString()} / ${pageRow.quantity.toLocaleString()} ${unit}）` : `，实收 ${thisQty.toLocaleString()} ${unit}`}，开始计租`
+                  : `买/租方签收${seqs}，实收 ${thisQty.toLocaleString()} ${unit}${short > 0 ? `（短少 ${short.toLocaleString()}）` : ""}，${condition}`,
+                by,
+                [
+                  v.items.map((i) => i.no).join(" / "),
+                  `收货人 ${v.receiver}${v.phone ? ` ${v.phone}` : ""}`,
+                  `收货日期 ${v.receivedAt}`,
+                  v.note,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              ),
+              complete
+                ? "已确认收货，开始计租"
+                : `已签收${seqs}，其余批次到场后可继续签收`,
             );
             close();
           }}
@@ -1774,6 +1942,7 @@ function RentOrders({ role }: { role: OrderRole }) {
         partyLabel={role === "buyer" ? "出租方" : "承租方"}
         partyOptions={parties}
         showSource={role === "seller"}
+        shopOptions={role === "provider" ? providerShops.map((s) => s.name) : undefined}
         dateLabel="下单时间"
         extra={
           <FilterRow label="履约方式">
@@ -2015,6 +2184,20 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     ),
   );
 
+  // 售后（全部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
+  // 具体操作在订单详情「售后管理」页签内完成，此处仅声明入口
+  const afterSaleEntry = (id: string, label: string, primary = false): ActionDef<SaleOrder> => ({
+    id,
+    group: "售后",
+    label,
+    tone: primary ? "primary" : undefined,
+    instant: true,
+    apply: (x) => x,
+    toast: () => "",
+  });
+  const req = o.afterSale;
+  const respondent: OrderRole = o.provider ? "provider" : "seller";
+
   if (role === "buyer") {
     if (s === "toShip")
       list.push({
@@ -2045,7 +2228,18 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
           apply: (x) => x,
           toast: () => "已打开电子发票",
         });
+      if (!req && !o.closed) list.push(afterSaleEntry("afterSaleApply", "申请退货"));
     }
+    if (s === "afterSale" && req) {
+      if (req.state === "处理中" && !req.returnLogistics)
+        list.push(afterSaleEntry("afterSaleReturn", "填写退货物流", true));
+      else list.push(afterSaleEntry("afterSaleView", "查看售后"));
+    }
+  }
+  if (role === respondent && s === "afterSale" && req) {
+    if (req.state === "待受理") list.push(afterSaleEntry("afterSaleHandle", "受理退货", true));
+    else if (req.state === "处理中")
+      list.push(afterSaleEntry("afterSaleDone", "确认退货完成", true));
   }
   if (role === "seller") {
     if (s === "toShip")
@@ -2083,22 +2277,6 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
             v.title,
           ),
         toast: () => "发票已开具",
-      });
-    if (s === "done" && !o.closed)
-      list.push({
-        id: "close",
-        group: "合同",
-        label: "结束订单",
-        title: "结束订单",
-        confirmLabel: "确认结束",
-        apply: (x) =>
-          withEvent(
-            { ...x, closed: true },
-            "商家结束订单",
-            by,
-            x.invoice === "待开票" ? "发票尚未开具" : undefined,
-          ),
-        toast: () => "订单已结束",
       });
   }
   if (role === "provider") {
@@ -2156,11 +2334,19 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     }
   }
   if (beforeDelivery) list.push(cancel);
+  if (s === "done" && !o.closed) list.push(closeOrderAction(o, role));
   return list;
 }
 
-function SaleOrders({ role }: { role: OrderRole }) {
+function SaleOrders({
+  role,
+  initialKeyword = "",
+}: {
+  role: OrderRole;
+  initialKeyword?: string;
+}) {
   const own = saleOrdersData.filter((o) => ownsOrder(o, role));
+  const initialFilters = { ...emptyBaseFilters, keyword: initialKeyword };
   const {
     rows,
     dialog,
@@ -2183,6 +2369,8 @@ function SaleOrders({ role }: { role: OrderRole }) {
     : undefined;
   const [shipId, setShipId] = useState<string | null>(null);
   const shipRow = shipId ? rows.find((o) => o.id === shipId) : undefined;
+  /** 打开详情时默认定位的页签：售后操作入口直达「售后管理」 */
+  const [detailTab, setDetailTab] = useState<SaleDetailTab>("订单商品");
   /** 服务商本地操作页：确认商家发起的结算单 / 支付商家货款 */
   const [providerPage, setProviderPage] = useState<{
     id: string;
@@ -2199,8 +2387,8 @@ function SaleOrders({ role }: { role: OrderRole }) {
   const buyerRow = buyerPage
     ? rows.find((o) => o.id === buyerPage.id)
     : undefined;
-  const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
-  const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
+  const [draft, setDraft] = useState<BaseFilters>(initialFilters);
+  const [applied, setApplied] = useState<BaseFilters>(initialFilters);
   const [termDraft, setTermDraft] = useState("");
   const [termApplied, setTermApplied] = useState("");
   const [status, setStatus] = useState<SaleStatus | "">("");
@@ -2224,6 +2412,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
       return false;
     if (f.party && counterpart(o, role) !== f.party) return false;
     if (f.source && sourceOf(o) !== f.source) return false;
+    if (f.shop && providerShopName(o.providerShopId) !== f.shop) return false;
     if (term && o.payTerm !== term) return false;
     if (!inRange(o.createdAt, f.from, f.to)) return false;
     return true;
@@ -2233,6 +2422,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
   const countOf = (s: SaleStatus | "") =>
     s ? base.filter((o) => o.status === s).length : base.length;
   const parties = [...new Set(rows.map((o) => counterpart(o, role)))];
+  const providerShops = useProviderShops();
 
   const n = (...s: SaleStatus[]) =>
     rows.filter((o) => s.includes(o.status)).length;
@@ -2383,6 +2573,13 @@ function SaleOrders({ role }: { role: OrderRole }) {
       render: (o) => <PartyCell name={o.seller} />,
     },
     {
+      key: "providerShop",
+      label: "受理店铺",
+      width: "minmax(130px,1fr)",
+      roles: ["provider"],
+      render: (o) => <ProviderShopCell shopId={o.providerShopId} />,
+    },
+    {
       key: "purchaser",
       label: "买方",
       width: "minmax(130px,1fr)",
@@ -2391,13 +2588,13 @@ function SaleOrders({ role }: { role: OrderRole }) {
     },
     {
       key: "price",
-      label: "底价 / 成交价",
+      label: "成交价 / 底价·费率",
       width: "120px",
       roles: ["provider"],
       render: (o) => (
         <MoneyCell
           main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}/${o.goods.unit}`}
-          sub={`底价 ¥ ${(o.basePrice ?? 0).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`}
+          sub={providerBaseLabel(o, (n) => `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`)}
         />
       ),
     },
@@ -2458,6 +2655,10 @@ function SaleOrders({ role }: { role: OrderRole }) {
         <ActionCell
           actions={saleActions(o, role)}
           onAction={(a) => {
+            if (a.id.startsWith("afterSale")) {
+              setDetailTab("售后管理");
+              return setDetailId(o.id);
+            }
             if (a.id === "contract") return setContractId(o.id);
             if (a.id === "statement" && role !== "buyer")
               return setReconcileId(o.id);
@@ -2478,7 +2679,14 @@ function SaleOrders({ role }: { role: OrderRole }) {
             trigger(o, a);
           }}
           extra={
-            <ActionLink onClick={() => setDetailId(o.id)}>详情</ActionLink>
+            <ActionLink
+              onClick={() => {
+                setDetailTab("订单商品");
+                setDetailId(o.id);
+              }}
+            >
+              详情
+            </ActionLink>
           }
         />
       ),
@@ -2489,9 +2697,10 @@ function SaleOrders({ role }: { role: OrderRole }) {
     return (
       <>
         <SaleDetailPage
-          key={detailRow.id}
+          key={`${detailRow.id}-${detailTab}`}
           order={detailRow}
           role={role}
+          initialTab={detailTab}
           onBack={() => setDetailId(null)}
           onChange={commit}
         />
@@ -2594,6 +2803,34 @@ function SaleOrders({ role }: { role: OrderRole }) {
           onBack={close}
           onSubmit={(v) => {
             const total = v.lines.reduce((s, l) => s + l.quantity, 0);
+            // 本次实收按商品分摊到各在途发货单，形成每张发货单自己的签收记录
+            const remaining = new Map(v.lines.map((l) => [l.code, l.quantity]));
+            const pending = saleShipmentsOf(buyerRow).filter((s) => s.state === "运输中");
+            const pendingNos = pending.map((s) => s.no);
+            const shipments = saleShipmentsOf(buyerRow).map((s) => {
+              if (s.state !== "运输中") return s;
+              const lines = s.lines.map((l) => {
+                const left = remaining.get(l.code) ?? 0;
+                const got = Math.min(left, l.quantity);
+                remaining.set(l.code, left - got);
+                return { code: l.code, quantity: got };
+              });
+              return {
+                ...s,
+                state: "已签收" as const,
+                receipt: {
+                  receiver: v.receiver,
+                  phone: v.phone || undefined,
+                  receivedAt: v.receivedAt,
+                  intact: v.intact,
+                  note: v.note || undefined,
+                  attachments: v.attachments.length ? v.attachments : undefined,
+                  lines,
+                },
+              };
+            });
+            const multi = shipments.length > 1;
+            const seqs = pending.map((s) => `第 ${s.seq} 批`).join("、");
             const next = withEvent(
               {
                 ...buyerRow,
@@ -2602,16 +2839,18 @@ function SaleOrders({ role }: { role: OrderRole }) {
                   buyerRow.payTerm === "货到付款"
                     ? "待对账"
                     : buyerRow.reconcile,
-                shipments: buyerRow.shipments?.map((s) => ({
-                  ...s,
-                  state: "已签收" as const,
-                })),
+                shipments,
               },
-              v.intact
-                ? `买方确认收货，实收 ${total.toLocaleString()}，货物完好`
-                : `买方确认收货，实收 ${total.toLocaleString()}，存在差异 / 破损`,
+              `买方确认收货${multi ? `（签收${seqs}）` : ""}，实收 ${total.toLocaleString()}，${
+                v.intact ? "货物完好" : "存在差异 / 破损"
+              }`,
               by,
-              [`${v.receiver} · ${v.receivedAt}`, v.note]
+              [
+                pendingNos.join(" / "),
+                `${v.receiver} · ${v.receivedAt}`,
+                v.attachments.length ? `附件 ${v.attachments.length} 张` : "",
+                v.note,
+              ]
                 .filter(Boolean)
                 .join(" · "),
             );
@@ -2865,6 +3104,7 @@ function SaleOrders({ role }: { role: OrderRole }) {
         partyLabel={role === "buyer" ? "卖方" : "买方"}
         partyOptions={parties}
         showSource={role === "seller"}
+        shopOptions={role === "provider" ? providerShops.map((s) => s.name) : undefined}
         dateLabel="下单时间"
         extra={
           <FilterRow label="履约方式">
@@ -2921,12 +3161,16 @@ function SaleOrders({ role }: { role: OrderRole }) {
 export function OrdersPage({
   role,
   kind,
+  initialKeyword,
 }: {
   role: OrderRole;
   kind: OrdersKind;
+  /** 从结算管理等入口跳转时预填的订单号 */
+  initialKeyword?: string;
 }) {
-  if (kind === "rent") return <RentOrders key={role} role={role} />;
-  return <SaleOrders key={role} role={role} />;
+  if (kind === "rent")
+    return <RentOrders key={role} role={role} initialKeyword={initialKeyword} />;
+  return <SaleOrders key={role} role={role} initialKeyword={initialKeyword} />;
 }
 
 export const demoAccounts = DEMO;

@@ -36,10 +36,7 @@ export function SidebarTree({ nodes, activeId, expanded, onSelect, onToggle, dep
             >
               <button
                 type="button"
-                onClick={() => {
-                  onSelect(node.id)
-                  if (hasChildren && !isOpen) onToggle(node.id)
-                }}
+                onClick={() => onSelect(node.id)}
                 className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
               >
                 <FileText className={cn('size-4 shrink-0', isActive ? 'text-white' : 'text-white/50')} aria-hidden />

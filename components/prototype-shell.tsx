@@ -42,6 +42,9 @@ export function PrototypeShell() {
       setExpanded((prev) => {
         const next = new Set(prev)
         trail.slice(1, -1).forEach((n) => next.add(n.id))
+        // 点击带子级的父节点时同时展开它自身
+        const target = trail[trail.length - 1]
+        if (target.children?.length) next.add(target.id)
         return next
       })
     }
@@ -100,7 +103,15 @@ export function PrototypeShell() {
         <span className="ml-auto text-muted-foreground">租售店铺 · 原型设计稿</span>
       </div>
 
-      {view === 'portal' && <PortalPage onEnter={() => setView('entry')} />}
+      {view === 'portal' && (
+        <PortalPage
+          onEnter={() => setView('entry')}
+          onOpenWorkbench={(nextRole, menuId) => {
+            enterWorkbench(nextRole)
+            navigate(menuId)
+          }}
+        />
+      )}
       {view === 'entry' && <EntryPage onPick={enterWorkbench} onBackPortal={() => setView('portal')} />}
 
       {view === 'workbench' && (

@@ -37,6 +37,10 @@ export type OrderGoods = {
   taxRate?: string;
   /** 上架单约定的起订量（出售） */
   minOrder?: number;
+  /** 上架时登记的市场参考单价（出售，含税） */
+  marketPrice?: number;
+  /** 上架时登记的市场参考日租金（出租，含税） */
+  marketRent?: number;
 };
 
 /** 税率字符串转小数，不含税 / 未设置返回 0 */
@@ -127,7 +131,24 @@ export type Shipment = {
   note?: string;
   state: ShipmentState;
   createdAt: string;
+  /** 买方签收记录（state 为「已签收」时存在） */
+  receipt?: SaleReceipt;
 };
+
+/** 买/租方对某一批次的签收 / 验收记录（销售、租赁共用字段） */
+export type ShipmentReceipt = {
+  receiver: string;
+  phone?: string;
+  receivedAt: string;
+  /** 货物完好（false 表示存在差异或破损） */
+  intact: boolean;
+  note?: string;
+  /** 收货现场照片 / 签收单附图（非必填） */
+  attachments?: Attachment[];
+};
+
+/** 销售发货单的签收：按商品记录实收数量 */
+export type SaleReceipt = ShipmentReceipt & { lines: ShipmentLine[] };
 
 type OrderBase = {
   id: string;
@@ -137,8 +158,18 @@ type OrderBase = {
   buyer: string;
   /** 服务商代理成交时存在；为空表示商家自营 */
   provider?: string;
-  /** 代理成交时商家给服务商的底价 */
+  /** 代理成交时成交商品所属的服务商店铺（受理委托时选定，上架带入） */
+  providerShopId?: string;
+  /** 代理成交时商家给服务商的底价；服务费模式下等于成交单价（按委托价原价上架） */
   basePrice?: number;
+  /**
+   * 代理成交时服务商的收益方式：
+   * markup（默认）为加价销售，收益 = 成交价 − 底价；
+   * serviceFee 为按委托价原价上架，收益 = 成交金额 × 服务费率，从应付商家货款中扣收。
+   */
+  feeMode?: ProviderFeeMode;
+  /** 服务费模式下的服务费率（%） */
+  serviceFeeRate?: number;
   /** 对买/租方的成交单价 */
   unitPrice: number;
   payTerm: PayTerm;
@@ -147,6 +178,11 @@ type OrderBase = {
   statementAmount?: number;
   contractNo?: string;
   remark?: string;
+  /** 订单已由某一方结束（归档）：已完成订单各方均可结束，结束后不再发起售后 / 开票等操作 */
+  closed?: boolean;
+  /** 结束订单的角色 */
+  closedBy?: Actor;
+  closedAt?: string;
   createdAt: string;
   updatedAt: string;
   timeline: TimelineItem[];
@@ -275,11 +311,34 @@ export type RentShipment = {
   note?: string;
   state: ShipmentState;
   createdAt: string;
+  /** 承租方签收记录（state 为「已签收」时存在） */
+  receipt?: RentReceipt;
 };
+
+/** 承租方对某一批次的签收 / 验收记录：记录本批实收数量 */
+export type RentReceipt = ShipmentReceipt & { quantity: number };
 
 /** 已累计出场数量 */
 export function rentShippedQty(o: RentOrder) {
   return (o.shipments ?? []).reduce((sum, s) => sum + s.quantity, 0);
+}
+
+/** 承租方已签收的批次 */
+export function rentReceivedShipments(o: RentOrder) {
+  return (o.shipments ?? []).filter((s) => s.state === "已签收");
+}
+
+/** 在途（待承租方签收）的批次 */
+export function rentInTransitShipments(o: RentOrder) {
+  return (o.shipments ?? []).filter((s) => s.state === "运输中");
+}
+
+/** 已累计签收（实收）数量 */
+export function rentReceivedQty(o: RentOrder) {
+  return rentReceivedShipments(o).reduce(
+    (sum, s) => sum + (s.receipt?.quantity ?? s.quantity),
+    0,
+  );
 }
 
 /** 尚未出场数量 */
@@ -424,7 +483,7 @@ export type SaleOrder = OrderBase & {
   statements?: Statement[];
   /** 合同签署方式 */
   contractSign?: "线上" | "线下";
-  /** 合同签署状态 */
+  /** 合同签署方式 / 状态 */
   contractState?: "待签署" | "已签署";
   /** 物流公司 / 车辆 */
   shipCompany?: string;
@@ -439,8 +498,6 @@ export type SaleOrder = OrderBase & {
   sellerSettle?: SellerSettlement;
   /** 议价记录（按时间升序） */
   bargains?: Bargain[];
-  /** 商家已结束订单（归档） */
-  closed?: boolean;
   /** 售后管理：买方申请全部退货 */
   afterSale?: AfterRequest;
 };
@@ -580,6 +637,34 @@ export function shippedQty(o: SaleOrder, code: string) {
   );
 }
 
+/** 在途（买方待签收）的发货单 */
+export function inTransitShipments(o: SaleOrder) {
+  return (o.shipments ?? []).filter((s) => s.state === "运输中");
+}
+
+/** 已签收的发货单 */
+export function receivedShipments(o: SaleOrder) {
+  return (o.shipments ?? []).filter((s) => s.state === "已签收");
+}
+
+/** 某商品本次待签收（在途发货单合计）数量 */
+export function inTransitQty(o: SaleOrder, code: string) {
+  return inTransitShipments(o).reduce(
+    (s, sh) => s + (sh.lines.find((l) => l.code === code)?.quantity ?? 0),
+    0,
+  );
+}
+
+/** 某商品已签收（实收）数量 */
+export function receivedQty(o: SaleOrder, code: string) {
+  return receivedShipments(o).reduce(
+    (s, sh) =>
+      s +
+      ((sh.receipt?.lines ?? sh.lines).find((l) => l.code === code)?.quantity ?? 0),
+    0,
+  );
+}
+
 /** 订单是否已全部发货 */
 export function fullyShipped(o: SaleOrder) {
   return orderLines(o).every((l) => shippedQty(o, l.code) >= l.quantity);
@@ -622,8 +707,31 @@ export function saleAmount(o: SaleOrder) {
   return goodsAmount(o) + o.freight;
 }
 
-/** 服务商代理收益 = (对外价 - 底价) × 数量 (× 租期) */
+/** 服务商收益方式（与委托单约定一致） */
+export type ProviderFeeMode = "markup" | "serviceFee";
+
+/** 是否为服务费模式的代理订单 */
+export function isServiceFeeOrder(o: Pick<RentOrder | SaleOrder, "feeMode">) {
+  return o.feeMode === "serviceFee";
+}
+
+/** 代理订单的成交货款（不含运费）：出售为成交价 × 数量，出租为成交价 × 数量 × 租期 */
+function dealGoodsAmount(o: RentOrder | SaleOrder) {
+  return o.kind === "rent"
+    ? o.unitPrice * o.quantity * rentDays(o)
+    : o.unitPrice * o.quantity;
+}
+
+/**
+ * 服务商代理收益：
+ * 加价模式 = (对外价 − 底价) × 数量 (× 租期)；
+ * 服务费模式 = 成交货款 × 服务费率。
+ */
 export function providerGain(o: RentOrder | SaleOrder) {
+  if (!o.provider && !o.basePrice) return 0;
+  if (isServiceFeeOrder(o)) {
+    return Math.round(dealGoodsAmount(o) * (o.serviceFeeRate ?? 0)) / 100;
+  }
   if (!o.basePrice) return 0;
   const diff = o.unitPrice - o.basePrice;
   return o.kind === "rent"
@@ -631,9 +739,17 @@ export function providerGain(o: RentOrder | SaleOrder) {
     : diff * o.quantity;
 }
 
-/** 服务商应付委托商家的货款（按商家底价） */
+/** 服务商结算给委托商家的货款：加价模式按底价计，服务费模式为成交货款扣除服务费 */
 export function sellerGoodsAmount(o: SaleOrder) {
+  if (isServiceFeeOrder(o)) return dealGoodsAmount(o) - providerGain(o);
   return (o.basePrice ?? o.unitPrice) * o.quantity;
+}
+
+/** 列表 / 详情中「底价」位置的说明：服务费模式显示费率而非底价 */
+export function providerBaseLabel(o: RentOrder | SaleOrder, fmt: (n: number) => string) {
+  return isServiceFeeOrder(o)
+    ? `原价上架 · 服务费 ${o.serviceFeeRate ?? 0}%`
+    : `底价 ${fmt(o.basePrice ?? 0)}`;
 }
 
 /** 服务商应付委托商家合计 = 底价货款 + 转付运费 */
@@ -758,6 +874,8 @@ const G = {
     listingNo: "S240115001",
     taxRate: "13%",
     minOrder: 5,
+    marketPrice: 4650,
+    marketRent: 11.8,
   },
   hBeam: {
     code: "G2024020002",
@@ -767,6 +885,8 @@ const G = {
     listingNo: "S240220003",
     taxRate: "13%",
     minOrder: 10,
+    marketPrice: 4350,
+    marketRent: 9.6,
   },
   scaffold: {
     code: "G2024040003",
@@ -776,6 +896,8 @@ const G = {
     listingNo: "S240412002",
     taxRate: "13%",
     minOrder: 500,
+    marketPrice: 25,
+    marketRent: 0.03,
   },
   fence: {
     code: "G2024060004",
@@ -785,6 +907,8 @@ const G = {
     listingNo: "S240608001",
     taxRate: "9%",
     minOrder: 50,
+    marketPrice: 350,
+    marketRent: 0.9,
   },
   box: {
     code: "G2024070006",
@@ -794,6 +918,8 @@ const G = {
     listingNo: "S240703004",
     taxRate: "不含税",
     minOrder: 2,
+    marketPrice: 15200,
+    marketRent: 34,
   },
   formwork: {
     code: "G2024080105",
@@ -803,6 +929,8 @@ const G = {
     listingNo: "S240812006",
     taxRate: "13%",
     minOrder: 200,
+    marketPrice: 180,
+    marketRent: 0.4,
   },
   hoist: {
     code: "G2024090011",
@@ -812,6 +940,8 @@ const G = {
     listingNo: "S240905002",
     taxRate: "13%",
     minOrder: 1,
+    marketPrice: 275000,
+    marketRent: 860,
   },
 } satisfies Record<string, OrderGoods>;
 
@@ -834,6 +964,347 @@ const ADDR = {
 /* ---------- 租赁订单 ---------- */
 
 export const rentOrdersData: RentOrder[] = [
+  // 买/租方视角：归还中（已申请归还，物流在途）
+  {
+    kind: "rent",
+    id: "RO2024082019",
+    shop: "杭州分公司脚手架专营店",
+    status: "returning",
+    payTerm: "货到付款",
+    reconcile: "已对账",
+    goods: G.scaffold,
+    quantity: 8000,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.025,
+    deposit: 6,
+    freight: 2600,
+    startDate: "2024-08-23",
+    dueDate: "2024-10-22",
+    address: ADDR.hangzhou,
+    shipCompany: "德邦物流",
+    logistics: "DB20240821016",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-0820-19",
+    contractSign: "线上",
+    contractState: "已签署",
+    statementAmount: 6000,
+    depositPayment: {
+      no: "YJ2024082019",
+      amount: 48000,
+      method: "在线支付",
+      at: "2024-08-21 09:10",
+      ref: "CMB20240821000319",
+      state: "已到账",
+    },
+    shipments: [
+      {
+        no: "FH2024082019-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "德邦物流",
+        logisticsNo: "DB20240821016",
+        shippedAt: "2024-08-21 14:00",
+        arriveAt: "2024-08-23",
+        contact: "周仓管",
+        phone: "139****6610",
+        quantity: 8000,
+        state: "已签收",
+        createdAt: "2024-08-21 14:00",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "138****2207",
+          receivedAt: "2024-08-23 10:30",
+          intact: true,
+          quantity: 8000,
+        },
+      },
+    ],
+    statements: [
+      {
+        no: "DZ2024082019-01",
+        seq: 1,
+        amount: 8600,
+        cycle: "按月",
+        period: "第 1 期 2024-08-23 ~ 2024-09-23（含进场运费）",
+        periodStart: "2024-08-23",
+        periodEnd: "2024-09-23",
+        lines: [{ code: G.scaffold.code, quantity: 8000 }],
+        settleDue: "2024-09-30",
+        note: "租金 ¥6,000 + 进场运费 ¥2,600",
+        state: "已确认",
+        createdAt: "2024-09-23 09:00",
+        repliedAt: "2024-09-23 11:20",
+      },
+      {
+        no: "DZ2024082019-02",
+        seq: 2,
+        amount: 6000,
+        cycle: "按月",
+        period: "第 2 期 2024-09-23 ~ 2024-10-23",
+        periodStart: "2024-09-23",
+        periodEnd: "2024-10-23",
+        lines: [{ code: G.scaffold.code, quantity: 8000 }],
+        settleDue: "2024-10-30",
+        state: "已确认",
+        createdAt: "2024-10-23 09:00",
+        repliedAt: "2024-10-23 15:40",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024082019-01",
+        amount: 8600,
+        method: "线下支付",
+        at: "2024-09-28 10:00",
+        ref: "CMB20240928000406",
+        statementNo: "DZ2024082019-01",
+        state: "已到账",
+      },
+      {
+        no: "PAY2024082019-02",
+        amount: 6000,
+        method: "线下支付",
+        at: "2024-10-28 10:00",
+        ref: "CMB20241028000512",
+        statementNo: "DZ2024082019-02",
+        state: "已到账",
+      },
+    ],
+    createdAt: "2024-08-20 15:00",
+    updatedAt: "2024-10-30 09:20",
+    timeline: [
+      { at: "2024-08-20 15:00", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-08-20 16:10",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-0820-19",
+      },
+      { at: "2024-08-21 09:10", label: "买/租方在线缴纳押金 ¥48,000，自动确认到账", by: "买/租方" },
+      { at: "2024-08-21 14:00", label: "商家发货（德邦物流 DB20240821016）", by: "商家" },
+      { at: "2024-08-23 10:30", label: "买/租方确认收货，开始计租", by: "买/租方" },
+      { at: "2024-09-23 09:00", label: "商家发送第 1 期对账单 ¥8,600（按月）", by: "商家" },
+      { at: "2024-09-28 10:00", label: "买/租方支付第 1 期租金 ¥8,600", by: "买/租方" },
+      { at: "2024-10-23 09:00", label: "商家发送第 2 期对账单 ¥6,000（按月）", by: "商家" },
+      { at: "2024-10-28 10:00", label: "买/租方支付第 2 期租金 ¥6,000", by: "买/租方" },
+      {
+        at: "2024-10-30 09:20",
+        label: "买/租方申请归还",
+        by: "买/租方",
+        note: "德邦物流 DB20241030021，预计 11-02 送达杭州仓",
+      },
+    ],
+  },
+  // 买/租方视角：待验收（租赁物已送回，等待商家清点验收后退还押金）
+  {
+    kind: "rent",
+    id: "RO2024071520",
+    shop: "苏州分公司模板租赁店",
+    status: "checking",
+    payTerm: "货到付款",
+    reconcile: "已对账",
+    goods: G.formwork,
+    quantity: 1200,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.38,
+    deposit: 150,
+    freight: 3200,
+    startDate: "2024-07-19",
+    dueDate: "2024-10-17",
+    returnDate: "2024-10-19",
+    address: ADDR.suzhou,
+    shipCompany: "自有车队",
+    logistics: "苏E·K7720 / 马师傅 137****5509",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-0715-20",
+    contractSign: "线上",
+    contractState: "已签署",
+    statementAmount: 13680,
+    depositPayment: {
+      no: "YJ2024071520",
+      amount: 180000,
+      method: "在线支付",
+      at: "2024-07-16 10:00",
+      ref: "CMB20240716000208",
+      state: "已到账",
+    },
+    shipments: [
+      {
+        no: "FH2024071520-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "苏E·K7720",
+        shippedAt: "2024-07-18 08:00",
+        arriveAt: "2024-07-19",
+        contact: "马师傅",
+        phone: "137****5509",
+        quantity: 1200,
+        state: "已签收",
+        createdAt: "2024-07-18 08:00",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "138****2207",
+          receivedAt: "2024-07-19 09:40",
+          intact: true,
+          quantity: 1200,
+        },
+      },
+    ],
+    statements: [
+      {
+        no: "DZ2024071520-01",
+        seq: 1,
+        amount: 44240,
+        cycle: "按季度",
+        period: "第 1 期 2024-07-19 ~ 2024-10-17（含进场运费）",
+        periodStart: "2024-07-19",
+        periodEnd: "2024-10-17",
+        lines: [{ code: G.formwork.code, quantity: 1200 }],
+        settleDue: "2024-10-24",
+        note: "租金 ¥41,040 + 进场运费 ¥3,200",
+        state: "已确认",
+        createdAt: "2024-10-17 09:00",
+        repliedAt: "2024-10-17 14:30",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024071520-01",
+        amount: 44240,
+        method: "线下支付",
+        at: "2024-10-22 10:30",
+        ref: "CMB20241022000633",
+        statementNo: "DZ2024071520-01",
+        state: "已到账",
+      },
+    ],
+    createdAt: "2024-07-15 11:00",
+    updatedAt: "2024-10-19 16:00",
+    timeline: [
+      { at: "2024-07-15 11:00", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-07-15 14:00",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-0715-20",
+      },
+      { at: "2024-07-16 10:00", label: "买/租方在线缴纳押金 ¥180,000，自动确认到账", by: "买/租方" },
+      { at: "2024-07-18 08:00", label: "商家发货（自有车队 苏E·K7720）", by: "商家" },
+      { at: "2024-07-19 09:40", label: "买/租方确认收货，开始计租", by: "买/租方" },
+      { at: "2024-10-17 09:00", label: "商家发送第 1 期对账单 ¥44,240（按季度）", by: "商家" },
+      { at: "2024-10-17 14:30", label: "买/租方确认对账", by: "买/租方" },
+      { at: "2024-10-18 08:30", label: "买/租方申请归还", by: "买/租方", note: "自有车队两车送回苏州仓" },
+      { at: "2024-10-19 16:00", label: "商家确认收回，进入清点验收", by: "商家" },
+      { at: "2024-10-22 10:30", label: "买/租方支付第 1 期租金 ¥44,240", by: "买/租方" },
+    ],
+  },
+  // 已完成且押金全额退还：结算管理「已退还」状态示例
+  {
+    kind: "rent",
+    id: "RO2024060118",
+    shop: "杭州分公司脚手架专营店",
+    status: "done",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    goods: G.fence,
+    quantity: 200,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.65,
+    deposit: 150,
+    freight: 2200,
+    startDate: "2024-06-05",
+    dueDate: "2024-09-02",
+    returnDate: "2024-09-01",
+    deduction: 0,
+    deductionNote: "围挡与配件清点无误，无损耗",
+    depositRefundedAt: "2024-09-03 15:30",
+    depositPayment: {
+      no: "YJ2024060118",
+      amount: 30000,
+      method: "在线支付",
+      at: "2024-06-02 10:20",
+      ref: "CMB20240602000118",
+      state: "已到账",
+    },
+    depositSettlement: {
+      kind: "全额退还",
+      deductAmount: 0,
+      refundAmount: 30000,
+      refundVia: "原路退回 · 招行 6225****3302",
+      at: "2024-09-03 15:30",
+      by: "商家",
+    },
+    address: ADDR.hangzhou,
+    shipCompany: "德邦物流",
+    logistics: "DB20240603007",
+    payMethod: "线下支付",
+    invoice: "已开票",
+    invoiceNo: "03300024090000660118",
+    contractNo: "HT-2024-0601-18",
+    contractSign: "线上",
+    contractState: "已签署",
+    statementAmount: 13900,
+    statements: [
+      {
+        no: "DZ2024060118-01",
+        seq: 1,
+        amount: 13900,
+        cycle: "一次性",
+        period: "全租期 2024-06-05 ~ 2024-09-02（含进场运费）",
+        periodStart: "2024-06-05",
+        periodEnd: "2024-09-02",
+        lines: [{ code: G.fence.code, quantity: 200 }],
+        settleDue: "2024-06-04",
+        note: "租金 ¥11,700 + 进场运费 ¥2,200",
+        state: "已确认",
+        createdAt: "2024-06-01 10:00",
+        repliedAt: "2024-06-01 14:00",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024060118-01",
+        amount: 13900,
+        method: "线下支付",
+        at: "2024-06-02 10:20",
+        ref: "CMB20240602000119",
+        statementNo: "DZ2024060118-01",
+        state: "已到账",
+      },
+    ],
+    createdAt: "2024-06-01 09:00",
+    updatedAt: "2024-09-03 15:30",
+    timeline: [
+      { at: "2024-06-01 09:00", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-06-01 09:40",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-0601-18",
+      },
+      { at: "2024-06-01 10:00", label: "商家发送对账单 ¥13,900", by: "商家" },
+      { at: "2024-06-01 14:00", label: "买/租方确认对账", by: "买/租方" },
+      {
+        at: "2024-06-02 10:20",
+        label: "买/租方支付租金 ¥13,900 与押金 ¥30,000，商家确认收款",
+        by: "买/租方",
+      },
+      { at: "2024-06-03 08:30", label: "商家发货（德邦物流 DB20240603007）", by: "商家" },
+      { at: "2024-06-05 10:00", label: "买/租方确认收货，开始计租", by: "买/租方" },
+      { at: "2024-09-01 15:00", label: "商家确认收回", by: "商家" },
+      {
+        at: "2024-09-03 15:30",
+        label: "验收完成，无损耗，全额退还押金 ¥30,000",
+        by: "商家",
+      },
+    ],
+  },
   // 服务商代理 · 预付 · 议价中：承租方出价低于底价上浮区间，服务商已还价一次，承租方再次出价待服务商处理
   {
     kind: "rent",
@@ -845,6 +1316,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 2400,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.scg4,
     basePrice: 0.16,
     unitPrice: 0.2,
@@ -915,8 +1387,11 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 400,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.dingli,
-    basePrice: 1.2,
+    basePrice: 1.5,
+    feeMode: "serviceFee",
+    serviceFeeRate: 10,
     unitPrice: 1.5,
     deposit: 180,
     freight: 6500,
@@ -931,7 +1406,7 @@ export const rentOrdersData: RentOrder[] = [
     depositPayment: {
       no: "YJ2024102815-01",
       amount: 72000,
-      method: "线下支付",
+      method: "在线支付",
       at: "2024-10-30 10:40",
       ref: "ICBC20241030004471",
       voucher: {
@@ -950,7 +1425,7 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-10-28 10:00",
         label: "服务商接受出价 ¥1.5/片/天，订单成交",
         by: "服务商",
-        note: "商家底价 ¥1.2/片/天",
+        note: "按委托价原价上架 ¥1.5/片/天，服务费率 10%",
       },
       {
         at: "2024-10-28 11:30",
@@ -960,12 +1435,12 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-30 10:40",
-        label: "买/租方线下缴纳押金 ¥72,000，上传银行回单",
+        label: "买/租方在线缴纳押金 ¥72,000，自动确认到账",
         by: "买/租方",
       },
       {
         at: "2024-10-30 15:20",
-        label: "服务商确认押金收讫，待发起首期对账",
+        label: "押金收讫，服务商待发起首期对账",
         by: "服务商",
         note: "YJ2024102815-01 · 按月对账，首期含进场运费",
       },
@@ -984,6 +1459,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 80,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240608002",
     buyer: P.crec12,
     basePrice: 8,
     unitPrice: 9.5,
@@ -1146,17 +1622,19 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
-  // 服务商代理（委托租赁）· 预付 · 待缴押金：合同已签署，承租方已线下支付押金，待服务商确认收讫
+  // 服务商代理（委托租赁）· 预付 · 待对账：合同已签署，承租方已在线缴纳押金并自动确认到账，待服务商发起首期对账
   {
     kind: "rent",
     id: "RO2024110102",
     shop: "苏州分公司模板租赁店",
-    status: "toDeposit",
+    status: "toReconcile",
+    reconcile: "待对账",
     payTerm: "先款后货",
     goods: G.support,
     quantity: 40,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: DEMO.buyer,
     basePrice: 10,
     unitPrice: 11.2,
@@ -1170,20 +1648,14 @@ export const rentOrdersData: RentOrder[] = [
     contractNo: "HT-2024-1101-02",
     contractSign: "线上",
     contractState: "已签署",
-    depositState: "待确认",
+    depositState: "已收讫",
     depositPayment: {
       no: "YJ2024110102-01",
       amount: 120000,
-      method: "线下支付",
+      method: "在线支付",
       at: "2024-11-02 10:30",
       ref: "ICBC2024110200087",
-      voucher: {
-        name: "工行电子回单_押金_20241102.png",
-        url: "/vouchers/bank-receipt-sample.png",
-        size: 486_200,
-        uploadedAt: "2024-11-02 10:30",
-      },
-      state: "待确认",
+      state: "已到账",
     },
     remark: "基坑支护工程，需在 11 月 12 日前进场",
     createdAt: "2024-11-01 09:40",
@@ -1203,7 +1675,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-11-02 10:30",
-        label: "承租方线下支付缴纳押金 ¥120,000，等待服务商确认收讫",
+        label: "承租方在线缴纳押金 ¥120,000（企业网银），自动确认到账，订单转待对账",
         by: "买/租方",
         note: "ICBC2024110200087",
       },
@@ -1261,6 +1733,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 60,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.crec12,
     basePrice: 10,
     unitPrice: 11.5,
@@ -1364,6 +1837,137 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
+  // 自营 · 预付 · 租赁中，约定到期 2024-10-18 已过仍未发起归还（运营端「租期逾期」预警样例）
+  {
+    kind: "rent",
+    id: "RO2024071817",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "renting",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    goods: G.hBeam,
+    quantity: 40,
+    seller: DEMO.seller,
+    buyer: P.cscec8,
+    unitPrice: 9.2,
+    deposit: 2000,
+    freight: 4800,
+    startDate: "2024-07-20",
+    dueDate: "2024-10-18",
+    address: ADDR.nanjing,
+    shipCompany: "自有车队",
+    logistics: "沪A·F3307 / 刘师傅 137****5120",
+    payMethod: "线下支付",
+    invoice: "已开票",
+    invoiceNo: "03100024080000118866",
+    contractNo: "HT-2024-0718-02",
+    contractSign: "线上",
+    contractState: "已签署",
+    statementAmount: 11040,
+    statements: [
+      {
+        no: "DZ2024071817-01",
+        seq: 1,
+        amount: 95840,
+        cycle: "按月",
+        period: "首期 2024-07-20 ~ 2024-08-20（含押金、进场运费）",
+        periodStart: "2024-07-20",
+        periodEnd: "2024-08-20",
+        lines: [{ code: G.hBeam.code, quantity: 40 }],
+        contact: "赵会计",
+        phone: "138****2277",
+        settleDue: "2024-07-18",
+        note: "首期租金 ¥11,040 + 押金 ¥80,000 + 进场运费 ¥4,800",
+        state: "已确认",
+        createdAt: "2024-07-16 10:30",
+        repliedAt: "2024-07-16 15:10",
+      },
+      {
+        no: "DZ2024071817-02",
+        seq: 2,
+        amount: 11040,
+        cycle: "按月",
+        period: "第 2 期 2024-08-20 ~ 2024-09-20",
+        periodStart: "2024-08-20",
+        periodEnd: "2024-09-20",
+        lines: [{ code: G.hBeam.code, quantity: 40 }],
+        contact: "赵会计",
+        phone: "138****2277",
+        settleDue: "2024-08-30",
+        state: "已确认",
+        createdAt: "2024-08-20 09:20",
+        repliedAt: "2024-08-21 10:05",
+      },
+      {
+        no: "DZ2024071817-03",
+        seq: 3,
+        amount: 11040,
+        cycle: "按月",
+        period: "第 3 期 2024-09-20 ~ 2024-10-18",
+        periodStart: "2024-09-20",
+        periodEnd: "2024-10-18",
+        lines: [{ code: G.hBeam.code, quantity: 40 }],
+        contact: "赵会计",
+        phone: "138****2277",
+        settleDue: "2024-09-30",
+        state: "已确认",
+        createdAt: "2024-09-20 09:15",
+        repliedAt: "2024-09-20 16:40",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024071817-01",
+        amount: 95840,
+        method: "线下支付",
+        at: "2024-07-17 14:20",
+        ref: "ICBC20240717008812",
+        statementNo: "DZ2024071817-01",
+        state: "已到账",
+      },
+      {
+        no: "PAY2024071817-02",
+        amount: 11040,
+        method: "线下支付",
+        at: "2024-08-28 11:05",
+        ref: "ICBC20240828002190",
+        statementNo: "DZ2024071817-02",
+        state: "已到账",
+      },
+      {
+        no: "PAY2024071817-03",
+        amount: 11040,
+        method: "线下支付",
+        at: "2024-09-27 16:30",
+        ref: "ICBC20240927005533",
+        statementNo: "DZ2024071817-03",
+        state: "已到账",
+      },
+    ],
+    createdAt: "2024-07-16 09:40",
+    updatedAt: "2024-10-11 10:20",
+    timeline: [
+      { at: "2024-07-16 09:40", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-07-16 10:10",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-0718-02，约定租期 2024-07-20 ~ 2024-10-18",
+      },
+      { at: "2024-07-16 10:30", label: "商家发送首期对账单 ¥95,840", by: "商家" },
+      { at: "2024-07-16 15:10", label: "买/租方确认对账", by: "买/租方" },
+      { at: "2024-07-17 14:20", label: "买/租方支付首期租金与押金 ¥95,840", by: "买/租方" },
+      { at: "2024-07-19 08:30", label: "商家发货", by: "商家", note: "沪A·F3307，3 车" },
+      { at: "2024-07-20 14:00", label: "买/租方确认收货，开始计租", by: "买/租方" },
+      { at: "2024-08-28 11:05", label: "买/租方支付第 2 期租金 ¥11,040", by: "买/租方" },
+      { at: "2024-09-27 16:30", label: "买/租方支付第 3 期租金 ¥11,040", by: "买/租方" },
+      {
+        at: "2024-10-11 10:20",
+        label: "商家提醒：租期将于 2024-10-18 到期，请安排归还或续租",
+        by: "商家",
+      },
+    ],
+  },
   // 服务商代理 · 预付 · 免对账直接付款，待商家发货
   {
     kind: "rent",
@@ -1376,6 +1980,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 8000,
     seller: P.hengchang,
     provider: DEMO.provider,
+    providerShopId: "SPS20240608002",
     buyer: DEMO.buyer,
     basePrice: 0.02,
     unitPrice: 0.024,
@@ -1494,6 +2099,13 @@ export const rentOrdersData: RentOrder[] = [
         note: "首批 40 吨，含 6m 标准节 180 根",
         state: "已签收",
         createdAt: "2024-10-26 07:40",
+        receipt: {
+          receiver: "王材料员",
+          phone: "138****2207",
+          receivedAt: "2024-10-27",
+          quantity: 40,
+          intact: true,
+        },
       },
       {
         no: "FH2024102011-02",
@@ -1544,6 +2156,162 @@ export const rentOrdersData: RentOrder[] = [
         label: "商家发货（第 2 批 30 吨，累计 70 / 120 吨）",
         by: "商家",
         note: "FH2024102011-02 · 自有车队 苏E·G7721 / 苏E·H3306 · 预计 2024-10-29 到场",
+      },
+    ],
+  },
+  // 商家自营 · 后付 · 已发货：分三批出场，前两批承租方已签收（第 2 批短少 40 根），第 3 批在途待签收（有历史收货记录示例）
+  {
+    kind: "rent",
+    id: "RO2024101706",
+    shop: "苏州分公司模板租赁店",
+    status: "shipped",
+    depositState: "已收讫",
+    payTerm: "货到付款",
+    goods: G.scaffold,
+    quantity: 6000,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.02,
+    deposit: 12,
+    freight: 7800,
+    startDate: "2024-10-25",
+    dueDate: "2025-01-23",
+    address: ADDR.shanghai,
+    shipCompany: "自有车队",
+    logistics: "沪B·M2283 / 孙师傅 137****9012",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-1017-06",
+    contractSign: "线上",
+    contractState: "已签署",
+    depositPayment: {
+      no: "YJ2024101706-01",
+      amount: 72000,
+      method: "在线支付",
+      at: "2024-10-18 10:15",
+      ref: "ALI2024101810150366",
+      state: "已到账",
+    },
+    shipments: [
+      {
+        no: "FH2024101706-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283",
+        shippedAt: "2024-10-23",
+        arriveAt: "2024-10-24",
+        contact: "孙师傅",
+        phone: "137****9012",
+        quantity: 2400,
+        note: "首批 2400 根，随车附出库清单",
+        state: "已签收",
+        createdAt: "2024-10-23 07:30",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139****4410",
+          receivedAt: "2024-10-24",
+          quantity: 2400,
+          intact: true,
+        },
+      },
+      {
+        no: "FH2024101706-02",
+        seq: 2,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283 / 沪B·N0571",
+        shippedAt: "2024-10-25",
+        arriveAt: "2024-10-25",
+        contact: "孙师傅",
+        phone: "137****9012",
+        quantity: 2400,
+        note: "第二批 2400 根，两车同发",
+        state: "已签收",
+        createdAt: "2024-10-25 06:50",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139****4410",
+          receivedAt: "2024-10-25",
+          quantity: 2360,
+          intact: false,
+          note: "清点短少 40 根，另有 12 根横杆端头变形，已拍照留存，待商家补发",
+          attachments: [
+            {
+              name: "第2批-卸车清点.jpg",
+              url: "/vouchers/bank-receipt-sample.png",
+              size: 412_300,
+              uploadedAt: "2024-10-25 16:02",
+            },
+            {
+              name: "第2批-端头变形.jpg",
+              url: "/vouchers/bank-receipt-sample.png",
+              size: 388_900,
+              uploadedAt: "2024-10-25 16:03",
+            },
+          ],
+        },
+      },
+      {
+        no: "FH2024101706-03",
+        seq: 3,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283",
+        shippedAt: "2024-10-28",
+        arriveAt: "2024-10-28",
+        contact: "孙师傅",
+        phone: "137****9012",
+        quantity: 1200,
+        note: "末批 1200 根，含上批补发 40 根",
+        state: "运输中",
+        createdAt: "2024-10-28 06:40",
+      },
+    ],
+    createdAt: "2024-10-17 10:20",
+    updatedAt: "2024-10-28 06:40",
+    timeline: [
+      { at: "2024-10-17 10:20", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-17 15:40",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-1017-06",
+      },
+      {
+        at: "2024-10-18 10:15",
+        label: "买/租方在线缴纳押金 ¥72,000，押金收讫，订单转待发货",
+        by: "买/租方",
+      },
+      {
+        at: "2024-10-23 07:30",
+        label: "商家发货（第 1 批 2,400 根，累计 2,400 / 6,000 根）",
+        by: "商家",
+        note: "FH2024101706-01 · 自有车队 沪B·M2283 · 预计 2024-10-24 到场",
+      },
+      {
+        at: "2024-10-24 11:20",
+        label: "买/租方签收第 1 批，实收 2,400 根，货物完好",
+        by: "买/租方",
+        note: "FH2024101706-01 · 收货人 刘材料员",
+      },
+      {
+        at: "2024-10-25 06:50",
+        label: "商家发货（第 2 批 2,400 根，累计 4,800 / 6,000 根）",
+        by: "商家",
+        note: "FH2024101706-02 · 自有车队 沪B·M2283 / 沪B·N0571 · 预计 2024-10-25 到场",
+      },
+      {
+        at: "2024-10-25 16:05",
+        label: "买/租方签收第 2 批，实收 2,360 根，存在差异 / 破损",
+        by: "买/租方",
+        note: "FH2024101706-02 · 收货人 刘材料员 · 短少 40 根，12 根端头变形，待商家补发",
+      },
+      {
+        at: "2024-10-28 06:40",
+        label: "商家发货（第 3 批 1,200 根，累计 6,000 / 6,000 根）",
+        by: "商家",
+        note: "FH2024101706-03 · 自有车队 沪B·M2283 · 预计 2024-10-28 到场 · 含上批补发 40 根",
       },
     ],
   },
@@ -1692,6 +2460,106 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
+  // 商家自营 · 预付 · 租赁中 · 售后：承租方申请全部退租，待商家受理（商家受理 → 承租方归还 → 商家验收退押金）
+  {
+    kind: "rent",
+    id: "RO2024100906",
+    shop: "杭州分公司脚手架专营店",
+    status: "renting",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    goods: G.formwork,
+    quantity: 400,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 0.42,
+    deposit: 60,
+    freight: 1200,
+    startDate: "2024-10-15",
+    dueDate: "2025-01-14",
+    address: ADDR.hangzhou,
+    shipCompany: "杭州专线货运",
+    logistics: "浙A·F2218 / 王师傅 137****6650",
+    payMethod: "在线支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-1009-06",
+    contractSign: "线上",
+    contractState: "已签署",
+    depositState: "已收讫",
+    depositPayment: {
+      no: "YJ2024100906-01",
+      amount: 24000,
+      method: "在线支付",
+      at: "2024-10-10 10:20",
+      ref: "ZFB2024101010200451",
+      state: "已到账",
+    },
+    statementAmount: 16320,
+    statements: [
+      {
+        no: "DZ2024100906-01",
+        seq: 1,
+        amount: 16320,
+        cycle: "按月",
+        period: "第 1 期 2024-10-15 ~ 2024-11-14（含进场运费）",
+        periodStart: "2024-10-15",
+        periodEnd: "2024-11-14",
+        lines: [{ code: G.formwork.code, quantity: 400 }],
+        settleDue: "2024-10-14",
+        note: "租金 ¥5,040（预收 1 个月）+ 押金 ¥24,000 另计 + 进场运费 ¥1,200",
+        state: "已确认",
+        createdAt: "2024-10-11 09:00",
+        repliedAt: "2024-10-11 10:30",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024100906-01",
+        amount: 16320,
+        method: "在线支付",
+        at: "2024-10-11 11:05",
+        ref: "ZFB2024101111050873",
+        state: "已到账",
+        statementNo: "DZ2024100906-01",
+      },
+    ],
+    afterSale: {
+      no: "TZ2024100906-01",
+      state: "待受理",
+      reason: "项目主体结构提前封顶，剩余模板无继续使用需求，申请全部退租并退还押金",
+      quantity: 400,
+      amount: 24000,
+      appliedAt: "2024-11-02 16:40",
+    },
+    createdAt: "2024-10-09 14:30",
+    updatedAt: "2024-11-02 16:40",
+    timeline: [
+      { at: "2024-10-09 14:30", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-09 16:00",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "HT-2024-1009-06",
+      },
+      { at: "2024-10-10 10:20", label: "买/租方在线缴纳押金 ¥24,000，自动确认到账", by: "买/租方" },
+      {
+        at: "2024-10-11 09:00",
+        label: "商家发起第 1 期对账单（预收首月租金 + 进场运费）",
+        by: "商家",
+        note: "DZ2024100906-01",
+      },
+      { at: "2024-10-11 10:30", label: "买/租方确认对账单", by: "买/租方" },
+      { at: "2024-10-11 11:05", label: "买/租方在线支付 ¥16,320", by: "买/租方" },
+      { at: "2024-10-13 08:30", label: "商家发货", by: "商家" },
+      { at: "2024-10-15 09:10", label: "买/租方确认收货，开始计租", by: "买/租方" },
+      {
+        at: "2024-11-02 16:40",
+        label: "承租方申请全部退租，待商家受理",
+        by: "买/租方",
+        note: "TZ2024100906-01 · 项目主体结构提前封顶，剩余模板无继续使用需求",
+      },
+    ],
+  },
   // 商家自营 · 后付 · 按月对账 · 逾期归还中
   {
     kind: "rent",
@@ -1815,6 +2683,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 600,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.cscec8,
     basePrice: 0.35,
     unitPrice: 0.42,
@@ -2207,6 +3076,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 25,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.scg4,
     basePrice: 8.5,
     unitPrice: 9.8,
@@ -2504,6 +3374,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 8,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240608002",
     buyer: P.scg4,
     basePrice: 30,
     unitPrice: 35,
@@ -2571,6 +3442,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 12000,
     seller: P.hengchang,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.cscec8,
     basePrice: 0.021,
     unitPrice: 0.025,
@@ -2605,6 +3477,7 @@ export const rentOrdersData: RentOrder[] = [
     quantity: 10,
     seller: P.dingli,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: DEMO.buyer,
     basePrice: 29,
     unitPrice: 33,
@@ -2660,11 +3533,350 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
+  // 服务商代理 · 预付 · 线上合同已发起，待承租方电子签署
+  {
+    kind: "rent",
+    id: "RO2024110105",
+    shop: "上海临港重型设备专营店",
+    status: "toDeposit",
+    payTerm: "先款后货",
+    reconcile: "待对账",
+    goods: G.hBeam,
+    quantity: 120,
+    seller: P.zhongxin,
+    provider: DEMO.provider,
+    providerShopId: "SPS20240608002",
+    buyer: DEMO.buyer,
+    basePrice: 2.2,
+    unitPrice: 2.6,
+    deposit: 800,
+    freight: 7600,
+    startDate: "2024-11-10",
+    dueDate: "2025-02-08",
+    address: ADDR.nanjing,
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-1101-05",
+    contractSign: "线上",
+    contractState: "待签署",
+    createdAt: "2024-11-01 09:10",
+    updatedAt: "2024-11-01 15:40",
+    timeline: [
+      { at: "2024-11-01 09:10", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-11-01 11:00",
+        label: "服务商确认代理订单，先款后货",
+        by: "服务商",
+        note: "日租金 ¥2.6/吨，押金 ¥800/吨",
+      },
+      {
+        at: "2024-11-01 15:40",
+        label: "服务商发起线上租赁合同，待 王经理 电子签署",
+        by: "服务商",
+        note: "HT-2024-1101-05 · 周转材料租赁合同（预付）",
+      },
+    ],
+  },
+  // 服务商代理 · 线下合同已登记并上传扫描件，待承租方确认
+  {
+    kind: "rent",
+    id: "RO2024103107",
+    shop: "上海临港重型设备专营店",
+    status: "toDeposit",
+    payTerm: "先款后货",
+    reconcile: "待对账",
+    goods: G.fence,
+    quantity: 300,
+    seller: P.hengchang,
+    provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
+    buyer: P.crec12,
+    basePrice: 0.9,
+    unitPrice: 1.1,
+    deposit: 120,
+    freight: 2400,
+    startDate: "2024-11-08",
+    dueDate: "2025-01-07",
+    address: ADDR.suzhou,
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "HT-2024-1031-07",
+    contractSign: "线下",
+    contractState: "待签署",
+    contractSignedAt: "2024-10-31",
+    contractFile: {
+      name: "HT-2024-1031-07_周转材料租赁合同_盖章扫描件.png",
+      url: "/vouchers/contract-scan-sample.png",
+      size: 1_120_300,
+      uploadedAt: "2024-10-31 16:30",
+    },
+    createdAt: "2024-10-30 10:20",
+    updatedAt: "2024-10-31 16:30",
+    timeline: [
+      { at: "2024-10-30 10:20", label: "买/租方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-30 14:00",
+        label: "服务商确认代理订单，约定线下签署纸质合同",
+        by: "服务商",
+        note: "日租金 ¥1.1/片，押金 ¥120/片",
+      },
+      {
+        at: "2024-10-31 16:30",
+        label: "服务商登记线下签署的租赁合同，待承租方确认",
+        by: "服务商",
+        note: "HT-2024-1031-07 · 周转材料租赁合同（预付） · 签署日期 2024-10-31 · 已上传盖章扫描件",
+      },
+    ],
+  },
 ];
 
 /* ---------- 销售订单 ---------- */
 
 export const saleOrdersData: SaleOrder[] = [
+  // 买/租方视角：已完成的销售订单（货款已结清、发票已开）
+  {
+    kind: "sale",
+    id: "SO2024100318",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "done",
+    payTerm: "货到付款",
+    reconcile: "已对账",
+    goods: G.hBeam,
+    quantity: 40,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 4200,
+    freight: 1500,
+    address: ADDR.shanghai,
+    logistics: "SF20241004001",
+    payMethod: "线下支付",
+    invoice: "已开票",
+    invoiceNo: "03100024100000318001",
+    contractNo: "MM-2024-1003-18",
+    statementAmount: 169500,
+    shipments: [
+      {
+        no: "FH2024100318-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "顺丰大件",
+        logisticsNo: "SF20241004001",
+        shippedAt: "2024-10-04 09:00",
+        contact: "周仓管",
+        phone: "139****6610",
+        lines: [{ code: G.hBeam.code, quantity: 40 }],
+        state: "已签收",
+        createdAt: "2024-10-04 09:00",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "138****2207",
+          receivedAt: "2024-10-06 10:20",
+          intact: true,
+          lines: [{ code: G.hBeam.code, quantity: 40 }],
+        },
+      },
+    ],
+    statements: [
+      {
+        no: "DZ2024100318-01",
+        seq: 1,
+        amount: 169500,
+        cycle: "一次性",
+        period: "全部货款（含运费）",
+        lines: [{ code: G.hBeam.code, quantity: 40 }],
+        contact: "陈出纳",
+        phone: "137****0021",
+        settleDue: "2024-10-15",
+        note: "货款 ¥168,000 + 运费 ¥1,500",
+        state: "已确认",
+        createdAt: "2024-10-06 14:00",
+        repliedAt: "2024-10-07 09:30",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024100318-01",
+        amount: 169500,
+        method: "线下支付",
+        at: "2024-10-12 10:00",
+        ref: "CMB20241012000318",
+        statementNo: "DZ2024100318-01",
+        state: "已到账",
+      },
+    ],
+    createdAt: "2024-10-03 10:00",
+    updatedAt: "2024-10-14 11:00",
+    timeline: [
+      { at: "2024-10-03 10:00", label: "买方提交订单（线下支付）", by: "买/租方" },
+      {
+        at: "2024-10-03 11:30",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-1003-18",
+      },
+      { at: "2024-10-04 09:00", label: "商家发货（顺丰大件 SF20241004001）", by: "商家" },
+      { at: "2024-10-06 10:20", label: "买方确认收货", by: "买/租方" },
+      { at: "2024-10-06 14:00", label: "商家发送对账单 ¥169,500", by: "商家" },
+      { at: "2024-10-07 09:30", label: "买方确认对账", by: "买/租方" },
+      { at: "2024-10-12 10:00", label: "买方支付货款 ¥169,500，商家确认收款", by: "买/租方" },
+      { at: "2024-10-14 11:00", label: "商家开具发票 ¥169,500", by: "商家", note: "03100024100000318001" },
+    ],
+  },
+  // 对账单有异议：结算管理「有异议」状态示例
+  {
+    kind: "sale",
+    id: "SO2024100919",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "toReconcile",
+    payTerm: "货到付款",
+    reconcile: "待对账",
+    goods: G.support,
+    quantity: 25,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 4450,
+    freight: 2000,
+    address: ADDR.suzhou,
+    logistics: "DB20241010022",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-1009-19",
+    statementAmount: 113250,
+    shipments: [
+      {
+        no: "FH2024100919-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "德邦物流",
+        logisticsNo: "DB20241010022",
+        shippedAt: "2024-10-10 08:30",
+        contact: "周仓管",
+        phone: "139****6610",
+        lines: [{ code: G.support.code, quantity: 25 }],
+        state: "已签收",
+        createdAt: "2024-10-10 08:30",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "138****2207",
+          receivedAt: "2024-10-12 15:00",
+          intact: false,
+          note: "过磅实收 24.6 吨，较订单数量少 0.4 吨",
+          lines: [{ code: G.support.code, quantity: 24.6 }],
+        },
+      },
+    ],
+    statements: [
+      {
+        no: "DZ2024100919-01",
+        seq: 1,
+        amount: 113250,
+        cycle: "一次性",
+        period: "全部货款（含运费）",
+        lines: [{ code: G.support.code, quantity: 25 }],
+        contact: "陈出纳",
+        phone: "137****0021",
+        settleDue: "2024-10-25",
+        note: "货款 ¥111,250 + 运费 ¥2,000",
+        state: "有异议",
+        createdAt: "2024-10-13 09:00",
+        repliedAt: "2024-10-14 10:20",
+        reply: "过磅实收 24.6 吨，对账数量应按实收计，请按 24.6 吨 × ¥4,450 重新出具对账单",
+      },
+    ],
+    createdAt: "2024-10-09 14:00",
+    updatedAt: "2024-10-14 10:20",
+    timeline: [
+      { at: "2024-10-09 14:00", label: "买方提交订单（线下支付）", by: "买/租方" },
+      {
+        at: "2024-10-09 15:20",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-1009-19",
+      },
+      { at: "2024-10-10 08:30", label: "商家发货（德邦物流 DB20241010022）", by: "商家" },
+      {
+        at: "2024-10-12 15:00",
+        label: "买方确认收货",
+        by: "买/租方",
+        note: "过磅实收 24.6 吨，较订单数量少 0.4 吨",
+      },
+      { at: "2024-10-13 09:00", label: "商家发送对账单 ¥113,250", by: "商家" },
+      {
+        at: "2024-10-14 10:20",
+        label: "买方对对账单提出异议",
+        by: "买/租方",
+        note: "请按实收 24.6 吨重新出具对账单",
+      },
+    ],
+  },
+  // 对账单部分到账：结算管理「部分到账」状态示例
+  {
+    kind: "sale",
+    id: "SO2024092520",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "unpaid",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    goods: G.box,
+    quantity: 6,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 14800,
+    freight: 3600,
+    address: ADDR.nanjing,
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-0925-20",
+    statementAmount: 92400,
+    statements: [
+      {
+        no: "DZ2024092520-01",
+        seq: 1,
+        amount: 92400,
+        cycle: "一次性",
+        period: "全部货款（含运费）",
+        lines: [{ code: G.box.code, quantity: 6 }],
+        contact: "陈出纳",
+        phone: "137****0021",
+        settleDue: "2024-10-10",
+        note: "货款 ¥88,800 + 运费 ¥3,600，可分两笔支付",
+        state: "已确认",
+        createdAt: "2024-09-25 16:00",
+        repliedAt: "2024-09-26 09:10",
+      },
+    ],
+    payments: [
+      {
+        no: "PAY2024092520-01",
+        amount: 50000,
+        method: "线下支付",
+        at: "2024-09-28 11:00",
+        ref: "CMB20240928000520",
+        statementNo: "DZ2024092520-01",
+        state: "已到账",
+      },
+    ],
+    createdAt: "2024-09-25 10:00",
+    updatedAt: "2024-09-28 14:30",
+    timeline: [
+      { at: "2024-09-25 10:00", label: "买方提交订单（线下支付）", by: "买/租方" },
+      {
+        at: "2024-09-25 11:00",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-0925-20",
+      },
+      { at: "2024-09-25 16:00", label: "商家发送对账单 ¥92,400", by: "商家" },
+      { at: "2024-09-26 09:10", label: "买方确认对账", by: "买/租方" },
+      {
+        at: "2024-09-28 11:00",
+        label: "买方支付首笔货款 ¥50,000",
+        by: "买/租方",
+        note: "余款 ¥42,400 约定 10-10 前付清",
+      },
+      { at: "2024-09-28 14:30", label: "商家确认首笔款项到账 ¥50,000", by: "商家" },
+    ],
+  },
   {
     kind: "sale",
     id: "SO2024102809",
@@ -2716,6 +3928,121 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-28 15:40", label: "买方再次出价 ¥172/块", by: "买/租方" },
     ],
   },
+  // 商家自营 · 货到付款 · 分两批发货：第 1 批买方已签收（平模短少 4 块），第 2 批在途待签收（有历史收货记录示例）
+  {
+    kind: "sale",
+    id: "SO2024102601",
+    lines: [
+      { ...G.formwork, quantity: 600, unitPrice: 188 },
+      { ...G.scaffold, quantity: 3000, unitPrice: 24 },
+    ],
+    shop: "华东建设工程有限公司周转材料店",
+    status: "shipped",
+    payTerm: "货到付款",
+    goods: G.formwork,
+    quantity: 600,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 188,
+    freight: 3600,
+    address: ADDR.shanghai,
+    shipCompany: "自有车队",
+    logistics: "沪B·M2283 / 沪B·N0571",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-1026-01",
+    contractSign: "线上",
+    contractState: "已签署",
+    createdAt: "2024-10-26 09:10",
+    updatedAt: "2024-10-31 08:20",
+    shipments: [
+      {
+        no: "FH2024102601-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283",
+        shippedAt: "2024-10-28",
+        contact: "孙师傅",
+        phone: "137 0000 9012",
+        lines: [
+          { code: G.formwork.code, quantity: 300 },
+          { code: G.scaffold.code, quantity: 1500 },
+        ],
+        note: "首批平模 300 块 + 横杆 1500 根，随车附送货单",
+        state: "已签收",
+        createdAt: "2024-10-28 07:30",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139 0000 4410",
+          receivedAt: "2024-10-29",
+          intact: false,
+          lines: [
+            { code: G.formwork.code, quantity: 296 },
+            { code: G.scaffold.code, quantity: 1500 },
+          ],
+          note: "平模清点短少 4 块，横杆数量一致；短少部分随第 2 批补发",
+          attachments: [
+            {
+              name: "第1批-送货单签字.jpg",
+              url: "/vouchers/bank-receipt-sample.png",
+              size: 356_200,
+              uploadedAt: "2024-10-29 11:24",
+            },
+          ],
+        },
+      },
+      {
+        no: "FH2024102601-02",
+        seq: 2,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·N0571",
+        shippedAt: "2024-10-31",
+        contact: "孙师傅",
+        phone: "137 0000 9012",
+        lines: [
+          { code: G.formwork.code, quantity: 304 },
+          { code: G.scaffold.code, quantity: 1500 },
+        ],
+        note: "末批平模 304 块（含补发 4 块）+ 横杆 1500 根",
+        state: "运输中",
+        createdAt: "2024-10-31 08:20",
+      },
+    ],
+    timeline: [
+      { at: "2024-10-26 09:10", label: "买方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-26 15:30",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-1026-01",
+      },
+      {
+        at: "2024-10-27 09:00",
+        label: "商家确认订单，货到付款",
+        by: "商家",
+      },
+      {
+        at: "2024-10-28 07:30",
+        label: "商家发货（第 1 批）",
+        by: "商家",
+        note: "FH2024102601-01 · 自有车队 沪B·M2283 · 平模 300 块、横杆 1,500 根",
+      },
+      {
+        at: "2024-10-29 11:24",
+        label: "买方签收第 1 批，实收平模 296 块、横杆 1,500 根，存在差异",
+        by: "买/租方",
+        note: "收货人 刘材料员 · 平模短少 4 块，随第 2 批补发",
+      },
+      {
+        at: "2024-10-31 08:20",
+        label: "商家发货（第 2 批，全部发货完成）",
+        by: "商家",
+        note: "FH2024102601-02 · 自有车队 沪B·N0571 · 平模 304 块（含补发 4 块）、横杆 1,500 根",
+      },
+    ],
+  },
   {
     kind: "sale",
     id: "SO2024102201",
@@ -2726,6 +4053,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 400,
     seller: P.hengchang,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: DEMO.buyer,
     basePrice: 175,
     unitPrice: 196,
@@ -2768,6 +4096,65 @@ export const saleOrdersData: SaleOrder[] = [
         label: "商家发货",
         by: "商家",
         note: "德邦物流 DP88120935",
+      },
+    ],
+  },
+  // 自营 · 先款后货 · 合同已签、对账已确认，等待买方付款后发货（商家端「待付款」样例）
+  {
+    kind: "sale",
+    id: "SO2024102816",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "unpaid",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    statementAmount: 371600,
+    goods: G.hBeam,
+    quantity: 80,
+    seller: DEMO.seller,
+    buyer: P.cscec8,
+    unitPrice: 4600,
+    freight: 3600,
+    address: ADDR.nanjing,
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-1028-16",
+    contractSign: "线上",
+    contractState: "已签署",
+    createdAt: "2024-10-28 10:10",
+    updatedAt: "2024-10-28 16:40",
+    statements: [
+      {
+        no: "DZ2024102816-01",
+        seq: 1,
+        amount: 371600,
+        cycle: "一次性",
+        period: "全部数量一次性对账（发货前结清）",
+        lines: [{ code: G.hBeam.code, quantity: 80 }],
+        contact: "赵会计",
+        phone: "138****2277",
+        settleDue: "2024-10-31",
+        note: "货款 ¥368,000 + 运费 ¥3,600，款到后 2 个工作日内发货",
+        state: "已确认",
+        createdAt: "2024-10-28 14:20",
+        repliedAt: "2024-10-28 16:40",
+        reply: "金额无误，财务走付款流程",
+      },
+    ],
+    timeline: [
+      { at: "2024-10-28 10:10", label: "买方提交订单", by: "买/租方" },
+      { at: "2024-10-28 10:35", label: "商家确认订单，先款后货", by: "商家" },
+      {
+        at: "2024-10-28 11:20",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-1028-16 · 建筑材料买卖合同（标准版）",
+      },
+      { at: "2024-10-28 14:20", label: "商家发送对账单 ¥ 371,600（第 1 期）", by: "商家" },
+      {
+        at: "2024-10-28 16:40",
+        label: "买方确认对账 ¥ 371,600，订单转待付款",
+        by: "买/租方",
+        note: "金额无误，财务走付款流程",
       },
     ],
   },
@@ -2843,6 +4230,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 12,
     seller: P.dingli,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.crec12,
     basePrice: 9200,
     unitPrice: 9800,
@@ -2886,6 +4274,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 5000,
     seller: P.hengchang,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.scg4,
     basePrice: 24,
     unitPrice: 27,
@@ -2980,6 +4369,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 40,
     seller: P.zhongxin,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.cscec8,
     basePrice: 10800,
     unitPrice: 11500,
@@ -3060,8 +4450,11 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 6000,
     seller: P.hengchang,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.scg4,
-    basePrice: 18,
+    basePrice: 21,
+    feeMode: "serviceFee",
+    serviceFeeRate: 8,
     unitPrice: 21,
     freight: 2800,
     address: ADDR.hangzhou,
@@ -3093,7 +4486,7 @@ export const saleOrdersData: SaleOrder[] = [
         at: "2024-10-30 11:00",
         label: "服务商确认订单，货到付款",
         by: "服务商",
-        note: "成交价 ¥21/根，商家底价 ¥18/根",
+        note: "按委托价原价上架成交 ¥21/根，服务费率 8%",
       },
       {
         at: "2024-10-30 15:30",
@@ -3127,6 +4520,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 12,
     seller: P.dingli,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.crec12,
     basePrice: 16800,
     unitPrice: 17900,
@@ -3162,6 +4556,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 300,
     seller: P.hengchang,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.crec12,
     basePrice: 320,
     unitPrice: 360,
@@ -3216,6 +4611,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 6,
     seller: P.dingli,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.scg4,
     basePrice: 9200,
     unitPrice: 9800,
@@ -3281,6 +4677,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 200,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.cscec8,
     basePrice: 320,
     unitPrice: 365,
@@ -3348,6 +4745,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 600,
     seller: P.zhongxin,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.scg4,
     basePrice: 118,
     unitPrice: 128,
@@ -3486,6 +4884,107 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-19 09:30", label: "买方确认收货", by: "买/租方" },
     ],
   },
+  // 商家自营 · 售后中：买方签收后申请全部退货，待商家受理（商家受理 → 买方寄回 → 商家验收退款）
+  {
+    kind: "sale",
+    id: "SO2024101509",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "afterSale",
+    payTerm: "先款后货",
+    reconcile: "已对账",
+    statementAmount: 60400,
+    goods: G.formwork,
+    quantity: 300,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 196,
+    freight: 1600,
+    address: ADDR.shanghai,
+    shipCompany: "自有车队",
+    logistics: "沪B·M2283",
+    payMethod: "在线支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-1015-02",
+    contractSign: "线上",
+    contractState: "已签署",
+    payments: [
+      {
+        no: "PAY2024101509-01",
+        amount: 60400,
+        method: "在线支付",
+        state: "已到账",
+        at: "2024-10-16 10:20",
+        ref: "ALI20241016102011",
+      },
+    ],
+    shipments: [
+      {
+        no: "FH2024101509-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "自有车队",
+        logisticsNo: "沪B·M2283",
+        shippedAt: "2024-10-17",
+        contact: "孙师傅",
+        phone: "137 0000 9012",
+        lines: [{ code: G.formwork.code, quantity: 300 }],
+        state: "已签收",
+        createdAt: "2024-10-17 08:00",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139 0000 4410",
+          receivedAt: "2024-10-18",
+          intact: true,
+          lines: [{ code: G.formwork.code, quantity: 300 }],
+          note: "数量清点一致，外观完好",
+        },
+      },
+    ],
+    afterSale: {
+      no: "TH2024101509-01",
+      state: "待受理",
+      reason:
+        "进场后按图纸复核，1830×915 规格与实际模板支设方案不匹配，无法使用，申请全部退货退款。",
+      quantity: 300,
+      amount: 60400,
+      appliedAt: "2024-10-27 10:30",
+    },
+    createdAt: "2024-10-15 09:20",
+    updatedAt: "2024-10-27 10:30",
+    timeline: [
+      { at: "2024-10-15 09:20", label: "买方提交订单", by: "买/租方" },
+      {
+        at: "2024-10-15 14:00",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-1015-02",
+      },
+      {
+        at: "2024-10-16 10:20",
+        label: "买方在线支付货款 ¥60,400",
+        by: "买/租方",
+        note: "PAY2024101509-01 · ALI20241016102011",
+      },
+      {
+        at: "2024-10-17 08:00",
+        label: "商家发货",
+        by: "商家",
+        note: "FH2024101509-01 · 自有车队 沪B·M2283 · 平模 300 块",
+      },
+      {
+        at: "2024-10-18 11:00",
+        label: "买方确认收货，实收 300 块，货物完好",
+        by: "买/租方",
+        note: "收货人 刘材料员",
+      },
+      {
+        at: "2024-10-27 10:30",
+        label: "买方申请全部退货，待商家受理",
+        by: "买/租方",
+        note: "TH2024101509-01 · 300 块 · 应退货款 ¥60,400",
+      },
+    ],
+  },
   {
     kind: "sale",
     id: "SO2024100806",
@@ -3497,6 +4996,7 @@ export const saleOrdersData: SaleOrder[] = [
     quantity: 12000,
     seller: DEMO.seller,
     provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
     buyer: P.scg4,
     basePrice: 6.8,
     unitPrice: 7.5,
@@ -3883,6 +5383,46 @@ export const saleOrdersData: SaleOrder[] = [
         label: "买方取消订单",
         by: "买/租方",
         note: "改为租赁",
+      },
+    ],
+  },
+  // 服务商代理 · 先款后货 · 线上买卖合同已发起，待买方电子签署
+  {
+    kind: "sale",
+    id: "SO2024110104",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "toReconcile",
+    payTerm: "先款后货",
+    goods: G.support,
+    quantity: 40,
+    seller: P.dingli,
+    provider: DEMO.provider,
+    providerShopId: "SPS20240315001",
+    buyer: DEMO.buyer,
+    basePrice: 4400,
+    unitPrice: 4580,
+    freight: 3600,
+    address: ADDR.shanghai,
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-1101-04",
+    contractSign: "线上",
+    contractState: "待签署",
+    createdAt: "2024-11-01 10:00",
+    updatedAt: "2024-11-01 16:20",
+    timeline: [
+      { at: "2024-11-01 10:00", label: "买方提交订单", by: "买/租方" },
+      {
+        at: "2024-11-01 13:30",
+        label: "服务商确认代理订单，先款后货",
+        by: "服务商",
+        note: "单价 ¥4,580/吨，含税 13%",
+      },
+      {
+        at: "2024-11-01 16:20",
+        label: "服务商发起线上合同，待 王经理 电子签署",
+        by: "服务商",
+        note: "MM-2024-1101-04 · 周转材料购销合同（预付）",
       },
     ],
   },

@@ -294,8 +294,8 @@ type FlowNode = { key: string; title: string; desc: string; icon: React.Componen
 const FLOW_NODES: FlowNode[] = [
   { key: 'fill', title: '填写商品信息', desc: '基本信息、库存、运营方式、运费', icon: FileText, tone: 'current' },
   { key: 'draft', title: '保存草稿', desc: '可随时修改，不对外展示', icon: Save, tone: 'default' },
-  { key: 'review', title: '提交平台审核', desc: '1 个工作日内完成', icon: ShieldCheck, tone: 'default' },
-  { key: 'live', title: '审核通过 · 自动上架', desc: '状态变为「运营中」', icon: CheckCircle2, tone: 'success' },
+  { key: 'live', title: '发布商品 · 无需审核', desc: '进入「待运营」', icon: CheckCircle2, tone: 'success' },
+  { key: 'review', title: '上架 · 提交平台审核', desc: '审核通过后对外展示，转为「运营中」', icon: ShieldCheck, tone: 'default' },
 ]
 
 const flowTone: Record<FlowNode['tone'], { ring: string; icon: string; title: string }> = {
@@ -351,13 +351,13 @@ function PublishFlow() {
           <span className="flex size-4 items-center justify-center rounded-full bg-amber-500 text-white">
             <RotateCcw className="size-2.5" aria-hidden />
           </span>
-          审核驳回：返回第 1 步修改后可重新提交
+          上架审核驳回：修改上架单后可重新提交，商品本身不受影响
         </span>
         <span className="flex items-center gap-1.5">
           <span className="flex size-4 items-center justify-center rounded-full bg-red-500 text-white">
             <Ban className="size-2.5" aria-hidden />
           </span>
-          上架后如违规将被强制下架，整改后重新提交审核
+          上架后如违规将被强制下架，整改后恢复商品并重新上架
         </span>
       </div>
     </section>
@@ -740,7 +740,7 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
           ? '请完善运费设置'
           : !agreed
             ? '勾选同意商品发布规范后方可提交'
-            : '提交后进入平台审核，审核通过后可在商品列表中选择租售方式上架'
+            : '发布无需平台审核，商品进入「待运营」；之后可在商品列表中选择租售方式上架，上架审核通过后转为「运营中」'
 
   const regionLabel = [region.province, region.city, region.district].filter(Boolean).join(' / ')
 
@@ -1030,7 +1030,7 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
                   placeholder="介绍材质、工艺、适用场景、交付方式等，不超过 2000 字"
                 />
               </Field>
-              <Field label="资质附件" span hint="提交审核时平台将核验合格证或检测报告">
+              <Field label="资质附件" span hint="上架审核时平台将核验合格证或检测报告，建议发布时一并上传">
                 <Attachments files={files} onChange={setFiles} />
               </Field>
             </div>
@@ -1052,7 +1052,7 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
         </label>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button className="bg-[#1890ff] hover:bg-[#1890ff]/90" disabled={!canSubmit} onClick={onSubmitted}>
-            提交审核
+            发布商品
           </Button>
           <Button variant="outline">保存草稿</Button>
           <Button variant="ghost" onClick={onBack}>

@@ -36,6 +36,7 @@ import {
   buyerPaidAmount,
   fmtMoney,
   orderLines,
+  isServiceFeeOrder,
   providerGain,
   providerSettleView,
   saleAmount,
@@ -141,7 +142,8 @@ export function ProviderSettlePage({
   const fee = providerGain(o);
   const goodsAmount = sellerGoodsAmount(o);
   const payable = sellerPayable(o);
-  const ratio = o.basePrice ? o.basePrice / o.unitPrice : 1;
+  const byFee = isServiceFeeOrder(o);
+  const ratio = byFee ? 1 : o.basePrice ? o.basePrice / o.unitPrice : 1;
   const feeRate = fee > 0 ? (fee / (saleAmount(o) - o.freight)) * 100 : 0;
   const ss = o.sellerSettle;
   const latestStatement = o.statements?.[o.statements.length - 1];
@@ -190,7 +192,9 @@ export function ProviderSettlePage({
             title="双边结算总览"
             extra={
               <span className="text-xs text-muted-foreground">
-                买方按成交价付款给服务商，服务商按商家底价结算给委托方
+                {byFee
+                  ? `买方按成交价付款给服务商，服务商扣除 ${o.serviceFeeRate ?? 0}% 服务费后将货款结算给委托方`
+                  : "买方按成交价付款给服务商，服务商按商家底价结算给委托方"}
               </span>
             }
           >
@@ -254,11 +258,13 @@ export function ProviderSettlePage({
                 subtitle="委托方（商家）· 应付"
                 state={view.seller}
                 rows={[
-                  [
-                    "结算底价",
-                    `¥ ${(o.basePrice ?? o.unitPrice).toLocaleString("zh-CN")}/${o.goods.unit}`,
-                  ],
-                  ["底价货款", <Money key="g" n={goodsAmount} />],
+                  byFee
+                    ? ["服务费率", `${o.serviceFeeRate ?? 0}%（按成交额 ${fmtMoney(saleAmount(o) - o.freight)} 计收 ${fmtMoney(fee)}）`]
+                    : [
+                        "结算底价",
+                        `¥ ${(o.basePrice ?? o.unitPrice).toLocaleString("zh-CN")}/${o.goods.unit}`,
+                      ],
+                  [byFee ? "扣费后货款" : "底价货款", <Money key="g" n={goodsAmount} />],
                   ["转付运费", <Money key="f" n={o.freight} />],
                   ["应付商家合计", <Money key="p" n={payable} className="font-medium" />],
                   [

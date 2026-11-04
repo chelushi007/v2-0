@@ -3,6 +3,39 @@ import { useSyncExternalStore } from "react";
 export type EntrustBizType = "sale" | "rent";
 export type EntrustStatus = "pending" | "accepted" | "returned";
 
+/**
+ * 服务商收益方式：
+ * - markup：服务商在委托价基础上加价对外销售 / 出租，差价为服务商收益，商家按委托价结算；
+ * - serviceFee：服务商按委托方原价（委托价）上架，按成交金额 × 服务费率向商家收取服务费。
+ */
+export type EntrustFeeMode = "markup" | "serviceFee";
+
+export const feeModeMeta: Record<EntrustFeeMode, { label: string; short: string; desc: string }> = {
+  markup: { label: "允许加价", short: "加价", desc: "服务商在委托价基础上加价上架，差价为服务商收益" },
+  serviceFee: { label: "收取服务费", short: "服务费", desc: "服务商按委托价原价上架，按成交金额 × 服务费率收取服务费" },
+};
+
+/** 委托单上与服务商收益方式相关的约定 */
+export type EntrustFeeTerms = {
+  /** 商家允许服务商采用的收益方式（至少一种） */
+  feeModes: EntrustFeeMode[];
+  /** 允许加价时的加价幅度上限（%），服务商上架加价不得超过该比例 */
+  markupLimit?: number;
+  /** 允许收取服务费时的服务费率（%） */
+  serviceFeeRate?: number;
+};
+
+/** 收益方式约定的简短描述，列表 / 详情共用 */
+export function feeTermsText(t: EntrustFeeTerms) {
+  return t.feeModes
+    .map((m) =>
+      m === "markup"
+        ? `加价 ≤ ${t.markupLimit ?? 0}%`
+        : `服务费率 ${t.serviceFeeRate ?? 0}%`,
+    )
+    .join(" / ");
+}
+
 /** 委托单中某个规格的委托数量与委托价 */
 export type EntrustLine = {
   code: string;
@@ -17,7 +50,7 @@ export type EntrustLine = {
 };
 
 /** 委托单：以整个商品（含全部规格）为单位，委托给一家服务商 */
-export type EntrustRecord = {
+export type EntrustRecord = EntrustFeeTerms & {
   id: string;
   goodsName: string;
   shop: string;
@@ -31,6 +64,10 @@ export type EntrustRecord = {
   statusNote?: string;
   createdAt: string;
   acceptedAt?: string;
+  /** 服务商受理时选择的受理店铺名称；商家侧据此知道商品在哪家店上架 */
+  providerShop?: string;
+  /** 服务商受理时选定的收益方式（商家允许多种时由服务商选择） */
+  acceptedFeeMode?: EntrustFeeMode;
   /** 演示数据：服务商侧已有对应的受托记录与上架情况，不再二次派生 */
   seeded?: boolean;
 };
@@ -45,6 +82,9 @@ const seedRecords: EntrustRecord[] = [
     unit: "根",
     provider: "华建周转材料服务有限公司",
     types: ["rent"],
+    feeModes: ["markup"],
+    markupLimit: 20,
+    acceptedFeeMode: "markup",
     lines: [
       {
         code: "G2024040003",
@@ -71,6 +111,7 @@ const seedRecords: EntrustRecord[] = [
     status: "accepted",
     createdAt: "2024-09-18",
     acceptedAt: "2024-09-19 09:40",
+    providerShop: "华建周转材料服务店（上海总店）",
     seeded: true,
   },
   {
@@ -82,6 +123,9 @@ const seedRecords: EntrustRecord[] = [
     unit: "块",
     provider: "中建租赁服务（上海）有限公司",
     types: ["sale", "rent"],
+    feeModes: ["markup", "serviceFee"],
+    markupLimit: 15,
+    serviceFeeRate: 8,
     lines: [
       {
         code: "G2024100009",
