@@ -140,6 +140,9 @@ export function PortalPage({
             onAdd={(qty, days) => addToPurchase(detailGoods, qty, days)}
             onViewBargain={() => setView({ kind: 'purchase' })}
             onOpenShop={() => openShop(detailGoods.shop)}
+            purchase={purchase}
+            onRemovePurchase={(id) => setPurchase((p) => p.filter((x) => x.goodsId !== id))}
+            onViewPurchase={() => setView({ kind: 'purchase' })}
           />
         )}
         {view.kind === 'shop' && detailShop && <ShopDetail shop={detailShop} onBack={goBack} onOpenGoods={openGoods} />}
@@ -291,7 +294,7 @@ function Home({
           </dl>
         </div>
 
-        <MyWorkbenchPanel entries={entries} />
+        <MyWorkbenchPanel entries={entries} onOpenShop={() => onOpenWorkbench('seller', 'seller-shop')} />
       </section>
 
       <SearchPanel search={search} onSearch={onSearch} resultCount={goods.length} />
@@ -503,12 +506,16 @@ type WorkbenchEntry = {
   onClick: () => void
 }
 
-function MyWorkbenchPanel({ entries }: { entries: WorkbenchEntry[] }) {
+function MyWorkbenchPanel({ entries, onOpenShop }: { entries: WorkbenchEntry[]; onOpenShop: () => void }) {
   return (
     <aside aria-label="我的工作台" className="flex flex-col gap-4 rounded-md border border-border bg-card p-5">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold">我的工作台</h2>
-        <span className="text-xs text-muted-foreground">进货、开店、订单、结算一站直达</span>
+        <button type="button" onClick={onOpenShop} className="flex items-center gap-1 text-sm text-[#1890ff] hover:underline">
+          <Store className="size-4" aria-hidden />
+          开通店铺
+          <ChevronRight className="size-3.5" aria-hidden />
+        </button>
       </div>
       <div className="grid flex-1 grid-cols-2 gap-3">
         {entries.map((e) => (
@@ -668,10 +675,9 @@ function ShopCard({ shop: s, onClick }: { shop: PortalShop; onClick: () => void 
           </span>
         </div>
         <p className="truncate text-xs text-muted-foreground">主营：{s.main}</p>
-        <div className="flex items-center justify-between border-t border-border pt-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-6 border-t border-border pt-2 text-xs text-muted-foreground">
           <span>商品 {s.goodsCount}</span>
           <span>成交 {s.dealCount}</span>
-          <span className="text-[#f5222d]">评分 {s.rating}</span>
         </div>
       </div>
     </button>
@@ -955,10 +961,6 @@ function ShopDetail({ shop: s, onBack, onOpenGoods }: { shop: PortalShop; onBack
                 <p className="text-lg font-semibold tabular-nums">{s.dealCount}</p>
                 <p className="opacity-80">累计成交</p>
               </div>
-              <div>
-                <p className="text-lg font-semibold tabular-nums">{s.rating}</p>
-                <p className="opacity-80">综合评分</p>
-              </div>
             </div>
           </div>
         </div>
@@ -1122,6 +1124,9 @@ function GoodsDetail({
   onAdd,
   onViewBargain,
   onOpenShop,
+  purchase,
+  onRemovePurchase,
+  onViewPurchase,
 }: {
   goods: PortalGoods
   pendingBargain?: BargainRecord
@@ -1129,6 +1134,9 @@ function GoodsDetail({
   onAdd: (qty: number, days?: number) => void
   onViewBargain: () => void
   onOpenShop: () => void
+  purchase: PurchaseItem[]
+  onRemovePurchase: (id: string) => void
+  onViewPurchase: () => void
 }) {
   const shopInfo = portalShops.find((s) => s.name === g.shop)
   const isRent = g.biz === 'rent'
@@ -1157,7 +1165,6 @@ function GoodsDetail({
   const infoRows: [string, ReactNode][] = [
     ['商品运费', '包邮'],
     ['商品编码', <span key="code" className="font-mono">{g.id}</span>],
-    ['品牌', '暂无'],
     ['计量单位', g.unit],
     ...(isRent
       ? ([
@@ -1290,7 +1297,7 @@ function GoodsDetail({
         </div>
       </section>
 
-      {/* 选择商品���格 */}
+      {/* 选择商品规格 */}
       <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-6">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">选择商品规格</h2>
@@ -1361,7 +1368,7 @@ function GoodsDetail({
             </p>
           )}
           <p>
-            <span className="text-muted-foreground">{isRent ? '租金（含税）' : '商��总额（含税）'}：</span>
+            <span className="text-muted-foreground">{isRent ? '租金（含税）' : '商品总额（含税）'}：</span>
             <span className="font-semibold text-[#f5222d] tabular-nums">¥{fmtCny(total)}</span>
           </p>
           <p>
@@ -1434,6 +1441,8 @@ function GoodsDetail({
           </div>
         </section>
       </div>
+
+      <DetailPurchasePanel items={purchase} currentId={g.id} onRemove={onRemovePurchase} onView={onViewPurchase} />
     </div>
   )
 }
@@ -1527,7 +1536,7 @@ function BargainDialog({
       <div className="flex items-center justify-between rounded-md bg-[#fff7e6] px-4 py-3 text-sm">
         <div className="text-xs text-muted-foreground">
           挂牌合计 ¥{fmtCny(listTotal)}
-          {p > 0 && !priceInvalid && <span className="ml-2 text-[#d46b08]">较挂���价低 {discount}%</span>}
+          {p > 0 && !priceInvalid && <span className="ml-2 text-[#d46b08]">较挂牌价低 {discount}%</span>}
         </div>
         <div className="flex items-baseline gap-1">
           <span className="text-xs text-muted-foreground">出价合计</span>
@@ -1535,6 +1544,102 @@ function BargainDialog({
         </div>
       </div>
     </Modal>
+  )
+}
+
+/* ---------------- 详情页内嵌进货单 ---------------- */
+
+function DetailPurchasePanel({
+  items,
+  currentId,
+  onRemove,
+  onView,
+}: {
+  items: PurchaseItem[]
+  currentId: string
+  onRemove: (id: string) => void
+  onView: () => void
+}) {
+  const rows = items
+    .map((it) => ({ it, g: portalGoods.find((g) => g.id === it.goodsId) }))
+    .filter((r): r is { it: PurchaseItem; g: PortalGoods } => Boolean(r.g))
+  const subtotal = (it: PurchaseItem, g: PortalGoods) => (g.biz === 'rent' ? g.price * it.qty * (it.days ?? 0) : g.price * it.qty)
+  const total = rows.reduce((s, { it, g }) => s + subtotal(it, g), 0)
+
+  return (
+    <section aria-label="我的进货单" className="rounded-md border border-border bg-card">
+      <div className="flex items-center justify-between border-b border-border px-5 py-3">
+        <h2 className="flex items-center gap-2 text-sm font-medium">
+          <ShoppingCart className="size-4 text-[#1890ff]" aria-hidden />
+          我的进货单
+          <span className="rounded-full bg-[#1890ff]/10 px-2 py-0.5 text-xs text-[#1890ff] tabular-nums">{rows.length}</span>
+        </h2>
+        {rows.length > 0 && (
+          <button type="button" onClick={onView} className="flex items-center text-xs text-[#1890ff] hover:underline">
+            查看完整进货单
+            <ChevronRight className="size-3.5" aria-hidden />
+          </button>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="px-5 py-6 text-center text-xs text-muted-foreground">进货单还是空的，填写数量后点击「加入进货单」</p>
+      ) : (
+        <>
+          <table className="w-full text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-5 py-2 text-left font-normal">商品</th>
+                <th className="px-3 py-2 text-left font-normal">店铺</th>
+                <th className="px-3 py-2 text-right font-normal">单价</th>
+                <th className="px-3 py-2 text-right font-normal">数量 / 租期</th>
+                <th className="px-3 py-2 text-right font-normal">小计</th>
+                <th className="px-5 py-2 text-right font-normal">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ it, g }) => (
+                <tr key={g.id} className={cn('border-b border-border last:border-b-0', g.id === currentId && 'bg-[#1890ff]/5')}>
+                  <td className="px-5 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          'rounded-sm px-1.5 py-0.5 text-xs',
+                          g.biz === 'rent' ? 'bg-[#1890ff]/10 text-[#1890ff]' : 'bg-[#fa8c16]/10 text-[#fa8c16]',
+                        )}
+                      >
+                        {g.biz === 'rent' ? '租赁' : '出售'}
+                      </span>
+                      <span className="font-medium">{g.name}</span>
+                      {g.id === currentId && <span className="text-xs text-[#1890ff]">当前商品</span>}
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{g.spec}</p>
+                  </td>
+                  <td className="px-3 py-2.5 text-xs text-muted-foreground">{g.shop}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtCny(g.price)} {priceUnit(g)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
+                    {it.qty} {g.unit}
+                    {g.biz === 'rent' && <span className="text-muted-foreground"> × {it.days ?? 0} 天</span>}
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-medium text-[#f5222d] tabular-nums">¥{fmtCny(subtotal(it, g))}</td>
+                  <td className="px-5 py-2.5 text-right">
+                    <button type="button" onClick={() => onRemove(g.id)} className="text-xs text-muted-foreground hover:text-[#f5222d]">
+                      移除
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="flex items-center justify-end gap-4 border-t border-border px-5 py-3 text-sm">
+            <span className="text-xs text-muted-foreground">合计（含税）</span>
+            <span className="text-lg font-semibold text-[#f5222d] tabular-nums">¥{fmtCny(total)}</span>
+            <Button size="sm" onClick={onView} className={PRIMARY_BTN}>
+              去进货单结算
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
   )
 }
 
