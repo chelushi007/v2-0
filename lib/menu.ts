@@ -117,6 +117,8 @@ export const menuTree: MenuNode[] = [
         ],
       },
       { id: 'ops-orders', label: '订单监控', description: '全平台销售、租赁订单监控：状态分布、超时预警、纠纷与异常订单处理' },
+      { id: 'ops-settle', label: '结算监控', description: '全平台对账单、押金与代理结算单监控：逾期未付、对账争议、确认超时、结清未开票、押金滞留预警与催办' },
+      { id: 'ops-contracts', label: '合同监控', description: '全平台租赁 / 买卖合同监控：成交未发起、签署超时、到期与逾期、线下合同缺文件、续期待处理预警与催办' },
       { id: 'ops-fee', label: '服务费管理', description: '平台服务费的确认、查询与统计：按订单成交金额 × 费率向收款方收取' },
       { id: 'ops-system', label: '系统管理', description: '违禁词、服务费率、业务参数、数据字典与系统公告等配置' },
     ],

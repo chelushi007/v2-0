@@ -16,6 +16,8 @@ import { OpsOverview } from '@/components/ops-overview'
 import { OpsShopAudit, OpsShopQuery } from '@/components/ops-shop-pages'
 import { OpsGoodsQuery, OpsListingAudit } from '@/components/ops-goods-pages'
 import { OpsOrderMonitor } from '@/components/ops-order-monitor'
+import { OpsSettleMonitor } from '@/components/ops-settle-monitor'
+import { OpsContractMonitor } from '@/components/ops-contract-monitor'
 import { OpsFeePage } from '@/components/ops-fee-page'
 import { OpsSystemPage } from '@/components/ops-system-page'
 
@@ -25,6 +27,8 @@ const OPS_PAGES: Record<string, React.ComponentType> = {
   'ops-goods-query': OpsGoodsQuery,
   'ops-goods-audit': OpsListingAudit,
   'ops-orders': OpsOrderMonitor,
+  'ops-settle': OpsSettleMonitor,
+  'ops-contracts': OpsContractMonitor,
   'ops-fee': OpsFeePage,
   'ops-system': OpsSystemPage,
 }
