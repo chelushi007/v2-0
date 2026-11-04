@@ -639,6 +639,9 @@ export function RentDetailPage({
         onBack={onBack}
         extra={
           <span className="flex items-center gap-3 text-xs text-muted-foreground">
+            {o.closed && (
+              <Tag className="bg-muted text-muted-foreground ring-border">已结束</Tag>
+            )}
             {o.afterSale && (o.afterSale.state === "待受理" || o.afterSale.state === "处理中") && (
               <Tag className="bg-rose-50 text-rose-700 ring-rose-200">退租{o.afterSale.state}</Tag>
             )}

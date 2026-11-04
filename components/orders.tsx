@@ -851,6 +851,72 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
   return list;
 }
 
+/**
+ * 结束订单：已完成的订单各方均可结束（归档）。
+ * 结束仅影响本方后续的售后 / 开票等入口，不改变订单状态与资金往来，
+ * 二次确认文案按角色提示其尚未办结的事项。
+ */
+function closeOrderAction<T extends RentOrder | SaleOrder>(o: T, role: OrderRole): ActionDef<T> {
+  const by = actorOf[role];
+  const rent = o.kind === "rent" ? (o as RentOrder) : null;
+  const depositOpen = rent ? depositStateOf(rent) === "已收讫" : false;
+  const invoiceOpen = o.invoice === "待开票";
+  const settleOpen = Boolean(o.sellerSettle && o.sellerSettle.state !== "已结算");
+  const thing = o.kind === "rent" ? "退租" : "退货";
+  const warns: string[] = [];
+  const counterpart = role === "buyer" ? (o.provider ? "服务商" : "商家") : "买/租方";
+
+  if (role === "seller") {
+    if (invoiceOpen) warns.push("本单发票尚未开具，结束后将不能再从订单发起开票");
+    if (depositOpen) warns.push("押金尚未退还 / 扣除，请先在「押金」环节完成结算");
+    if (o.provider && settleOpen) warns.push("与服务商的代理结算单尚未结清，结束订单不影响结算单继续流转");
+  } else if (role === "buyer") {
+    warns.push(`结束后将不能再对本单申请${thing}，请确认货物已验收无误`);
+    if (invoiceOpen) warns.push(`${counterpart}尚未开具发票，结束后请在「结算管理」中跟进开票`);
+    if (depositOpen) warns.push("押金尚未退回，请在收到退还押金后再结束订单");
+  } else {
+    warns.push(`结束后将不能再受理${counterpart}的${thing}申请`);
+    if (settleOpen) warns.push("与委托商家的代理结算单尚未结清，结束订单不影响结算单继续流转");
+    if (invoiceOpen) warns.push("本单发票尚未开具，结束后将不能再从订单发起开票");
+  }
+
+  const lead =
+    role === "seller"
+      ? "订单将归档至「已完成」，不再出现待办提醒，资金往来以结算管理为准。"
+      : role === "buyer"
+        ? "结束表示您已确认本次交易履约完毕，订单将归档。"
+        : "结束表示代理服务已履约完毕，订单将归档。";
+
+  return {
+    id: "close",
+    group: "合同",
+    label: "结束订单",
+    title: `结束订单 ${o.id}`,
+    confirmLabel: "确认结束",
+    intro: (
+      <div className="flex flex-col gap-2 text-sm">
+        <p className="text-foreground">{lead}</p>
+        {warns.length > 0 && (
+          <ul className="flex list-disc flex-col gap-1 rounded-md bg-amber-50 px-3 py-2 pl-7 text-amber-800 ring-1 ring-amber-200">
+            {warns.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">结束后不可撤销，订单记录与结算单仍可随时查看。</p>
+      </div>
+    ),
+    apply: (x) =>
+      withEvent(
+        { ...x, closed: true, closedBy: by, closedAt: nowStamp() },
+        `${by}结束订单`,
+        by,
+        warns.length > 0 ? `结束时提示：${warns.join("；")}` : undefined,
+      ),
+    toast: () => "订单已结束",
+  };
+}
+
 function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
   const by = actorOf[role];
   const s = o.status;
@@ -984,6 +1050,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
       });
     }
   }
+  if (s === "done" && !o.closed) list.push(closeOrderAction(o, role));
   return list;
 }
 
@@ -1952,7 +2019,7 @@ function RentOrders({
           columns={visibleColumns(cols, role)}
           rows={visible}
           minWidth="1480px"
-          emptyText="没有符合条件的租赁订单"
+          emptyText="没有符��条件的租赁订单"
         />
       </div>
 
@@ -2260,22 +2327,6 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
           ),
         toast: () => "发票已开具",
       });
-    if (s === "done" && !o.closed)
-      list.push({
-        id: "close",
-        group: "合同",
-        label: "结束订单",
-        title: "结束订单",
-        confirmLabel: "确认结束",
-        apply: (x) =>
-          withEvent(
-            { ...x, closed: true },
-            "商家结束订单",
-            by,
-            x.invoice === "待开票" ? "发票尚未开具" : undefined,
-          ),
-        toast: () => "订单已结束",
-      });
   }
   if (role === "provider") {
     if (s === "toShip")
@@ -2332,6 +2383,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     }
   }
   if (beforeDelivery) list.push(cancel);
+  if (s === "done" && !o.closed) list.push(closeOrderAction(o, role));
   return list;
 }
 
