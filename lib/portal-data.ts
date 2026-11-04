@@ -263,15 +263,114 @@ export type PortalShop = {
   main: string;
   /** 店铺封面图 */
   image: string;
+  /** 所属公司 */
+  company: string;
+  contact: string;
+  phone: string;
+  /** 开店时间 */
+  since: string;
+  intro: string;
+  /** 服务承诺 */
+  promises: string[];
 };
 
 export const portalShops: PortalShop[] = [
-  { name: "中建三局华东物资租赁店", kind: "自营", location: "上海", goodsCount: 42, dealCount: 1280, rating: 4.9, main: "铝模 · 钢支撑 · 爬架", image: "/images/shop-aluminum-yard.png" },
-  { name: "华东建材直销店", kind: "自营", location: "浙江嘉兴", goodsCount: 68, dealCount: 2360, rating: 4.8, main: "模板 · 安全防护用品", image: "/images/shop-materials-warehouse.png" },
-  { name: "苏州分公司模板租赁店", kind: "委托", location: "江苏苏州", goodsCount: 23, dealCount: 410, rating: 4.7, main: "盘扣架 · 木模板", image: "/images/shop-scaffold-yard.png" },
-  { name: "南京周转材料处置店", kind: "委托", location: "江苏南京", goodsCount: 15, dealCount: 96, rating: 4.6, main: "退场物资处置", image: "/images/shop-recycle-yard.png" },
-  { name: "武汉钢材型材供应店", kind: "自营", location: "湖北武汉", goodsCount: 57, dealCount: 1740, rating: 4.8, main: "H型钢 · 槽钢 · 螺纹钢", image: "/images/shop-steel-depot.png" },
-  { name: "合肥临建板房租赁店", kind: "委托", location: "安徽合肥", goodsCount: 19, dealCount: 320, rating: 4.7, main: "箱式房 · 岗亭 · 围挡", image: "/images/shop-modular-house.png" },
+  {
+    name: "中建三局华东物资租赁店",
+    kind: "自营",
+    location: "上海",
+    goodsCount: 42,
+    dealCount: 1280,
+    rating: 4.9,
+    main: "铝模 · 钢支撑 · 爬架",
+    image: "/images/shop-aluminum-yard.png",
+    company: "中建三局集团有限公司华东物资分公司",
+    contact: "王建国",
+    phone: "021-6688 1234",
+    since: "2021-03",
+    intro: "依托集团华东区域项目周转物资池，提供铝合金模板、钢支撑、爬架等周转材料的租赁与回收服务，库存集中在上海、苏州、嘉兴三个物资基地，支持区域内 48 小时到场。",
+    promises: ["平台托管押金", "48 小时到场", "退场免费清点", "在线签约"],
+  },
+  {
+    name: "华东建材直销店",
+    kind: "自营",
+    location: "浙江嘉兴",
+    goodsCount: 68,
+    dealCount: 2360,
+    rating: 4.8,
+    main: "模板 · 安全防护用品",
+    image: "/images/shop-materials-warehouse.png",
+    company: "华东建材供应链有限公司",
+    contact: "李敏",
+    phone: "0573-8266 5588",
+    since: "2020-11",
+    intro: "专注建筑模板与安全防护用品直销，厂家直供、批量议价，为施工单位提供一站式耗材配送。",
+    promises: ["厂家直供", "批量议价", "含税开票", "次日发货"],
+  },
+  {
+    name: "苏州分公司模板租赁店",
+    kind: "委托",
+    location: "江苏苏州",
+    goodsCount: 23,
+    dealCount: 410,
+    rating: 4.7,
+    main: "盘扣架 · 木模板",
+    image: "/images/shop-scaffold-yard.png",
+    company: "中建三局集团有限公司苏州分公司",
+    contact: "张磊",
+    phone: "0512-6523 7788",
+    since: "2022-06",
+    intro: "分公司退场周转材料委托平台代运营，盘扣脚手架与木模板现货充足，支持按吨 / 按套灵活起租。",
+    promises: ["平台代运营", "现货充足", "灵活起租"],
+  },
+  {
+    name: "南京周转材料处置店",
+    kind: "委托",
+    location: "江苏南京",
+    goodsCount: 15,
+    dealCount: 96,
+    rating: 4.6,
+    main: "退场物资处置",
+    image: "/images/shop-recycle-yard.png",
+    company: "中建三局集团有限公司南京分公司",
+    contact: "赵婷",
+    phone: "025-8466 9900",
+    since: "2023-02",
+    intro: "项目退场周转材料集中处置，钢管、扣件、方木等按批次打包出售，支持现场看货。",
+    promises: ["现场看货", "按批次出售", "价格透明"],
+  },
+  {
+    name: "武汉钢材型材供应店",
+    kind: "自营",
+    location: "湖北武汉",
+    goodsCount: 57,
+    dealCount: 1740,
+    rating: 4.8,
+    main: "H型钢 · 槽钢 · 螺纹钢",
+    image: "/images/shop-steel-depot.png",
+    company: "中建三局钢材供应链有限公司",
+    contact: "陈强",
+    phone: "027-8755 3366",
+    since: "2021-09",
+    intro: "型钢、螺纹钢等建筑钢材现货供应，与武钢、鄂钢建立长期直供渠道，支持加工配送。",
+    promises: ["钢厂直供", "加工配送", "质保书随货"],
+  },
+  {
+    name: "合肥临建板房租赁店",
+    kind: "委托",
+    location: "安徽合肥",
+    goodsCount: 19,
+    dealCount: 320,
+    rating: 4.7,
+    main: "箱式房 · 岗亭 · 围挡",
+    image: "/images/shop-modular-house.png",
+    company: "合肥临建设施租赁有限公司",
+    contact: "周海",
+    phone: "0551-6288 1177",
+    since: "2022-10",
+    intro: "箱式房、岗亭、围挡等临建设施租赁，含运输、吊装与安装，适配各类项目驻地建设需求。",
+    promises: ["含运输吊装", "安装到位", "按月计租"],
+  },
 ];
 
 export const portalCategories = [
