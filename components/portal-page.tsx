@@ -3,11 +3,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import {
-  ArrowRight,
   BadgeCheck,
   ChevronRight,
   ClipboardList,
-  FileSignature,
   Handshake,
   MapPin,
   Minus,
@@ -17,6 +15,7 @@ import {
   ShoppingCart,
   Store,
   Trash2,
+  type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -213,11 +212,17 @@ function Home({
   onPurchase: () => void
   onOpenWorkbench: (role: RoleId, menuId: string) => void
 }) {
-  const quick = [
-    { icon: ClipboardList, label: '我的订单', desc: `待付款 2 · 待收货 1${bargainCount ? ` · 议价中 ${bargainCount}` : ''}`, onClick: () => onOpenWorkbench('buyer', 'buyer-orders') },
-    { icon: ShoppingCart, label: '我的进货单', desc: `${purchaseCount} 件待下单商品`, onClick: onPurchase },
-    { icon: FileSignature, label: '我的合同', desc: '1 份待签署', onClick: () => onOpenWorkbench('buyer', 'buyer-contract') },
-    { icon: Receipt, label: '结算账单', desc: '本月待付 ¥86,400', onClick: () => onOpenWorkbench('buyer', 'buyer-settle') },
+  const entries: WorkbenchEntry[] = [
+    { icon: ShoppingCart, label: '我的进货单', desc: `${purchaseCount} 件待下单`, badge: purchaseCount, onClick: onPurchase },
+    { icon: Store, label: '我的店铺', desc: '店铺信息与商品管理', onClick: () => onOpenWorkbench('seller', 'seller-shop') },
+    {
+      icon: ClipboardList,
+      label: '我的订单',
+      desc: `待付款 2 · 待收货 1${bargainCount ? ` · 议价中 ${bargainCount}` : ''}`,
+      badge: bargainCount,
+      onClick: () => onOpenWorkbench('buyer', 'buyer-orders'),
+    },
+    { icon: Receipt, label: '我的结算单', desc: '本月待付 ¥86,400', onClick: () => onOpenWorkbench('buyer', 'buyer-settle') },
   ]
 
   return (
@@ -251,28 +256,7 @@ function Home({
           </dl>
         </div>
 
-        <OpenShopGuide onOpen={() => onOpenWorkbench('seller', 'seller-shop')} />
-      </section>
-
-      {/* 快捷入口 */}
-      <section aria-label="快捷入口" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {quick.map((q) => (
-          <button
-            key={q.label}
-            type="button"
-            onClick={q.onClick}
-            className="flex items-center gap-3 rounded-md border border-border bg-card p-4 text-left transition-colors hover:border-[#1890ff]"
-          >
-            <div className="flex size-10 shrink-0 items-center justify-center rounded bg-[#1890ff]/10 text-[#1890ff]">
-              <q.icon className="size-5" aria-hidden />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{q.label}</p>
-              <p className="truncate text-xs text-muted-foreground">{q.desc}</p>
-            </div>
-            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-          </button>
-        ))}
+        <MyWorkbenchPanel entries={entries} />
       </section>
 
       {/* 分类 */}
@@ -367,41 +351,47 @@ function Home({
   )
 }
 
-function OpenShopGuide({ onOpen }: { onOpen: () => void }) {
-  const steps = [
-    ['提交资质', '营业执照、经营范围、联系人'],
-    ['平台审核', '1 个工作日内完成'],
-    ['发布商品', '出租 / 出售商品上架即可成交'],
-  ]
+type WorkbenchEntry = {
+  icon: LucideIcon
+  label: string
+  desc: string
+  badge?: number
+  onClick: () => void
+}
+
+function MyWorkbenchPanel({ entries }: { entries: WorkbenchEntry[] }) {
   return (
-    <aside className="flex flex-col gap-4 rounded-md border border-border bg-card p-5">
-      <div className="flex items-start gap-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded bg-[#1890ff]/10 text-[#1890ff]">
-          <Store className="size-5" aria-hidden />
-        </div>
-        <div>
-          <h2 className="text-base font-semibold">开通店铺，闲置物资变收益</h2>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">面向施工单位、租赁商与物资公司，免费开店，按成交收取服务费。</p>
-        </div>
+    <aside aria-label="我的工作台" className="flex flex-col gap-4 rounded-md border border-border bg-card p-5">
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-semibold">我的工作台</h2>
+        <span className="text-xs text-muted-foreground">进货、开店、订单、结算一站直达</span>
       </div>
-      <ol className="flex flex-col gap-3">
-        {steps.map(([t, d], i) => (
-          <li key={t} className="flex items-start gap-3">
-            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1890ff] text-[11px] font-medium text-white">{i + 1}</span>
-            <div>
-              <p className="text-sm font-medium">{t}</p>
-              <p className="text-xs text-muted-foreground">{d}</p>
+      <div className="grid flex-1 grid-cols-2 gap-3">
+        {entries.map((e) => (
+          <button
+            key={e.label}
+            type="button"
+            onClick={e.onClick}
+            className="group flex flex-col items-start gap-3 rounded-md border border-border bg-background p-4 text-left transition-colors hover:border-[#1890ff] hover:bg-[#1890ff]/5"
+          >
+            <div className="relative flex size-10 items-center justify-center rounded bg-[#1890ff]/10 text-[#1890ff]">
+              <e.icon className="size-5" aria-hidden />
+              {e.badge ? (
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f5222d] px-1 text-[10px] font-medium leading-none text-white">
+                  {e.badge}
+                </span>
+              ) : null}
             </div>
-          </li>
+            <div className="flex w-full items-center justify-between gap-1">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{e.label}</p>
+                <p className="truncate text-xs text-muted-foreground">{e.desc}</p>
+              </div>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-[#1890ff]" aria-hidden />
+            </div>
+          </button>
         ))}
-      </ol>
-      <Button className={PRIMARY_BTN} onClick={onOpen}>
-        免费开通店铺
-        <ArrowRight data-icon="inline-end" />
-      </Button>
-      <button type="button" onClick={onOpen} className="text-center text-xs text-muted-foreground hover:text-[#1890ff]">
-        已有店铺？进入商家工作台
-      </button>
+      </div>
     </aside>
   )
 }
@@ -702,7 +692,7 @@ function GoodsDetail({
             </p>
           )}
           <p>
-            <span className="text-muted-foreground">{isRent ? '租金（含税）' : '商品总额（含税）'}：</span>
+            <span className="text-muted-foreground">{isRent ? '租金（含税）' : '商��总额（含税）'}：</span>
             <span className="font-semibold text-[#f5222d] tabular-nums">¥{fmtCny(total)}</span>
           </p>
           <p>
