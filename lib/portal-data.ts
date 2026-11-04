@@ -235,13 +235,17 @@ export type PortalShop = {
   rating: number;
   /** 主营 */
   main: string;
+  /** 店铺封面图 */
+  image: string;
 };
 
 export const portalShops: PortalShop[] = [
-  { name: "中建三局华东物资租赁店", kind: "自营", location: "上海", goodsCount: 42, dealCount: 1280, rating: 4.9, main: "铝模 · 钢支撑 · 爬架" },
-  { name: "华东建材直销店", kind: "自营", location: "浙江嘉兴", goodsCount: 68, dealCount: 2360, rating: 4.8, main: "模板 · 安全防护用品" },
-  { name: "苏州分公司模板租赁店", kind: "委托", location: "江苏苏州", goodsCount: 23, dealCount: 410, rating: 4.7, main: "盘扣架 · 木模板" },
-  { name: "南京周转材料处置店", kind: "委托", location: "江苏南京", goodsCount: 15, dealCount: 96, rating: 4.6, main: "退场物资处置" },
+  { name: "中建三局华东物资租赁店", kind: "自营", location: "上海", goodsCount: 42, dealCount: 1280, rating: 4.9, main: "铝模 · 钢支撑 · 爬架", image: "/images/shop-aluminum-yard.png" },
+  { name: "华东建材直销店", kind: "自营", location: "浙江嘉兴", goodsCount: 68, dealCount: 2360, rating: 4.8, main: "模板 · 安全防护用品", image: "/images/shop-materials-warehouse.png" },
+  { name: "苏州分公司模板租赁店", kind: "委托", location: "江苏苏州", goodsCount: 23, dealCount: 410, rating: 4.7, main: "盘扣架 · 木模板", image: "/images/shop-scaffold-yard.png" },
+  { name: "南京周转材料处置店", kind: "委托", location: "江苏南京", goodsCount: 15, dealCount: 96, rating: 4.6, main: "退场物资处置", image: "/images/shop-recycle-yard.png" },
+  { name: "武汉钢材型材供应店", kind: "自营", location: "湖北武汉", goodsCount: 57, dealCount: 1740, rating: 4.8, main: "H型钢 · 槽钢 · 螺纹钢", image: "/images/shop-steel-depot.png" },
+  { name: "合肥临建板房租赁店", kind: "委托", location: "安徽合肥", goodsCount: 19, dealCount: 320, rating: 4.7, main: "箱式房 · 岗亭 · 围挡", image: "/images/shop-modular-house.png" },
 ];
 
 export const portalCategories = [

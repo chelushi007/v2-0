@@ -223,7 +223,7 @@ function PortalHeader({
           <input
             value={keyword}
             onChange={(e) => onKeyword(e.target.value)}
-            placeholder="搜索商品、规格或店铺"
+            placeholder="���索商品、规格或店铺"
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-xs"
             aria-label="搜索商品"
           />
@@ -389,29 +389,40 @@ function Home({
       {/* 优选店铺 */}
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">优选店铺</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {portalShops.map((s) => (
-            <div key={s.name} className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
-              <div className="flex items-start gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
-                  <Store className="size-5" aria-hidden />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{s.name}</p>
-                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <BizTag kind={s.kind} />
+            <article
+              key={s.name}
+              className="group flex flex-col overflow-hidden rounded-md border border-border bg-card transition-colors hover:border-[#1890ff]"
+            >
+              <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
+                <Image
+                  src={s.image}
+                  alt={`${s.name}封面`}
+                  fill
+                  sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+                <span className="absolute left-3 top-3 rounded bg-card/90 px-1.5 py-0.5 shadow-sm">
+                  <BizTag kind={s.kind} />
+                </span>
+              </div>
+              <div className="flex flex-col gap-2 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="truncate text-sm font-medium">{s.name}</h3>
+                  <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                     <MapPin className="size-3" aria-hidden />
                     {s.location}
-                  </p>
+                  </span>
+                </div>
+                <p className="truncate text-xs text-muted-foreground">主营：{s.main}</p>
+                <div className="flex items-center justify-between border-t border-border pt-2 text-xs text-muted-foreground">
+                  <span>商品 {s.goodsCount}</span>
+                  <span>成交 {s.dealCount}</span>
+                  <span className="text-[#f5222d]">评分 {s.rating}</span>
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">主营：{s.main}</p>
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>商品 {s.goodsCount}</span>
-                <span>成交 {s.dealCount}</span>
-                <span>评分 {s.rating}</span>
-              </div>
-            </div>
+            </article>
           ))}
         </div>
       </section>
