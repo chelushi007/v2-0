@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import {
   ArrowRight,
@@ -10,7 +10,9 @@ import {
   FileSignature,
   Handshake,
   MapPin,
+  Minus,
   Package,
+  Plus,
   Receipt,
   Search,
   ShoppingCart,
@@ -223,7 +225,7 @@ function PortalHeader({
           <input
             value={keyword}
             onChange={(e) => onKeyword(e.target.value)}
-            placeholder="���索商品、规格或店铺"
+            placeholder="�����索商品、规格或店铺"
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-xs"
             aria-label="搜索商品"
           />
@@ -540,13 +542,44 @@ function GoodsDetail({
   const [qty, setQty] = useState(String(g.minQty))
   const [days, setDays] = useState(String(g.biz === 'rent' ? g.minQty : ''))
   const [tab, setTab] = useState<'desc' | 'params' | 'trade'>('desc')
+  const [address, setAddress] = useState('北京市 / 市辖区 / 海淀区')
   const isRent = g.biz === 'rent'
   const q = Number(qty) || 0
   const d = Number(days) || 0
+  const rate = (parseFloat(g.taxRate) || 0) / 100
   const total = isRent ? g.price * q * d : g.price * q
+  const tax = total - total / (1 + rate)
   const depositTotal = isRent && g.deposit ? g.deposit * q : 0
   const qtyInvalid = isRent ? q <= 0 : q < g.minQty
   const daysInvalid = isRent && d < g.minQty
+  const step = (delta: number) => setQty(String(Math.max(0, q + delta)))
+
+  const infoRows: [string, ReactNode][] = [
+    ['商品运费', '包邮'],
+    ['商品编码', <span key="code" className="font-mono">{g.id}</span>],
+    ['品牌', '暂无'],
+    ['计量单位', g.unit],
+    [
+      '配送至',
+      <span key="addr" className="flex items-center gap-2">
+        <select
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          aria-label="配送地址"
+          className="h-7 rounded border border-border bg-card px-2 text-xs outline-none focus:border-[#1890ff]"
+        >
+          <option>北京市 / 市辖区 / 海淀区</option>
+          <option>上海市 / 市辖区 / 浦东新区</option>
+          <option>广东省 / 广州市 / 南沙区</option>
+        </select>
+        <button type="button" className="text-xs text-[#1890ff] hover:underline">
+          常用地址
+        </button>
+      </span>,
+    ],
+    ['禁售区域', '暂无'],
+    ['商品所在地', g.location],
+  ]
 
   return (
     <div className="flex flex-col gap-4">
@@ -560,109 +593,219 @@ function GoodsDetail({
         <span className="text-foreground">{g.name}</span>
       </nav>
 
-      <section className="grid gap-6 rounded-md border border-border bg-card p-6 lg:grid-cols-[440px_1fr]">
-        <div className="relative aspect-[4/3] overflow-hidden rounded-md bg-muted">
-          <Image src={g.image} alt={g.name} fill sizes="440px" className="object-cover" priority />
-          <span className={cn('absolute left-3 top-3 rounded-sm px-2 py-0.5 text-xs font-medium text-white', isRent ? 'bg-[#1890ff]' : 'bg-[#fa8c16]')}>
-            {isRent ? '出租' : '出售'}
-          </span>
+      {/* 商品基本信息 */}
+      <section className="grid gap-6 rounded-md border border-border bg-card p-6 lg:grid-cols-[360px_1fr]">
+        <div className="flex flex-col gap-3">
+          <div className="relative aspect-square overflow-hidden rounded-sm bg-muted">
+            <Image src={g.image} alt={g.name} fill sizes="360px" className="object-cover" priority />
+            <span className={cn('absolute right-0 top-0 rounded-bl-sm px-2.5 py-0.5 text-xs font-medium text-white', isRent ? 'bg-[#1890ff]' : 'bg-[#fa541c]')}>
+              {isRent ? '租赁' : '销售'}
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" aria-label="查看图片 1" aria-pressed className="relative size-14 overflow-hidden rounded-sm border-2 border-[#fa541c]">
+              <Image src={g.image} alt="" fill sizes="56px" className="object-cover" />
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col gap-4">
           <div>
-            <h1 className="text-xl font-semibold">{g.name}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {g.spec} · 商品编码 <span className="font-mono">{g.id}</span>
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {g.bargainable && <span className="rounded-sm bg-[#fa8c16]/10 px-2 py-0.5 text-xs text-[#d46b08]">支持议价</span>}
-              {g.tags.map((t) => (
-                <span key={t} className="rounded-sm bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                  {t}
-                </span>
-              ))}
+            <h1 className="text-lg font-semibold">{g.name}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{g.spec}</p>
+          </div>
+
+          <dl className="flex flex-col gap-3 rounded-sm bg-muted/60 px-4 py-4">
+            <div className="flex items-baseline gap-6">
+              <dt className="w-28 shrink-0 text-sm text-muted-foreground">{isRent ? '日租金（含税）' : '销售单价（含税）'}</dt>
+              <dd className="flex items-baseline gap-1 text-[#f5222d]">
+                <span className="text-2xl font-semibold tabular-nums">¥{fmtCny(g.price)}</span>
+                <span className="text-sm text-muted-foreground">{priceUnit(g)}</span>
+              </dd>
             </div>
-          </div>
-
-          <div className="rounded-md bg-[#fff7e6] p-4">
-            <div className="flex items-baseline gap-2">
-              <span className="text-xs text-muted-foreground">{isRent ? '日租金' : '含税单价'}</span>
-              <span className="text-2xl font-semibold text-[#fa541c] tabular-nums">¥{fmtCny(g.price)}</span>
-              <span className="text-sm text-muted-foreground">{priceUnit(g)}</span>
-              {g.marketPrice && <span className="text-xs text-muted-foreground">市场参考价 ¥{fmtCny(g.marketPrice)}</span>}
+            <div className="flex items-baseline gap-6">
+              <dt className="w-28 shrink-0 text-sm text-muted-foreground">市场单价</dt>
+              <dd className="text-sm text-muted-foreground">
+                {g.marketPrice ? (
+                  <>
+                    <s className="tabular-nums">¥{fmtCny(g.marketPrice)}</s> {priceUnit(g)}
+                  </>
+                ) : (
+                  '暂无'
+                )}
+              </dd>
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-4">
-              <Kv k={isRent ? '最短租期' : '起订量'} v={`${g.minQty} ${isRent ? '天' : g.unit}`} />
-              <Kv k={isRent ? '可租数量' : '可售数量'} v={`${fmtCny(g.stock)} ${g.unit}`} />
-              {isRent && g.deposit !== undefined && <Kv k="押金" v={`¥${fmtCny(g.deposit)}/${g.unit}`} />}
-              <Kv k="税率" v={g.taxRate} />
-            </dl>
-          </div>
+          </dl>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <DialogField label={isRent ? `租赁数量（${g.unit}）` : `购买数量（${g.unit}）`} required hint={isRent ? undefined : `${g.minQty} ${g.unit}起订`}>
-              <DialogInput label="数量" type="number" value={qty} onChange={setQty} invalid={qtyInvalid} suffix={g.unit} />
-            </DialogField>
-            {isRent && (
-              <DialogField label="租期（天）" required hint={`最短 ${g.minQty} 天，到期可续租`}>
-                <DialogInput label="租期" type="number" value={days} onChange={setDays} invalid={daysInvalid} suffix="天" />
-              </DialogField>
-            )}
-          </div>
-
-          <div className="flex items-end justify-between border-t border-border pt-3">
-            <div className="text-xs text-muted-foreground">
-              {isRent ? '预计租金' : '预计货款'}
-              {isRent && depositTotal > 0 && <span className="ml-2">押金 ¥{fmtCny(depositTotal)}（归还后原路退回）</span>}
-            </div>
-            <span className="text-xl font-semibold text-[#fa541c] tabular-nums">¥{fmtCny(total)}</span>
-          </div>
-
-          {pendingBargain ? (
-            <div className="flex items-center gap-3 rounded-md border border-[#fa8c16]/40 bg-[#fff7e6] px-4 py-3 text-sm">
-              <Handshake className="size-4 shrink-0 text-[#d46b08]" aria-hidden />
-              <div className="flex-1">
-                <p className="font-medium text-[#d46b08]">议价中 · 等待商家回复</p>
-                <p className="text-xs text-muted-foreground">
-                  {pendingBargain.at} 出价 ¥{fmtCny(pendingBargain.price)} {priceUnit(g)} × {fmtCny(pendingBargain.qty)} {g.unit}
-                  {pendingBargain.days ? ` × ${pendingBargain.days} 天` : ''}
-                </p>
+          <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
+            {infoRows.map(([k, v], i) => (
+              <div key={k} className={cn('flex items-center gap-6', i >= 4 && 'sm:col-span-2')}>
+                <dt className="w-28 shrink-0 text-muted-foreground">{k}</dt>
+                <dd className="min-w-0">{v}</dd>
               </div>
-              <Button variant="outline" size="sm" onClick={onOrder}>
-                查看议价
-              </Button>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      {/* 选择商品规格 */}
+      <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold">选择商品规格</h2>
+          <Button className={PRIMARY_BTN} disabled={qtyInvalid || daysInvalid} onClick={() => onAdd(q, isRent ? d : undefined)}>
+            <ShoppingCart data-icon="inline-start" />
+            加入进货单
+          </Button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[880px] text-sm">
+            <thead className="bg-muted/60 text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-3 py-2.5 text-left font-medium">规格编码</th>
+                <th scope="col" className="px-3 py-2.5 text-left font-medium">商品规格</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">{isRent ? '含税日租金（元）' : '含税单价（元）'}</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">{isRent ? '不含税日租金（元）' : '不含税单价（元）'}</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">税率</th>
+                {isRent && <th scope="col" className="px-3 py-2.5 text-right font-medium">押金（元）</th>}
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">{isRent ? '可租数量' : '库存'}</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">{isRent ? '最短租期' : '起订量'}</th>
+                {isRent && <th scope="col" className="px-3 py-2.5 text-right font-medium">租期（天）</th>}
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">数量（{g.unit}）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-border bg-[#1890ff]/5">
+                <td className="px-3 py-3 font-mono text-xs">{g.id}-SKU</td>
+                <td className="max-w-[200px] truncate px-3 py-3" title={g.spec}>{g.spec}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.price)}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.price / (1 + rate))}</td>
+                <td className="px-3 py-3 text-right">{g.taxRate}</td>
+                {isRent && <td className="px-3 py-3 text-right tabular-nums">{g.deposit !== undefined ? fmtCny(g.deposit) : '—'}</td>}
+                <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.stock)}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{g.minQty}{isRent ? ' 天' : ''}</td>
+                {isRent && (
+                  <td className="px-3 py-3">
+                    <input
+                      type="number"
+                      min={g.minQty}
+                      value={days}
+                      onChange={(e) => setDays(e.target.value)}
+                      aria-label="租期（天）"
+                      aria-invalid={daysInvalid}
+                      className={cn('ml-auto block h-8 w-20 rounded border bg-card px-2 text-right text-sm outline-none focus:border-[#1890ff]', daysInvalid ? 'border-[#f5222d]' : 'border-border')}
+                    />
+                  </td>
+                )}
+                <td className="px-3 py-3">
+                  <div className={cn('ml-auto flex h-8 w-fit items-stretch overflow-hidden rounded border bg-card', qtyInvalid ? 'border-[#f5222d]' : 'border-border')}>
+                    <button type="button" onClick={() => step(-1)} aria-label="减少数量" className="flex w-8 items-center justify-center text-muted-foreground hover:bg-muted">
+                      <Minus className="size-3.5" aria-hidden />
+                    </button>
+                    <input
+                      type="number"
+                      min={0}
+                      value={qty}
+                      onChange={(e) => setQty(e.target.value)}
+                      aria-label={`数量（${g.unit}）`}
+                      aria-invalid={qtyInvalid}
+                      className="w-20 border-x border-border bg-transparent text-center text-sm outline-none"
+                    />
+                    <button type="button" onClick={() => step(1)} aria-label="增加数量" className="flex w-8 items-center justify-center text-muted-foreground hover:bg-muted">
+                      <Plus className="size-3.5" aria-hidden />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-col items-end gap-1 text-sm">
+          <p>
+            <span className="text-muted-foreground">{isRent ? '租金总额（含税）' : '商品总额（含税）'}：</span>
+            <span className="font-semibold text-[#f5222d] tabular-nums">¥{fmtCny(total)}</span>
+          </p>
+          <p>
+            <span className="text-muted-foreground">税额：</span>
+            <span className="font-semibold text-[#f5222d] tabular-nums">¥{fmtCny(tax)}</span>
+          </p>
+          {isRent && depositTotal > 0 && (
+            <p>
+              <span className="text-muted-foreground">押金（归还后原路退回）：</span>
+              <span className="font-semibold tabular-nums">¥{fmtCny(depositTotal)}</span>
+            </p>
+          )}
+        </div>
+
+        {pendingBargain ? (
+          <div className="flex items-center gap-3 rounded-md border border-[#fa8c16]/40 bg-[#fff7e6] px-4 py-3 text-sm">
+            <Handshake className="size-4 shrink-0 text-[#d46b08]" aria-hidden />
+            <div className="flex-1">
+              <p className="font-medium text-[#d46b08]">议价中 · 等待商家回复</p>
+              <p className="text-xs text-muted-foreground">
+                {pendingBargain.at} 出价 ¥{fmtCny(pendingBargain.price)} {priceUnit(g)} × {fmtCny(pendingBargain.qty)} {g.unit}
+                {pendingBargain.days ? ` × ${pendingBargain.days} 天` : ''}
+              </p>
             </div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button className={PRIMARY_BTN} disabled={qtyInvalid || daysInvalid} onClick={onOrder}>
-                {isRent ? '立即租赁' : '立即购买'}
-              </Button>
-              <Button variant="outline" disabled={qtyInvalid || daysInvalid} onClick={() => onAdd(q, isRent ? d : undefined)}>
-                <ShoppingCart data-icon="inline-start" />
-                加入进货单
-              </Button>
-              {g.bargainable && (
+            <Button variant="outline" size="sm" onClick={onOrder}>
+              查看议价
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+            {g.bargainable && (
+              <>
+                <span className="mr-auto text-xs text-muted-foreground">
+                  支持议价：出价 → 商家接受 / 还价 / 拒绝 → 成交后{isRent ? '签署合同、在线缴纳押金' : '签��合同'}，进入订单履约。
+                </span>
                 <Button variant="outline" className="border-[#fa8c16]/50 text-[#d46b08] hover:bg-[#fff7e6] hover:text-[#d46b08]" onClick={onBargain}>
                   <Handshake data-icon="inline-start" />
                   发起议价
                 </Button>
-              )}
-            </div>
-          )}
-          {g.bargainable && !pendingBargain && (
-            <p className="text-xs text-muted-foreground">
-              议价流程：出价 → 商家接受 / 还价 / 拒绝 → 成交后{isRent ? '签署合同、在线缴纳押金' : '签署合同'}，进入订单履约。
-            </p>
-          )}
-        </div>
+              </>
+            )}
+            <Button className={PRIMARY_BTN} disabled={qtyInvalid || daysInvalid} onClick={onOrder}>
+              {isRent ? '立即租赁' : '立即购买'}
+            </Button>
+          </div>
+        )}
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      {/* 店铺信息 + 商品介绍 */}
+      <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
+        <aside className="flex h-fit flex-col gap-3 rounded-md border border-border bg-card p-4 text-sm">
+          <p className="font-medium">{g.shop}</p>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <BizTag kind={g.shopKind} />
+            <BadgeCheck className="size-3.5 text-[#52c41a]" aria-hidden />
+            平台认证
+          </div>
+          <dl className="flex flex-col gap-1.5 text-xs">
+            <div className="flex gap-2">
+              <dt className="w-16 shrink-0 text-muted-foreground">联 系 人：</dt>
+              <dd>采购顾问</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-16 shrink-0 text-muted-foreground">联系电话：</dt>
+              <dd className="font-mono">400-800-1234</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-16 shrink-0 text-muted-foreground">所 在 地：</dt>
+              <dd>{g.location}</dd>
+            </div>
+          </dl>
+          <Button variant="outline" size="sm" className="mx-auto mt-1 border-[#fa541c]/50 text-[#fa541c] hover:bg-[#fa541c]/5 hover:text-[#fa541c]">
+            <Store data-icon="inline-start" />
+            进入店铺
+          </Button>
+        </aside>
+
         <section className="rounded-md border border-border bg-card">
           <div role="tablist" className="flex border-b border-border text-sm">
             {(
               [
-                ['desc', '商品详情'],
+                ['desc', '商品介绍'],
                 ['params', '规格参数'],
                 ['trade', '交易说明'],
               ] as const
@@ -679,7 +822,7 @@ function GoodsDetail({
               </button>
             ))}
           </div>
-          <div className="p-5 text-sm leading-relaxed">
+          <div className="min-h-[120px] p-5 text-sm leading-relaxed">
             {tab === 'desc' && (
               <ul className="flex list-disc flex-col gap-2 pl-5">
                 {g.description.map((d) => (
@@ -707,39 +850,7 @@ function GoodsDetail({
             )}
           </div>
         </section>
-
-        <aside className="flex h-fit flex-col gap-3 rounded-md border border-border bg-card p-5">
-          <div className="flex items-start gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
-              <Store className="size-5" aria-hidden />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium">{g.shop}</p>
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                <BizTag kind={g.shopKind} />
-                <MapPin className="size-3" aria-hidden />
-                {g.location}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <BadgeCheck className="size-3.5 text-[#52c41a]" aria-hidden />
-            平台认证 · 资质已审核
-          </div>
-          <Button variant="outline" size="sm">
-            进入店铺
-          </Button>
-        </aside>
       </div>
-    </div>
-  )
-}
-
-function Kv({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-muted-foreground">{k}</dt>
-      <dd className="font-medium">{v}</dd>
     </div>
   )
 }
