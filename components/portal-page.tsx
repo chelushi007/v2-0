@@ -122,11 +122,7 @@ export function PortalPage({
             pendingBargain={bargains.find((b) => b.goodsId === detailGoods.id)}
             onBack={() => setView({ kind: 'home' })}
             onAdd={(qty, days) => addToPurchase(detailGoods, qty, days)}
-            onBargain={() => setBargainFor(detailGoods)}
-            onOrder={() => {
-              notify('已生成订单草稿，正在前往买/租方工作台')
-              onOpenWorkbench('buyer', 'buyer-orders')
-            }}
+            onViewBargain={() => setView({ kind: 'purchase' })}
           />
         )}
         {view.kind === 'purchase' && (
@@ -529,15 +525,13 @@ function GoodsDetail({
   pendingBargain,
   onBack,
   onAdd,
-  onBargain,
-  onOrder,
+  onViewBargain,
 }: {
   goods: PortalGoods
   pendingBargain?: BargainRecord
   onBack: () => void
   onAdd: (qty: number, days?: number) => void
-  onBargain: () => void
-  onOrder: () => void
+  onViewBargain: () => void
 }) {
   const isRent = g.biz === 'rent'
   const minDays = isRent ? g.minQty : 0
@@ -551,7 +545,6 @@ function GoodsDetail({
   const [qty, setQty] = useState(String(minQty))
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(() => addDays(today, Math.max(minDays - 1, 0)))
-  const [tab, setTab] = useState<'desc' | 'params' | 'trade'>('desc')
   const [address, setAddress] = useState('北京市 / 市辖区 / 海淀区')
   const q = Number(qty) || 0
   const d = isRent ? Math.max(0, Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000) + 1) : 0
@@ -789,28 +782,11 @@ function GoodsDetail({
                 {pendingBargain.days ? ` × ${pendingBargain.days} 天` : ''}
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={onOrder}>
-              查看议价
+            <Button variant="outline" size="sm" onClick={onViewBargain}>
+              在进货单中查看
             </Button>
           </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-            {g.bargainable && (
-              <>
-                <span className="mr-auto text-xs text-muted-foreground">
-                  支持议价：出价 → 商家接受 / 还价 / 拒绝 → 成交后{isRent ? '签���合同、在线缴纳押金' : '签��合同'}，进入订单履约。
-                </span>
-                <Button variant="outline" className="border-[#fa8c16]/50 text-[#d46b08] hover:bg-[#fff7e6] hover:text-[#d46b08]" onClick={onBargain}>
-                  <Handshake data-icon="inline-start" />
-                  发起议价
-                </Button>
-              </>
-            )}
-            <Button className={PRIMARY_BTN} disabled={qtyInvalid || daysInvalid} onClick={onOrder}>
-              {isRent ? '立即租赁' : '立即购买'}
-            </Button>
-          </div>
-        )}
+        ) : null}
       </section>
 
       {/* 店铺信息 + 商品介绍 */}
@@ -843,52 +819,15 @@ function GoodsDetail({
         </aside>
 
         <section className="rounded-md border border-border bg-card">
-          <div role="tablist" className="flex border-b border-border text-sm">
-            {(
-              [
-                ['desc', '商品介绍'],
-                ['params', '规格参数'],
-                ['trade', '交易说明'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={tab === id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={cn('-mb-px border-b-2 px-5 py-3', tab === id ? 'border-[#1890ff] font-medium text-[#1890ff]' : 'border-transparent text-muted-foreground hover:text-foreground')}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="flex border-b border-border text-sm">
+            <h2 className="-mb-px border-b-2 border-[#1890ff] px-5 py-3 font-medium text-[#1890ff]">商品介绍</h2>
           </div>
           <div className="min-h-[120px] p-5 text-sm leading-relaxed">
-            {tab === 'desc' && (
-              <ul className="flex list-disc flex-col gap-2 pl-5">
-                {g.description.map((d) => (
-                  <li key={d}>{d}</li>
-                ))}
-              </ul>
-            )}
-            {tab === 'params' && (
-              <dl className="grid gap-x-8 gap-y-2 sm:grid-cols-2">
-                {g.params.map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-4 border-b border-dashed border-border py-1.5">
-                    <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="text-right">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {tab === 'trade' && (
-              <ul className="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
-                <li>成交后由双方在线签署{isRent ? '租赁' : '买卖'}合同，合同生效后进入履约。</li>
-                {isRent && <li>押金仅支持在线缴纳，由平台托管，归还验收后 3 个工作日内无息原路退回。</li>}
-                <li>{isRent ? '租金' : '货款'}按合同约定在线或线下支付，收款方确认到账后{isRent ? '发货' : '安排发货'}。</li>
-                <li>{g.shopKind === '委托' ? '本商品由服务商代理销售，合同与结算由服务商负责。' : '本商品由商家自营，合同与结算由商家负责。'}</li>
-              </ul>
-            )}
+            <ul className="flex list-disc flex-col gap-2 pl-5">
+              {g.description.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
           </div>
         </section>
       </div>
