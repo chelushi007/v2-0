@@ -263,13 +263,7 @@ export function OpsShopAudit() {
     { key: 'id', label: '审核单号', width: '150px', render: (a) => <IdCell id={a.id} sub={a.type} /> },
     { key: 'shop', label: '店铺', width: 'minmax(220px,1.6fr)', render: (a) => <PartyCell name={a.shopName} sub={a.shopId} subTone="muted" /> },
     { key: 'owner', label: '申请主体', width: 'minmax(180px,1.4fr)', render: (a) => <PartyCell name={a.owner} sub={`${a.ownerType} · ${a.contact} ${a.phone}`} /> },
-    { key: 'region', label: '所在地', width: '130px', render: (a) => <span className="text-xs">{a.region}</span> },
-    {
-      key: 'risk',
-      label: '预检',
-      width: 'minmax(160px,1fr)',
-      render: (a) => (a.risk ? <span className="text-xs text-red-600">{a.risk}</span> : <span className="text-xs text-emerald-700">无风险项</span>),
-    },
+    { key: 'region', label: '所在地', width: 'minmax(130px,1fr)', render: (a) => <span className="text-xs">{a.region}</span> },
     { key: 'state', label: '状态', width: '90px', render: (a) => <MetaTag meta={auditStateMeta[a.state]} /> },
     { key: 'at', label: '提交时间', width: '110px', render: (a) => <Stamp value={a.submittedAt} /> },
     {
@@ -329,7 +323,7 @@ export function OpsShopAudit() {
               }}
               ariaLabel="审核状态"
             />
-            <OrderTable columns={columns} rows={rows} minWidth="1200px" emptyText="没有符合条件的审核单" footer={<span>共 {rows.length} 单</span>} />
+            <OrderTable columns={columns} rows={rows} minWidth="1040px" emptyText="没有符合条件的审核单" footer={<span>共 {rows.length} 单</span>} />
           </div>
         </>
       )}
