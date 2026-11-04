@@ -222,7 +222,7 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '闵行区' },
     detailAddress: '莘庄工业区春光路 99 号',
     intro: '活动板房、围挡、临时用房等临建设施租赁。',
-    businessHours: '周一至周日 08:30 - 18:00',
+    businessHours: '周��至周日 08:30 - 18:00',
     hasLogo: true,
     createdAt: '2024-05-10 16:40',
     updatedAt: '2024-10-28 15:30',
@@ -601,17 +601,31 @@ function ShopList({
 }) {
   const [draft, setDraft] = useState<Filters>(emptyFilters)
   const [applied, setApplied] = useState<Filters>(emptyFilters)
-  const visible = shops.filter((s) => matches(s, applied))
-  const isFiltered = applied !== emptyFilters && Object.values(applied).some(Boolean)
+  // 状态计数基于「除状态外」的其他条件，这样切换状态时各状态数量保持稳定、可点选
+  const base = shops.filter((s) => matches(s, { ...applied, status: '' }))
+  const visible = applied.status ? base.filter((s) => s.status === applied.status) : base
+  const isFiltered = Object.values(applied).some(Boolean)
 
-  const countOf = (status: ShopStatus) => visible.filter((s) => s.status === status).length
+  const countOf = (status: ShopStatus) => base.filter((s) => s.status === status).length
+
+  // 下拉 / 勾选类条件即选即生效，文本条件点「查询」后生效
+  const handleDraftChange = (next: Filters) => {
+    setDraft(next)
+    if (next.status !== draft.status || next.category !== draft.category || next.includeSub !== draft.includeSub) {
+      setApplied({ ...applied, status: next.status, category: next.category, includeSub: next.includeSub })
+    }
+  }
+  const setStatus = (status: ShopStatus | '') => {
+    setDraft({ ...draft, status })
+    setApplied({ ...applied, status })
+  }
 
   return (
     <div className="flex flex-col gap-4">
       <OpsNotice shops={shops} onDetail={onDetail} />
       <FilterPanel
         draft={draft}
-        onDraftChange={setDraft}
+        onDraftChange={handleDraftChange}
         onSearch={() => setApplied(draft)}
         onReset={() => {
           setDraft(emptyFilters)
@@ -621,15 +635,37 @@ function ShopList({
       />
 
       <div className="overflow-hidden rounded-md border border-border bg-card">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2.5 text-xs">
-          <span className="font-medium">
-            {isFiltered ? `筛选结果 ${visible.length}` : `全部 ${visible.length}`}
-          </span>
-          {statusOrder.map((status) => (
-            <span key={status} className={cn(countOf(status) === 0 && 'text-muted-foreground/60')}>
-              {statusMeta[status].label} {countOf(status)}
-            </span>
-          ))}
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-border px-2 py-1.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setStatus('')}
+            aria-pressed={!applied.status}
+            className={cn(
+              'rounded px-2 py-1 font-medium hover:bg-muted',
+              !applied.status && 'bg-[#1890ff]/10 text-[#1890ff]',
+            )}
+          >
+            {isFiltered && !applied.status ? `筛选结果 ${base.length}` : `全部 ${base.length}`}
+          </button>
+          {statusOrder.map((status) => {
+            const n = countOf(status)
+            const active = applied.status === status
+            return (
+              <button
+                key={status}
+                type="button"
+                onClick={() => setStatus(active ? '' : status)}
+                aria-pressed={active}
+                className={cn(
+                  'rounded px-2 py-1 hover:bg-muted',
+                  active && 'bg-[#1890ff]/10 font-medium text-[#1890ff]',
+                  !active && n === 0 && 'text-muted-foreground/60',
+                )}
+              >
+                {statusMeta[status].label} {n}
+              </button>
+            )
+          })}
           <span className="ml-auto text-muted-foreground">
             查看范围：{applied.includeSub ? '本级及下级' : '仅本级'}
           </span>
@@ -868,7 +904,7 @@ function ShopForm({
               ? '请选择主营类目后提交'
               : shop?.status === 'open'
                 ? '店铺名称、主营类目、地址等关键信息的变更需经平台运营审核，审核期间店铺照常营业，通过后新信息生效'
-                : '提交后由平台运营审核（1 个工作日内），审核通过店铺自动开通；仅保存时状态为「未开通」'}
+                : '提交后由平台运营审核（1 个工作日内），��核通过店铺自动开通；仅保存时状态为「未开通」'}
         </p>
       </div>
     </div>
