@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertTriangle, ArrowLeft, Lock, Plus, Search, Store } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Clock, Download, Lock, Paperclip, Plus, Search, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
@@ -14,7 +14,24 @@ import {
   type Region,
 } from '@/components/shop-form-fields'
 
-type ShopStatus = 'open' | 'pending' | 'closed'
+/**
+ * 与运营端店铺管理对齐：
+ * pending 未开通（草稿）→ reviewing 运营审核中 → open 运营中；
+ * rejected 运营驳回（可修改后重新提交）；frozen 运营冻结（商家不可操作）；closed 商家主动关闭。
+ */
+type ShopStatus = 'open' | 'pending' | 'reviewing' | 'rejected' | 'frozen' | 'closed'
+
+type AuditType = '入驻开店' | '资质变更' | '店铺信息变更'
+
+/** 运营端最近一次审核 / 冻结记录 */
+type OpsRecord = {
+  type: AuditType | '店铺冻结'
+  auditNo: string
+  at: string
+  by?: string
+  opinion?: string
+  files?: string[]
+}
 
 type OrgLevel = 'self' | 'sub'
 
@@ -50,6 +67,8 @@ type Shop = {
   hasLogo: boolean
   createdAt: string
   updatedAt: string
+  /** 最近一次运营端审核 / 冻结记录（审核中、已驳回、已冻结时展示） */
+  ops?: OpsRecord
 }
 
 function fullAddress(shop: Pick<Shop, 'region' | 'detailAddress'>) {
@@ -61,6 +80,9 @@ function fullAddress(shop: Pick<Shop, 'region' | 'detailAddress'>) {
 const statusMeta: Record<ShopStatus, { label: string; className: string }> = {
   open: { label: '运营中', className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   pending: { label: '未开通', className: 'bg-amber-50 text-amber-700 ring-amber-200' },
+  reviewing: { label: '审核中', className: 'bg-[#1890ff]/10 text-[#1890ff] ring-[#1890ff]/30' },
+  rejected: { label: '已驳回', className: 'bg-red-50 text-red-700 ring-red-200' },
+  frozen: { label: '已冻结', className: 'bg-orange-50 text-orange-700 ring-orange-200' },
   closed: { label: '已关闭', className: 'bg-gray-100 text-gray-600 ring-gray-200' },
 }
 
@@ -108,8 +130,16 @@ const shops: Shop[] = [
   {
     id: 'SP20240620003',
     name: '电线电缆周转物资店',
-    status: 'pending',
+    status: 'rejected',
     openedAt: null,
+    ops: {
+      type: '入驻开店',
+      auditNo: 'SA20241022007',
+      at: '2024-10-23 11:20',
+      by: '平台运营 · 李审',
+      opinion: '营业执照经营范围不含「电线电缆租赁 / 销售」，且未上传店铺 Logo，请补充经营范围变更证明后重新提交。',
+      files: ['经营范围核验截图.png', '入驻资料补充清单.pdf'],
+    },
     contact: '赵雪',
     phone: '137 6655 8899',
     unit: [CURRENT_UNIT],
@@ -144,8 +174,9 @@ const shops: Shop[] = [
   {
     id: 'SP20241008005',
     name: '房屋建筑类物资租售店（杭州分公司）',
-    status: 'pending',
+    status: 'reviewing',
     openedAt: null,
+    ops: { type: '入驻开店', auditNo: 'SA20241026003', at: '2024-10-26 09:12' },
     contact: '周丽',
     phone: '135 9988 7766',
     email: 'shop04@hdjs.example.com',
@@ -177,6 +208,50 @@ const shops: Shop[] = [
     hasLogo: true,
     createdAt: '2022-12-28 09:00',
     updatedAt: '2024-05-16 14:08',
+  },
+  {
+    id: 'SP20240518007',
+    name: '临建设施租赁店（闵行）',
+    status: 'frozen',
+    openedAt: '2024-05-18 10:00',
+    contact: '吴昊',
+    phone: '133 7788 9900',
+    unit: [CURRENT_UNIT],
+    orgLevel: 'self',
+    categories: ['房屋建筑类', '其他材料'],
+    region: { province: '上海市', city: '上海市', district: '闵行区' },
+    detailAddress: '莘庄工业区春光路 99 号',
+    intro: '活动板房、围挡、临时用房等临建设施租赁。',
+    businessHours: '周一至周日 08:30 - 18:00',
+    hasLogo: true,
+    createdAt: '2024-05-10 16:40',
+    updatedAt: '2024-10-28 15:30',
+    ops: {
+      type: '店铺冻结',
+      auditNo: 'OPS20241028002',
+      at: '2024-10-28 15:30',
+      by: '平台运营 · 王监',
+      opinion: '近 30 天售后投诉 3 起且未按期处理，店铺冻结，在架商品已强制下架。整改完成后请联系平台运营申请恢复。',
+      files: ['投诉工单汇总.xlsx'],
+    },
+  },
+  {
+    id: 'SP20241101008',
+    name: '钢材型材直供店',
+    status: 'pending',
+    openedAt: null,
+    contact: '郑华',
+    phone: '150 1122 6688',
+    unit: [CURRENT_UNIT],
+    orgLevel: 'self',
+    categories: ['型材类', '轨道类'],
+    region: { province: '上海市', city: '上海市', district: '宝山区' },
+    detailAddress: '蕰川路 1888 号',
+    intro: '工字钢、槽钢、钢轨等型材销售与租赁。',
+    businessHours: '周一至周六 08:30 - 17:30',
+    hasLogo: false,
+    createdAt: '2024-11-01 10:05',
+    updatedAt: '2024-11-01 10:05',
   },
 ]
 
@@ -220,28 +295,33 @@ function ActionLink({
   )
 }
 
+function HintTag({ children, title }: { children: React.ReactNode; title?: string }) {
+  return (
+    <span className="rounded bg-muted px-1.5 text-[10px] leading-4 text-muted-foreground ring-1 ring-inset ring-border" title={title}>
+      {children}
+    </span>
+  )
+}
+
 function RowActions({
   shop,
   onDetail,
   onEdit,
   onClose,
+  onSubmit,
 }: {
   shop: Shop
   onDetail: () => void
   onEdit: () => void
   onClose: () => void
+  onSubmit: () => void
 }) {
   const common = <ActionLink onClick={onDetail}>详情</ActionLink>
   if (shop.orgLevel === 'sub') {
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {common}
-        <span
-          className="rounded bg-muted px-1.5 text-[10px] leading-4 text-muted-foreground ring-1 ring-inset ring-border"
-          title="下级单位的店铺仅支持查看，请由所属单位进行管理"
-        >
-          仅可查看
-        </span>
+        <HintTag title="下级单位的店铺仅支持查看，请由所属单位进行管理">仅可查看</HintTag>
       </div>
     )
   }
@@ -261,15 +341,37 @@ function RowActions({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {common}
           <ActionLink onClick={onEdit}>编辑</ActionLink>
-          <ActionLink>开通店铺</ActionLink>
+          <ActionLink onClick={onSubmit}>提交开店审核</ActionLink>
           <ActionLink tone="danger">删除</ActionLink>
+        </div>
+      )
+    case 'reviewing':
+      return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {common}
+          <HintTag title={`审核单 ${shop.ops?.auditNo ?? ''}，运营审核期间不可修改`}>运营审核中</HintTag>
+        </div>
+      )
+    case 'rejected':
+      return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {common}
+          <ActionLink onClick={onEdit}>修改</ActionLink>
+          <ActionLink onClick={onSubmit}>重新提交</ActionLink>
+        </div>
+      )
+    case 'frozen':
+      return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {common}
+          <HintTag title="店铺已被平台运营冻结，整改后请联系运营申请恢复">运营冻结</HintTag>
         </div>
       )
     case 'closed':
       return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {common}
-          <ActionLink>重新开通</ActionLink>
+          <ActionLink onClick={onSubmit}>申请重新开通</ActionLink>
         </div>
       )
   }
@@ -279,11 +381,8 @@ type Filters = { id: string; name: string; status: ShopStatus | ''; category: st
 
 const emptyFilters: Filters = { id: '', name: '', status: '', category: '', includeSub: false }
 
-const statusOptions: { label: string; value: ShopStatus }[] = [
-  { label: '运营中', value: 'open' },
-  { label: '未开通', value: 'pending' },
-  { label: '已关闭', value: 'closed' },
-]
+const statusOrder: ShopStatus[] = ['open', 'reviewing', 'rejected', 'pending', 'frozen', 'closed']
+const statusOptions: { label: string; value: ShopStatus }[] = statusOrder.map((value) => ({ label: statusMeta[value].label, value }))
 
 const allCategories = categoryTree.flatMap((g) => g.children)
 
@@ -458,32 +557,58 @@ function OrgCell({ shop }: { shop: Shop }) {
   )
 }
 
+function OpsNotice({ shops, onDetail }: { shops: Shop[]; onDetail: (shop: Shop) => void }) {
+  const attention = shops.filter((s) => s.orgLevel === 'self' && (s.status === 'rejected' || s.status === 'frozen'))
+  if (attention.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+      <span className="flex items-center gap-2 font-medium">
+        <AlertTriangle className="size-4" aria-hidden />
+        {attention.length} 家店铺需要处理平台运营反馈
+      </span>
+      <ul className="flex flex-col gap-1 text-xs">
+        {attention.map((s) => (
+          <li key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <StatusBadge status={s.status} />
+            <button type="button" onClick={() => onDetail(s)} className="font-medium hover:underline">
+              {s.name}
+            </button>
+            <span className="text-amber-800/80">
+              {s.ops?.type} · {s.ops?.at}
+              {s.ops?.files?.length ? ` · 附件 ${s.ops.files.length} 个` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ShopList({
   shops,
   onDetail,
   onEdit,
   onCreate,
   onClose,
+  onSubmit,
 }: {
   shops: Shop[]
   onDetail: (shop: Shop) => void
   onEdit: (shop: Shop) => void
   onCreate: () => void
   onClose: (shop: Shop) => void
+  onSubmit: (shop: Shop) => void
 }) {
   const [draft, setDraft] = useState<Filters>(emptyFilters)
   const [applied, setApplied] = useState<Filters>(emptyFilters)
   const visible = shops.filter((s) => matches(s, applied))
   const isFiltered = applied !== emptyFilters && Object.values(applied).some(Boolean)
 
-  const counts = {
-    open: visible.filter((s) => s.status === 'open').length,
-    pending: visible.filter((s) => s.status === 'pending').length,
-    closed: visible.filter((s) => s.status === 'closed').length,
-  }
+  const countOf = (status: ShopStatus) => visible.filter((s) => s.status === status).length
 
   return (
     <div className="flex flex-col gap-4">
+      <OpsNotice shops={shops} onDetail={onDetail} />
       <FilterPanel
         draft={draft}
         onDraftChange={setDraft}
@@ -496,13 +621,15 @@ function ShopList({
       />
 
       <div className="overflow-hidden rounded-md border border-border bg-card">
-        <div className="flex items-center gap-4 border-b border-border px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2.5 text-xs">
           <span className="font-medium">
             {isFiltered ? `筛选结果 ${visible.length}` : `全部 ${visible.length}`}
           </span>
-          <span className="text-emerald-700">运营中 {counts.open}</span>
-          <span className="text-amber-700">未开通 {counts.pending}</span>
-          <span className="text-gray-600">已关闭 {counts.closed}</span>
+          {statusOrder.map((status) => (
+            <span key={status} className={cn(countOf(status) === 0 && 'text-muted-foreground/60')}>
+              {statusMeta[status].label} {countOf(status)}
+            </span>
+          ))}
           <span className="ml-auto text-muted-foreground">
             查看范围：{applied.includeSub ? '本级及下级' : '仅本级'}
           </span>
@@ -549,6 +676,7 @@ function ShopList({
                   onDetail={() => onDetail(shop)}
                   onEdit={() => onEdit(shop)}
                   onClose={() => onClose(shop)}
+                  onSubmit={() => onSubmit(shop)}
                 />
               </div>
             ))}
@@ -636,10 +764,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function ShopForm({
   shop,
   onBack,
+  onSubmit,
   backLabel = '返回列表',
 }: {
   shop?: Shop
   onBack: () => void
+  /** 提交平台运营审核 */
+  onSubmit?: () => void
   backLabel?: string
 }) {
   const isEdit = Boolean(shop)
@@ -720,22 +851,24 @@ function ShopForm({
           </span>
         </label>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button className="bg-[#1890ff] hover:bg-[#1890ff]/90" disabled={!canPublish}>
-            {isEdit ? '保存并发布' : '发布并开通'}
+          <Button className="bg-[#1890ff] hover:bg-[#1890ff]/90" disabled={!canPublish} onClick={onSubmit}>
+            {shop?.status === 'open' ? '保存并提交变更审核' : shop?.status === 'rejected' ? '修改后重新提交审核' : '保存并提交开店审核'}
           </Button>
-          <Button variant="outline">{isEdit ? '仅保存' : '仅保存（未开通）'}</Button>
+          <Button variant="outline" onClick={onBack}>
+            {isEdit ? '仅保存' : '仅保存（未开通）'}
+          </Button>
           <Button variant="ghost" onClick={onBack}>
             取消
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
           {!agreed
-            ? '勾选同意开店须知后方可发布'
+            ? '勾选同意开店须知后方可提交'
             : categories.length === 0
-              ? '请选择主营类目后发布'
-              : isEdit
-                ? '发布后修改立即生效'
-                : '仅保存时店铺状态为「未开通」，可在列表中开通'}
+              ? '请选择主营类目后提交'
+              : shop?.status === 'open'
+                ? '店铺名称、主营类目、地址等关键信息的变更需经平台运营审核，审核期间店铺照常营业，通过后新信息生效'
+                : '提交后由平台运营审核（1 个工作日内），审核通过店铺自动开通；仅保存时状态为「未开通」'}
         </p>
       </div>
     </div>
@@ -751,7 +884,7 @@ function DescItem({ label, value, span }: { label: string; value: React.ReactNod
   )
 }
 
-function DetailActions({ shop, onEdit, onClose }: { shop: Shop; onEdit: () => void; onClose: () => void }) {
+function DetailActions({ shop, onEdit, onClose, onSubmit }: { shop: Shop; onEdit: () => void; onClose: () => void; onSubmit: () => void }) {
   if (shop.orgLevel === 'sub') {
     return (
       <span className="flex h-8 items-center gap-1.5 rounded border border-dashed border-border px-3 text-xs text-muted-foreground">
@@ -778,15 +911,40 @@ function DetailActions({ shop, onEdit, onClose }: { shop: Shop; onEdit: () => vo
           <Button variant="outline" size="sm" onClick={onEdit}>
             编辑
           </Button>
-          <Button size="sm" className="bg-[#1890ff] hover:bg-[#1890ff]/90">
-            开通店铺
+          <Button size="sm" className="bg-[#1890ff] hover:bg-[#1890ff]/90" onClick={onSubmit}>
+            提交开店审核
           </Button>
         </>
       )
+    case 'reviewing':
+      return (
+        <span className="flex h-8 items-center gap-1.5 rounded border border-dashed border-[#1890ff]/40 bg-[#1890ff]/5 px-3 text-xs text-[#1890ff]">
+          <Clock className="size-3.5" aria-hidden />
+          平台运营审核中，审核期间不可修改
+        </span>
+      )
+    case 'rejected':
+      return (
+        <>
+          <Button variant="outline" size="sm" onClick={onEdit}>
+            修改资料
+          </Button>
+          <Button size="sm" className="bg-[#1890ff] hover:bg-[#1890ff]/90" onClick={onSubmit}>
+            重新提交审核
+          </Button>
+        </>
+      )
+    case 'frozen':
+      return (
+        <span className="flex h-8 items-center gap-1.5 rounded border border-dashed border-orange-300 bg-orange-50 px-3 text-xs text-orange-700">
+          <Lock className="size-3.5" aria-hidden />
+          店铺已被平台运营冻结，整改后请联系运营申请恢复
+        </span>
+      )
     case 'closed':
       return (
-        <Button size="sm" className="bg-[#1890ff] hover:bg-[#1890ff]/90">
-          重新开通
+        <Button size="sm" className="bg-[#1890ff] hover:bg-[#1890ff]/90" onClick={onSubmit}>
+          申请重新开通
         </Button>
       )
   }
@@ -794,19 +952,74 @@ function DetailActions({ shop, onEdit, onClose }: { shop: Shop; onEdit: () => vo
 
 const timeline: Record<ShopStatus, [string, string][]> = {
   open: [
-    ['店铺开通', '审核通过，店铺上线运营'],
-    ['提交开通申请', '完善店铺信息并提交'],
+    ['店铺开通', '平台运营审核通过，店铺上线运营'],
+    ['提交开店审核', '完善店铺信息并提交平台运营'],
     ['创建店铺', '保存基础信息'],
   ],
   pending: [
-    ['待开通', '信息已保存，尚未提交开通'],
+    ['待开通', '信息已保存，尚未提交开店审核'],
+    ['创建店铺', '保存基础信息'],
+  ],
+  reviewing: [
+    ['运营审核中', '平台运营受理中，预计 1 个工作日内反馈'],
+    ['提交开店审核', '完善店铺信息并提交平台运营'],
+    ['创建店铺', '保存基础信息'],
+  ],
+  rejected: [
+    ['审核驳回', '平台运营驳回，请按审核意见修改后重新提交'],
+    ['提交开店审核', '完善店铺信息并提交平台运营'],
+    ['创建店铺', '保存基础信息'],
+  ],
+  frozen: [
+    ['店铺冻结', '平台运营冻结，在架商品强制下架，在途订单继续履行'],
+    ['店铺开通', '平台运营审核通过，店铺上线运营'],
     ['创建店铺', '保存基础信息'],
   ],
   closed: [
     ['店铺关闭', '商家主动关闭，商品全部下架'],
-    ['店铺开通', '审核通过，店铺上线运营'],
+    ['店铺开通', '平台运营审核通过，店铺上线运营'],
     ['创建店铺', '保存基础信息'],
   ],
+}
+
+function OpsRecordPanel({ shop }: { shop: Shop }) {
+  const rec = shop.ops
+  if (!rec || !['reviewing', 'rejected', 'frozen'].includes(shop.status)) return null
+  const tone =
+    shop.status === 'reviewing'
+      ? { box: 'border-[#1890ff]/30 bg-[#1890ff]/5', title: 'text-[#1890ff]', Icon: Clock }
+      : shop.status === 'rejected'
+        ? { box: 'border-red-200 bg-red-50', title: 'text-red-700', Icon: AlertTriangle }
+        : { box: 'border-orange-200 bg-orange-50', title: 'text-orange-700', Icon: Lock }
+  const heading = shop.status === 'reviewing' ? `${rec.type}审核中` : shop.status === 'rejected' ? `${rec.type}审核已驳回` : '店铺已被平台运营冻结'
+  return (
+    <section aria-label="平台运营反馈" className={cn('flex flex-col gap-3 rounded-md border p-4', tone.box)}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className={cn('flex items-center gap-1.5 text-sm font-medium', tone.title)}>
+          <tone.Icon className="size-4" aria-hidden />
+          {heading}
+        </span>
+        <span className="font-mono text-xs text-muted-foreground">{rec.auditNo}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{rec.at}</span>
+        {rec.by && <span className="text-xs text-muted-foreground">{rec.by}</span>}
+      </div>
+      {rec.opinion && <p className="text-sm leading-relaxed">{rec.opinion}</p>}
+      {rec.files && rec.files.length > 0 && (
+        <ul className="flex flex-wrap gap-2" aria-label="运营附件">
+          {rec.files.map((f) => (
+            <li key={f}>
+              <button type="button" className="flex items-center gap-1.5 rounded border border-border bg-card px-2.5 py-1 text-xs hover:border-[#1890ff] hover:text-[#1890ff]">
+                <Paperclip className="size-3.5" aria-hidden />
+                {f}
+                <Download className="size-3 text-muted-foreground" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {shop.status === 'reviewing' && <p className="text-xs text-muted-foreground">审核结果将以站内信与短信通知店铺联系人 {shop.contact}。</p>}
+    </section>
+  )
 }
 
 function ShopDetail({
@@ -814,17 +1027,20 @@ function ShopDetail({
   onBack,
   onEdit,
   onClose,
+  onSubmit,
 }: {
   shop: Shop
   onBack: () => void
   onEdit: () => void
   onClose: () => void
+  onSubmit: () => void
 }) {
+  const neverOpened = shop.openedAt === null
   const stats = [
     ['在售 / 在租商品', shop.status === 'open' ? '128' : '0'],
-    ['累计订单', shop.status === 'pending' ? '0' : '1,024'],
+    ['累计订单', neverOpened ? '0' : '1,024'],
     ['本月成交额', shop.status === 'open' ? '¥ 186,400' : '¥ 0'],
-    ['店铺评分', shop.status === 'pending' ? '—' : '4.8'],
+    ['店铺评分', neverOpened ? '—' : '4.8'],
   ]
 
   return (
@@ -833,6 +1049,8 @@ function ShopDetail({
         <ArrowLeft data-icon="inline-start" />
         返回列表
       </Button>
+
+      <OpsRecordPanel shop={shop} />
 
       <div className="flex flex-col gap-4 rounded-md border border-border bg-card p-5 md:flex-row md:items-center">
         <div
@@ -855,7 +1073,7 @@ function ShopDetail({
           </p>
         </div>
         <div className="flex items-center gap-2">
-            <DetailActions shop={shop} onEdit={onEdit} onClose={onClose} />
+            <DetailActions shop={shop} onEdit={onEdit} onClose={onClose} onSubmit={onSubmit} />
         </div>
       </div>
 
@@ -972,17 +1190,47 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
   const [shopList, setShopList] = useState<Shop[]>(shops)
   const [closing, setClosing] = useState<Shop | null>(null)
 
+  const [toast, setToast] = useState<string | null>(null)
+
+  const applyUpdate = (updated: Shop) => {
+    setShopList((list) => list.map((s) => (s.id === updated.id ? updated : s)))
+    if (mode.type === 'detail' && mode.shop.id === updated.id) setMode({ type: 'detail', shop: updated })
+  }
+
   const confirmClose = () => {
     if (!closing) return
     const today = new Date().toISOString().slice(0, 10)
-    const updated: Shop = { ...closing, status: 'closed', updatedAt: today }
-    setShopList((list) => list.map((s) => (s.id === updated.id ? updated : s)))
-    if (mode.type === 'detail' && mode.shop.id === updated.id) setMode({ type: 'detail', shop: updated })
+    applyUpdate({ ...closing, status: 'closed', updatedAt: today, ops: undefined })
     setClosing(null)
   }
 
-  const dialog = closing && (
-    <ConfirmCloseDialog shop={closing} onCancel={() => setClosing(null)} onConfirm={confirmClose} />
+  /** 提交平台运营审核：未开通 / 已驳回 / 已关闭 → 入驻开店审核；运营中 → 店铺信息变更审核（店铺照常营业） */
+  const submitForAudit = (shop: Shop) => {
+    const now = new Date()
+    const at = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`
+    const auditNo = `SA${now.toISOString().slice(0, 10).replace(/-/g, '')}${String(Math.floor(Math.random() * 900) + 100)}`
+    const isChange = shop.status === 'open'
+    const updated: Shop = {
+      ...shop,
+      status: isChange ? 'open' : 'reviewing',
+      updatedAt: at,
+      ops: { type: isChange ? '店铺信息变更' : '入驻开店', auditNo, at },
+    }
+    applyUpdate(updated)
+    setToast(isChange ? `变更已提交平台运营审核（${auditNo}），审核期间店铺照常营业` : `已提交平台运营审核（${auditNo}），结果将通知 ${shop.contact}`)
+    window.setTimeout(() => setToast(null), 3200)
+    go({ type: 'list' })
+  }
+
+  const dialog = (
+    <>
+      {closing && <ConfirmCloseDialog shop={closing} onCancel={() => setClosing(null)} onConfirm={confirmClose} />}
+      {toast && (
+        <div role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-foreground px-4 py-2 text-sm text-background shadow-lg">
+          {toast}
+        </div>
+      )}
+    </>
   )
 
   const go = (next: Mode) => {
@@ -1008,14 +1256,25 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
             onEdit={(shop) => go({ type: 'edit', shop })}
             onCreate={() => go({ type: 'create' })}
             onClose={setClosing}
+            onSubmit={submitForAudit}
           />
           {dialog}
         </>
       )
     case 'create':
-      return <ShopForm onBack={() => go({ type: 'list' })} />
+      return (
+        <>
+          <ShopForm onBack={() => go({ type: 'list' })} />
+          {dialog}
+        </>
+      )
     case 'edit':
-      return <ShopForm shop={mode.shop} onBack={() => go({ type: 'list' })} />
+      return (
+        <>
+          <ShopForm shop={mode.shop} onBack={() => go({ type: 'list' })} onSubmit={() => submitForAudit(mode.shop)} />
+          {dialog}
+        </>
+      )
     case 'detail':
       return (
         <>
@@ -1024,6 +1283,7 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
             onBack={() => go({ type: 'list' })}
             onEdit={() => go({ type: 'edit', shop: mode.shop })}
             onClose={() => setClosing(mode.shop)}
+            onSubmit={() => submitForAudit(mode.shop)}
           />
           {dialog}
         </>

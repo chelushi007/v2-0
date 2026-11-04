@@ -19,7 +19,7 @@ import {
   type ShopAudit,
   type ShopStatus,
 } from '@/lib/ops-data'
-import { Grid, LogList, MetaTag, OpsFilterPanel, ReviewDialog, RiskList, Section } from '@/components/ops-shared'
+import { ExportButton, FileTags, Grid, LogList, MetaTag, OpsFilterPanel, ReviewDialog, RiskList, Section } from '@/components/ops-shared'
 
 function useToast() {
   const [msg, setMsg] = useState<string | null>(null)
@@ -32,8 +32,8 @@ function useToast() {
 
 /* ================= 店铺查询 ================= */
 
-type ShopFilters = { keyword: string; ownerType: string; region: string; status: ShopStatus | '' }
-const emptyShopFilters: ShopFilters = { keyword: '', ownerType: '', region: '', status: '' }
+type ShopFilters = { keyword: string; ownerType: string; region: string; status: ShopStatus | ''; openedFrom: string; openedTo: string }
+const emptyShopFilters: ShopFilters = { keyword: '', ownerType: '', region: '', status: '', openedFrom: '', openedTo: '' }
 
 export function OpsShopQuery() {
   useOpsVersion()
@@ -48,7 +48,9 @@ export function OpsShopQuery() {
   const matches = (s: PlatformShop, f: ShopFilters) =>
     (!f.keyword || [s.id, s.name, s.owner, s.contact, s.phone].some((x) => x.includes(f.keyword))) &&
     (!f.ownerType || s.ownerType === f.ownerType) &&
-    (!f.region || s.region.startsWith(f.region))
+    (!f.region || s.region.startsWith(f.region)) &&
+    (!f.openedFrom || (!!s.openedAt && s.openedAt.slice(0, 10) >= f.openedFrom)) &&
+    (!f.openedTo || (!!s.openedAt && s.openedAt.slice(0, 10) <= f.openedTo))
   const base = shops.filter((s) => matches(s, applied))
   const rows = base.filter((s) => !applied.status || s.status === applied.status)
 
@@ -75,47 +77,58 @@ export function OpsShopQuery() {
     },
   ]
 
+  const liveDetail = detail ? (shops.find((s) => s.id === detail.id) ?? detail) : null
+
   return (
     <div className="flex flex-col gap-4">
-      <KpiStrip
-        items={[
-          { label: '店铺总数', value: `${shops.length} 家` },
-          { label: '营业中', value: `${shops.filter((s) => s.status === 'open').length} 家`, tone: 'good' },
-          { label: '已冻结', value: `${shops.filter((s) => s.status === 'frozen').length} 家`, tone: shops.some((s) => s.status === 'frozen') ? 'warn' : 'default' },
-          { label: '近 30 天成交', value: fmtMoney(shops.reduce((a, s) => a + s.gmv30d, 0)) },
-        ]}
-      />
-      <OpsFilterPanel
-        keyword={draft.keyword}
-        keywordLabel="店铺"
-        keywordPlaceholder="店铺编号 / 名称 / 主体 / 联系人"
-        onKeyword={(v) => setDraft({ ...draft, keyword: v })}
-        selects={[
-          { label: '主体类型', value: draft.ownerType, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, ownerType: v }) },
-          { label: '所在省市', value: draft.region, options: regions, onChange: (v) => setDraft({ ...draft, region: v }) },
-        ]}
-        onSearch={() => setApplied(draft)}
-        onReset={() => {
-          setDraft(emptyShopFilters)
-          setApplied(emptyShopFilters)
-        }}
-      />
-      <div className="rounded-md border border-border bg-card">
-        <StatusTabs
-          order={shopStatusOrder}
-          meta={shopStatusMeta}
-          active={applied.status}
-          countOf={(s) => base.filter((x) => !s || x.status === s).length}
-          onSelect={(s) => {
-            setDraft({ ...draft, status: s })
-            setApplied({ ...applied, status: s })
-          }}
-          ariaLabel="店铺状态"
-        />
-        <OrderTable columns={columns} rows={rows} minWidth="1240px" emptyText="没有符合条件的店铺" footer={<span>共 {rows.length} 家店铺</span>} />
-      </div>
+      {liveDetail ? (
+        <ShopDetail shop={liveDetail} onClose={() => setDetail(null)} onChangeStatus={(next) => setStatusDlg({ shop: liveDetail, next })} />
+      ) : (
+        <>
+          <KpiStrip
+            items={[
+              { label: '店铺总数', value: `${shops.length} 家` },
+              { label: '营业中', value: `${shops.filter((s) => s.status === 'open').length} 家`, tone: 'good' },
+              { label: '已冻结', value: `${shops.filter((s) => s.status === 'frozen').length} 家`, tone: shops.some((s) => s.status === 'frozen') ? 'warn' : 'default' },
+              { label: '近 30 天成交', value: fmtMoney(shops.reduce((a, s) => a + s.gmv30d, 0)) },
+            ]}
+          />
+          <OpsFilterPanel
+            keyword={draft.keyword}
+            keywordLabel="店铺"
+            keywordPlaceholder="店铺编号 / 名称 / 主体 / 联系人"
+            onKeyword={(v) => setDraft({ ...draft, keyword: v })}
+            selects={[
+              { label: '主体类型', value: draft.ownerType, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, ownerType: v }) },
+              { label: '所在省市', value: draft.region, options: regions, onChange: (v) => setDraft({ ...draft, region: v }) },
+            ]}
+            date={{ from: draft.openedFrom, to: draft.openedTo }}
+            onDate={(d) => setDraft({ ...draft, openedFrom: d.from, openedTo: d.to })}
+            dateLabel="开通时间"
+            onSearch={() => setApplied(draft)}
+            onReset={() => {
+              setDraft(emptyShopFilters)
+              setApplied(emptyShopFilters)
+            }}
+            action={<ExportButton count={rows.length} onExport={() => showToast(`已导出 ${rows.length} 家店铺（Excel）`)} />}
+          />
+          <div className="rounded-md border border-border bg-card">
+            <StatusTabs
+              order={shopStatusOrder}
+              meta={shopStatusMeta}
+              active={applied.status}
+              countOf={(s) => base.filter((x) => !s || x.status === s).length}
+              onSelect={(s) => {
+                setDraft({ ...draft, status: s })
+                setApplied({ ...applied, status: s })
+              }}
+              ariaLabel="店铺状态"
+            />
+            <OrderTable columns={columns} rows={rows} minWidth="1240px" emptyText="没有符合条件的店铺" footer={<span>共 {rows.length} 家店铺</span>} />
+          </div>
+        </>
+      )}
 
-      {detail && <ShopDetail shop={detail} onClose={() => setDetail(null)} onChangeStatus={(next) => setStatusDlg({ shop: detail, next })} />}
       {statusDlg && (
         <ShopStatusDialog
           shop={statusDlg.shop}
@@ -139,7 +152,8 @@ function ShopDetail({ shop: s, onClose, onChangeStatus }: { shop: PlatformShop; 
     <Modal
       title="店铺档案"
       titleId="ops-shop-detail"
-      width="max-w-[860px]"
+      mode="page"
+      backLabel="返回店铺列表"
       onClose={onClose}
       footer={
         <>
@@ -154,7 +168,7 @@ function ShopDetail({ shop: s, onClose, onChangeStatus }: { shop: PlatformShop; 
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
-            关闭
+            返回列表
           </Button>
         </>
       }
@@ -272,55 +286,54 @@ export function OpsShopAudit() {
   ]
 
   const pending = audits.filter((a) => a.state === 'pending')
+  const liveDetail = detail ? (audits.find((a) => a.id === detail.id) ?? detail) : null
+
   return (
     <div className="flex flex-col gap-4">
-      <KpiStrip
-        items={[
-          { label: '待审核', value: `${pending.length} 单`, tone: pending.length ? 'warn' : 'default' },
-          { label: '其中入驻开店', value: `${pending.filter((a) => a.type === '入驻开店').length} 单` },
-          { label: '本月已通过', value: `${audits.filter((a) => a.state === 'approved').length} 单`, tone: 'good' },
-          { label: '本月已驳回', value: `${audits.filter((a) => a.state === 'rejected').length} 单` },
-        ]}
-      />
-      <OpsFilterPanel
-        keyword={draft.keyword}
-        keywordLabel="关键字"
-        keywordPlaceholder="审核单号 / 店铺 / 主体 / 联系人"
-        onKeyword={(v) => setDraft({ ...draft, keyword: v })}
-        selects={[
-          { label: '审核类型', value: draft.type, options: ['入驻开店', '资质变更', '店铺信息变更'], onChange: (v) => setDraft({ ...draft, type: v }) },
-          { label: '主体类型', value: draft.ownerType, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, ownerType: v }) },
-        ]}
-        onSearch={() => setApplied(draft)}
-        onReset={() => {
-          setDraft(emptyAuditFilters)
-          setApplied(emptyAuditFilters)
-        }}
-      />
-      <div className="rounded-md border border-border bg-card">
-        <StatusTabs
-          order={auditStateOrder}
-          meta={auditStateMeta}
-          active={applied.state}
-          countOf={(s) => base.filter((x) => !s || x.state === s).length}
-          onSelect={(s) => {
-            setDraft({ ...draft, state: s })
-            setApplied({ ...applied, state: s })
-          }}
-          ariaLabel="审核状态"
-        />
-        <OrderTable columns={columns} rows={rows} minWidth="1200px" emptyText="没有符合条件的审核单" footer={<span>共 {rows.length} 单</span>} />
-      </div>
-
-      {detail && (
-        <ShopAuditDetail
-          audit={detail}
-          onClose={() => setDetail(null)}
-          onReview={() => {
-            setReview(detail)
-          }}
-        />
+      {liveDetail ? (
+        <ShopAuditDetail audit={liveDetail} onClose={() => setDetail(null)} onReview={() => setReview(liveDetail)} />
+      ) : (
+        <>
+          <KpiStrip
+            items={[
+              { label: '待审核', value: `${pending.length} 单`, tone: pending.length ? 'warn' : 'default' },
+              { label: '其中入驻开店', value: `${pending.filter((a) => a.type === '入驻开店').length} 单` },
+              { label: '本月已通过', value: `${audits.filter((a) => a.state === 'approved').length} 单`, tone: 'good' },
+              { label: '本月已驳回', value: `${audits.filter((a) => a.state === 'rejected').length} 单` },
+            ]}
+          />
+          <OpsFilterPanel
+            keyword={draft.keyword}
+            keywordLabel="关键字"
+            keywordPlaceholder="审核单号 / 店铺 / 主体 / 联系人"
+            onKeyword={(v) => setDraft({ ...draft, keyword: v })}
+            selects={[
+              { label: '审核类型', value: draft.type, options: ['入驻开店', '资质变更', '店铺信息变更'], onChange: (v) => setDraft({ ...draft, type: v }) },
+              { label: '主体类型', value: draft.ownerType, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, ownerType: v }) },
+            ]}
+            onSearch={() => setApplied(draft)}
+            onReset={() => {
+              setDraft(emptyAuditFilters)
+              setApplied(emptyAuditFilters)
+            }}
+          />
+          <div className="rounded-md border border-border bg-card">
+            <StatusTabs
+              order={auditStateOrder}
+              meta={auditStateMeta}
+              active={applied.state}
+              countOf={(s) => base.filter((x) => !s || x.state === s).length}
+              onSelect={(s) => {
+                setDraft({ ...draft, state: s })
+                setApplied({ ...applied, state: s })
+              }}
+              ariaLabel="审核状态"
+            />
+            <OrderTable columns={columns} rows={rows} minWidth="1200px" emptyText="没有符合条件的审核单" footer={<span>共 {rows.length} 单</span>} />
+          </div>
+        </>
       )}
+
       {review && (
         <ReviewDialog
           title={`店铺审核 · ${review.type}`}
@@ -334,9 +347,9 @@ export function OpsShopAudit() {
             </span>
           }
           onClose={() => setReview(null)}
-          onSubmit={(pass, opinion) => {
-            reviewShop(review.id, pass, opinion)
-            showToast(pass ? (review.type === '入驻开店' ? '审核通过，店铺已开通' : '审核通过，变更已生效') : '已驳回，结果已通知申请方')
+          onSubmit={(pass, opinion, files) => {
+            reviewShop(review.id, pass, opinion, files)
+            showToast(pass ? (review.type === '入驻开店' ? '审核通过，店铺已开通' : '审核通过，变更已生效') : files.length ? `已驳回，意见及 ${files.length} 个附件已通知申请方` : '已驳回，结果已通知申请方')
             setReview(null)
             setDetail(null)
           }}
@@ -352,7 +365,8 @@ function ShopAuditDetail({ audit: a, onClose, onReview }: { audit: ShopAudit; on
     <Modal
       title={`审核单 · ${a.type}`}
       titleId="ops-shop-audit-detail"
-      width="max-w-[860px]"
+      mode="page"
+      backLabel="返回审核列表"
       onClose={onClose}
       footer={
         <>
@@ -362,7 +376,7 @@ function ShopAuditDetail({ audit: a, onClose, onReview }: { audit: ShopAudit; on
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
-            关闭
+            返回列表
           </Button>
         </>
       }
@@ -424,7 +438,14 @@ function ShopAuditDetail({ audit: a, onClose, onReview }: { audit: ShopAudit; on
         </Section>
         {a.state !== 'pending' && (
           <Section title="审核结论">
-            <Grid rows={[['结论', <MetaTag key="s" meta={auditStateMeta[a.state]} />], ['审核人 / 时间', `${a.reviewer} · ${a.reviewedAt}`], ['审核意见', a.opinion || '—']]} />
+            <Grid
+              rows={[
+                ['结论', <MetaTag key="s" meta={auditStateMeta[a.state]} />],
+                ['审核人 / 时间', `${a.reviewer} · ${a.reviewedAt}`],
+                ['审核意见', a.opinion || '—'],
+                ...(a.state === 'rejected' ? ([['意见附件', <FileTags key="f" files={a.opinionFiles} />]] as [string, React.ReactNode][]) : []),
+              ]}
+            />
           </Section>
         )}
       </div>

@@ -30,7 +30,7 @@ export function OpsOverview({ onNavigate }: { onNavigate: (id: string) => void }
     ['异常订单', o.abnormal, 'ops-orders', '逾期 / 停滞 / 纠纷'],
   ]
   const shops = ops.shops()
-  const topShops = [...shops].filter((s) => s.status === 'open').sort((a, b) => b.gmv30d - a.gmv30d).slice(0, 5)
+  const topShops = [...shops].filter((s) => s.gmv30d > 0).sort((a, b) => b.gmv30d - a.gmv30d).slice(0, 10)
 
   return (
     <div className="flex flex-col gap-4">
@@ -86,11 +86,11 @@ export function OpsOverview({ onNavigate }: { onNavigate: (id: string) => void }
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Section title="类目成交 TOP（万元）">
-          <Bars data={categoryTop.map((c) => ({ label: c.name, value: c.gmv, sub: `${c.share}%` }))} />
+        <Section title="类目成交 TOP10（近 30 天 · 万元）">
+          <Bars ranked data={categoryTop.slice(0, 10).map((c) => ({ label: c.name, value: c.gmv, sub: `${c.share}%` }))} />
         </Section>
-        <Section title="店铺成交 TOP5（近 30 天）">
-          <Bars data={topShops.map((s) => ({ label: s.name, value: Math.round(s.gmv30d / 10_000), sub: `${s.orders30d} 单` }))} unit="万" color="bg-emerald-500" />
+        <Section title="店铺成交 TOP10（近 30 天）">
+          <Bars ranked data={topShops.map((s) => ({ label: s.name, value: Math.round(s.gmv30d / 10_000), sub: `${s.orders30d} 单` }))} unit="万" color="bg-emerald-500" />
         </Section>
         <Section
           title="异常订单"

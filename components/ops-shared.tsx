@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Search } from 'lucide-react'
+import { Download, Paperclip, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Select } from '@/components/shop-form-fields'
@@ -98,6 +98,15 @@ export function OpsFilterPanel({
   )
 }
 
+export function ExportButton({ count, label = '导出', onExport }: { count: number; label?: string; onExport: () => void }) {
+  return (
+    <Button variant="outline" size="sm" disabled={count === 0} onClick={onExport} title={count ? `导出当前筛选结果 ${count} 条` : '没有可导出的数据'}>
+      <Download data-icon="inline-start" />
+      {label}
+    </Button>
+  )
+}
+
 export function LogList({ items, emptyText = '暂无记录' }: { items: OpsLog[]; emptyText?: string }) {
   if (items.length === 0) return <p className="text-sm text-muted-foreground">{emptyText}</p>
   return (
@@ -172,10 +181,11 @@ export function ReviewDialog({
   defaultPass?: boolean
   requireOpinionOnReject?: boolean
   onClose: () => void
-  onSubmit: (pass: boolean, opinion: string) => void
+  onSubmit: (pass: boolean, opinion: string, files: string[]) => void
 }) {
   const [pass, setPass] = useState(defaultPass)
   const [opinion, setOpinion] = useState('')
+  const [files, setFiles] = useState<string[]>([])
   const invalid = !pass && requireOpinionOnReject && !opinion.trim()
   return (
     <Modal
@@ -187,7 +197,7 @@ export function ReviewDialog({
           <Button variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button className={pass ? PRIMARY_BTN : 'bg-red-600 hover:bg-red-600/90'} disabled={invalid} onClick={() => onSubmit(pass, opinion.trim())}>
+          <Button className={pass ? PRIMARY_BTN : 'bg-red-600 hover:bg-red-600/90'} disabled={invalid} onClick={() => onSubmit(pass, opinion.trim(), pass ? [] : files)}>
             {pass ? '确认通过' : '确认驳回'}
           </Button>
         </>
@@ -228,19 +238,99 @@ export function ReviewDialog({
             className="rounded border border-border bg-background px-3 py-2 text-sm focus:border-[#1890ff] focus:outline-none"
           />
         </label>
+        {!pass && <AttachmentUpload files={files} onChange={setFiles} hint="可上传整改说明、截图等佐证材料，随驳回结果一并发送给申请方" />}
       </div>
     </Modal>
   )
 }
 
+/** 附件上传（原型：仅记录文件名） */
+export function AttachmentUpload({ files, onChange, hint, max = 5 }: { files: string[]; onChange: (files: string[]) => void; hint?: string; max?: number }) {
+  const inputId = `ops-attach-${hint?.length ?? 0}`
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <div className="flex items-center justify-between">
+        <span>
+          附件 <span className="text-xs text-muted-foreground">（{files.length}/{max}）</span>
+        </span>
+        <label
+          htmlFor={inputId}
+          className={cn(
+            'flex h-7 cursor-pointer items-center gap-1 rounded border border-border px-2.5 text-xs hover:bg-muted/40',
+            files.length >= max && 'pointer-events-none opacity-50',
+          )}
+        >
+          <Paperclip className="size-3.5" aria-hidden />
+          上传附件
+        </label>
+        <input
+          id={inputId}
+          type="file"
+          multiple
+          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+          className="sr-only"
+          onChange={(e) => {
+            const names = Array.from(e.target.files ?? []).map((f) => f.name)
+            onChange([...files, ...names.filter((n) => !files.includes(n))].slice(0, max))
+            e.target.value = ''
+          }}
+        />
+      </div>
+      {files.length > 0 ? (
+        <ul className="flex flex-col gap-1">
+          {files.map((f) => (
+            <li key={f} className="flex items-center gap-2 rounded border border-border bg-muted/30 px-2.5 py-1.5 text-xs">
+              <Paperclip className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{f}</span>
+              <button type="button" aria-label={`移除 ${f}`} onClick={() => onChange(files.filter((x) => x !== f))} className="text-muted-foreground hover:text-red-600">
+                <X className="size-3.5" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>
+      )}
+    </div>
+  )
+}
+
+/** 只读附件列表 */
+export function FileTags({ files }: { files?: string[] }) {
+  if (!files || files.length === 0) return <span className="text-muted-foreground">—</span>
+  return (
+    <span className="flex flex-wrap gap-1">
+      {files.map((f) => (
+        <Tag key={f} className="bg-muted text-foreground ring-border">
+          <Paperclip className="mr-1 size-3" aria-hidden />
+          {f}
+        </Tag>
+      ))}
+    </span>
+  )
+}
+
 /** 简单横向条形图（无第三方依赖） */
-export function Bars({ data, unit, color = 'bg-[#1890ff]' }: { data: { label: string; value: number; sub?: string }[]; unit?: string; color?: string }) {
+export function Bars({ data, unit, color = 'bg-[#1890ff]', ranked = false }: { data: { label: string; value: number; sub?: string }[]; unit?: string; color?: string; ranked?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value))
   return (
     <ul className="flex flex-col gap-2.5">
-      {data.map((d) => (
+      {data.map((d, i) => (
         <li key={d.label} className="flex items-center gap-3 text-xs">
-          <span className="w-28 shrink-0 truncate text-muted-foreground">{d.label}</span>
+          {ranked && (
+            <span
+              className={cn(
+                'flex size-5 shrink-0 items-center justify-center rounded text-[11px] font-medium tabular-nums',
+                i < 3 ? 'bg-[#1890ff] text-primary-foreground' : 'bg-muted text-muted-foreground',
+              )}
+              aria-label={`第 ${i + 1} 名`}
+            >
+              {i + 1}
+            </span>
+          )}
+          <span className="w-28 shrink-0 truncate text-muted-foreground" title={d.label}>
+            {d.label}
+          </span>
           <span className="flex h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
             <span className={cn('h-full rounded-full', color)} style={{ width: `${(d.value / max) * 100}%` }} />
           </span>

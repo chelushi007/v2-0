@@ -316,6 +316,8 @@ export type ShopAudit = {
   reviewedAt?: string;
   reviewer?: string;
   opinion?: string;
+  /** 审核意见附件（驳回时上传） */
+  opinionFiles?: string[];
   risk?: string;
 };
 
@@ -465,7 +467,7 @@ export type PlatformGoods = {
 };
 
 const goodsSeed: PlatformGoods[] = [
-  { id: "G2024010001", name: "钢支撑 Φ609×16", spec: "Q235B / 6m 标准节", unit: "吨", category: "钢支撑", biz: "出售", shopId: "SH20240115001", shopName: "演示商户上海周转材料店", ownerType: "商家", price: 4580, marketPrice: 4650, taxRate: "13%", stock: 320, listingNo: "S240115001", state: "on", sold30d: 86, updatedAt: "2024-10-20 10:00", logs: [] },
+  { id: "G2024010001", name: "钢支撑 Φ609×16", spec: "Q235B / 6m 标准��", unit: "吨", category: "钢支撑", biz: "出售", shopId: "SH20240115001", shopName: "演示商户上海周转材料店", ownerType: "商家", price: 4580, marketPrice: 4650, taxRate: "13%", stock: 320, listingNo: "S240115001", state: "on", sold30d: 86, updatedAt: "2024-10-20 10:00", logs: [] },
   { id: "G2024010002", name: "H 型钢 400×400", spec: "Q355B / 12m", unit: "吨", category: "工字钢", biz: "出租", shopId: "SH20240306003", shopName: "上海临港重型设备专营店", ownerType: "服务商", price: 2.6, marketPrice: 2.5, taxRate: "13%", stock: 860, listingNo: "R240306002", state: "on", sold30d: 540, updatedAt: "2024-10-25 09:30", logs: [] },
   { id: "G2024020011", name: "盘扣式脚手架立杆", spec: "Φ60×3.2 / 2m", unit: "根", category: "脚手架", biz: "出租", shopId: "SH20240703006", shopName: "筑友设备运营服务商旗舰店", ownerType: "服务商", price: 0.06, marketPrice: 0.06, taxRate: "13%", stock: 12000, listingNo: "R240703011", state: "on", sold30d: 8600, updatedAt: "2024-10-22 14:00", logs: [] },
   { id: "G2024030005", name: "贝雷片 321 型", spec: "3m × 1.5m 标准片", unit: "片", category: "贝雷片", biz: "出租", shopId: "SH20240218002", shopName: "华东建设工程有限公司周转材料店", ownerType: "商家", price: 3.8, marketPrice: 3.6, taxRate: "13%", stock: 420, listingNo: "R240218005", state: "on", sold30d: 260, updatedAt: "2024-10-18 11:20", logs: [] },
@@ -496,6 +498,8 @@ export type ListingAudit = {
   reviewedAt?: string;
   reviewer?: string;
   opinion?: string;
+  /** 审核意见附件（驳回时上传） */
+  opinionFiles?: string[];
   risks: string[];
 };
 
@@ -788,9 +792,9 @@ export function setShopStatus(id: string, status: ShopStatus, note: string) {
   emit();
 }
 
-export function reviewShop(id: string, pass: boolean, opinion: string) {
+export function reviewShop(id: string, pass: boolean, opinion: string, opinionFiles: string[] = []) {
   const at = stampNow();
-  store.shopAudits = store.shopAudits.map((a) => (a.id === id ? { ...a, state: pass ? "approved" : "rejected", reviewedAt: at, reviewer: OPS_BY, opinion } : a));
+  store.shopAudits = store.shopAudits.map((a) => (a.id === id ? { ...a, state: pass ? "approved" : "rejected", reviewedAt: at, reviewer: OPS_BY, opinion, opinionFiles } : a));
   const audit = store.shopAudits.find((a) => a.id === id)!;
   if (audit.type === "入驻开店") {
     store.shops = store.shops.map((s) =>
@@ -811,9 +815,9 @@ export function reviewShop(id: string, pass: boolean, opinion: string) {
   emit();
 }
 
-export function reviewListing(id: string, pass: boolean, opinion: string) {
+export function reviewListing(id: string, pass: boolean, opinion: string, opinionFiles: string[] = []) {
   const at = stampNow();
-  store.listingAudits = store.listingAudits.map((a) => (a.id === id ? { ...a, state: pass ? "approved" : "rejected", reviewedAt: at, reviewer: OPS_BY, opinion } : a));
+  store.listingAudits = store.listingAudits.map((a) => (a.id === id ? { ...a, state: pass ? "approved" : "rejected", reviewedAt: at, reviewer: OPS_BY, opinion, opinionFiles } : a));
   store.goods = store.goods.map((g) =>
     g.listingNo === id && g.state === "reviewing"
       ? { ...g, state: pass ? "on" : "off", updatedAt: at, logs: [...g.logs, { at, label: pass ? "上架审核通过，商品上架" : "上架审核驳回", by: OPS_BY, note: opinion }] }
@@ -990,11 +994,16 @@ export const weeklyTrend = [
   { week: "10-21", gmv: 124, orders: 38 },
 ];
 
+/** 近 30 天类目成交 TOP10（万元） */
 export const categoryTop = [
   { name: "钢支撑", gmv: 386, share: 31 },
-  { name: "塔吊 / 施工电梯", gmv: 262, share: 21 },
-  { name: "脚手架 / 盘扣", gmv: 198, share: 16 },
-  { name: "工字钢 / 贝雷片", gmv: 149, share: 12 },
-  { name: "模板", gmv: 124, share: 10 },
-  { name: "其他", gmv: 125, share: 10 },
+  { name: "塔吊", gmv: 178, share: 14 },
+  { name: "脚手架", gmv: 132, share: 11 },
+  { name: "施工电梯", gmv: 84, share: 7 },
+  { name: "工字钢", gmv: 82, share: 7 },
+  { name: "模板", gmv: 78, share: 6 },
+  { name: "贝雷片", gmv: 67, share: 5 },
+  { name: "盘扣", gmv: 66, share: 5 },
+  { name: "钢模板", gmv: 46, share: 4 },
+  { name: "围挡", gmv: 38, share: 3 },
 ];

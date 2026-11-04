@@ -21,7 +21,7 @@ import {
   type ListingAudit,
   type PlatformGoods,
 } from '@/lib/ops-data'
-import { Grid, LogList, MetaTag, OpsFilterPanel, ReviewDialog, RiskList, Section } from '@/components/ops-shared'
+import { ExportButton, FileTags, Grid, LogList, MetaTag, OpsFilterPanel, ReviewDialog, RiskList, Section } from '@/components/ops-shared'
 
 function useToast() {
   const [msg, setMsg] = useState<string | null>(null)
@@ -72,24 +72,7 @@ export function OpsGoodsQuery() {
     { key: 'biz', label: '业务', width: '70px', render: (g) => bizTag(g.biz) },
     { key: 'shop', label: '所属店铺', width: 'minmax(200px,1.4fr)', render: (g) => <PartyCell name={g.shopName} sub={g.ownerType} /> },
     { key: 'cat', label: '类目', width: '90px', render: (g) => <span className="text-xs">{g.category}</span> },
-    {
-      key: 'price',
-      label: '价格 / 市场参考',
-      width: '170px',
-      align: 'right',
-      render: (g) => {
-        const d = deviation(g.price, g.marketPrice)
-        return (
-          <span className="flex flex-col items-end tabular-nums">
-            <span>{priceText(g)}</span>
-            <span className={cn('text-xs', Math.abs(d) > 30 ? 'text-red-600' : 'text-muted-foreground')}>
-              参考 {fmtMoney(g.marketPrice)} · {d > 0 ? '+' : ''}
-              {d}%
-            </span>
-          </span>
-        )
-      },
-    },
+    { key: 'listing', label: '上架单号', width: '120px', render: (g) => <span className="font-mono text-xs text-muted-foreground">{g.listingNo}</span> },
     { key: 'stock', label: '库存', width: '90px', align: 'right', render: (g) => <span className="tabular-nums">{g.stock.toLocaleString()} {g.unit}</span> },
     { key: 'sold', label: '近 30 天成交', width: '100px', align: 'right', render: (g) => <span className="tabular-nums">{g.sold30d.toLocaleString()} {g.unit}</span> },
     { key: 'state', label: '状态', width: '90px', render: (g) => <MetaTag meta={goodsStateMeta[g.state]} /> },
@@ -117,88 +100,96 @@ export function OpsGoodsQuery() {
     },
   ]
 
+  const liveDetail = detail ? (goods.find((g) => g.id === detail.id) ?? detail) : null
+
   return (
     <div className="flex flex-col gap-4">
-      <KpiStrip
-        items={[
-          { label: '商品总数', value: `${goods.length} 个` },
-          { label: '已上架', value: `${goods.filter((g) => g.state === 'on').length} 个`, tone: 'good' },
-          { label: '审核中', value: `${goods.filter((g) => g.state === 'reviewing').length} 个` },
-          { label: '价格偏离 > 30%', value: `${goods.filter((g) => Math.abs(deviation(g.price, g.marketPrice)) > 30).length} 个`, tone: 'warn' },
-        ]}
-      />
-      <OpsFilterPanel
-        keyword={draft.keyword}
-        keywordLabel="商品"
-        keywordPlaceholder="商品编码 / 名称 / 规格 / 店铺 / 上架单号"
-        onKeyword={(v) => setDraft({ ...draft, keyword: v })}
-        selects={[
-          { label: '业务类型', value: draft.biz, options: ['出售', '出租'], onChange: (v) => setDraft({ ...draft, biz: v }) },
-          { label: '主体类型', value: draft.ownerType, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, ownerType: v }) },
-          { label: '类目', value: draft.category, options: Array.from(new Set(goods.map((g) => g.category))), onChange: (v) => setDraft({ ...draft, category: v }) },
-        ]}
-        onSearch={() => setApplied(draft)}
-        onReset={() => {
-          setDraft(emptyGoodsFilters)
-          setApplied(emptyGoodsFilters)
-        }}
-      />
-      <div className="rounded-md border border-border bg-card">
-        <StatusTabs
-          order={goodsStateOrder}
-          meta={goodsStateMeta}
-          active={applied.state}
-          countOf={(s) => base.filter((x) => !s || x.state === s).length}
-          onSelect={(s) => {
-            setDraft({ ...draft, state: s })
-            setApplied({ ...applied, state: s })
-          }}
-          ariaLabel="商品状态"
-        />
-        <OrderTable columns={columns} rows={rows} minWidth="1360px" emptyText="没有符合条件的商品" footer={<span>共 {rows.length} 个商品</span>} />
-      </div>
+      {!liveDetail && (
+        <>
+          <KpiStrip
+            items={[
+              { label: '商品总数', value: `${goods.length} 个` },
+              { label: '已上架', value: `${goods.filter((g) => g.state === 'on').length} 个`, tone: 'good' },
+              { label: '审核中', value: `${goods.filter((g) => g.state === 'reviewing').length} 个` },
+              { label: '已强制下架', value: `${goods.filter((g) => g.state === 'forced').length} 个`, tone: goods.some((g) => g.state === 'forced') ? 'warn' : 'default' },
+            ]}
+          />
+          <OpsFilterPanel
+            keyword={draft.keyword}
+            keywordLabel="商品"
+            keywordPlaceholder="商品编码 / 名称 / 规格 / 店铺 / 上架单号"
+            onKeyword={(v) => setDraft({ ...draft, keyword: v })}
+            selects={[
+              { label: '业务类型', value: draft.biz, options: ['出售', '出租'], onChange: (v) => setDraft({ ...draft, biz: v }) },
+              { label: '主体类型', value: draft.ownerType, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, ownerType: v }) },
+              { label: '类目', value: draft.category, options: Array.from(new Set(goods.map((g) => g.category))), onChange: (v) => setDraft({ ...draft, category: v }) },
+            ]}
+            onSearch={() => setApplied(draft)}
+            onReset={() => {
+              setDraft(emptyGoodsFilters)
+              setApplied(emptyGoodsFilters)
+            }}
+            action={<ExportButton count={rows.length} onExport={() => showToast(`已导出 ${rows.length} 个商品（Excel）`)} />}
+          />
+          <div className="rounded-md border border-border bg-card">
+            <StatusTabs
+              order={goodsStateOrder}
+              meta={goodsStateMeta}
+              active={applied.state}
+              countOf={(s) => base.filter((x) => !s || x.state === s).length}
+              onSelect={(s) => {
+                setDraft({ ...draft, state: s })
+                setApplied({ ...applied, state: s })
+              }}
+              ariaLabel="商品状态"
+            />
+            <OrderTable columns={columns} rows={rows} minWidth="1240px" emptyText="没有符合条件的商品" footer={<span>共 {rows.length} 个商品</span>} />
+          </div>
+        </>
+      )}
 
-      {detail && (
+      {liveDetail && (
         <Modal
           title="商品档案"
           titleId="ops-goods-detail"
-          width="max-w-[760px]"
+          mode="page"
+          backLabel="返回商品列表"
           onClose={() => setDetail(null)}
           footer={
             <>
-              {detail.state === 'on' && (
-                <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => setOffDlg(detail)}>
+              {liveDetail.state === 'on' && (
+                <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => setOffDlg(liveDetail)}>
                   强制下架
                 </Button>
               )}
               <Button variant="outline" onClick={() => setDetail(null)}>
-                关闭
+                返回列表
               </Button>
             </>
           }
         >
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <span className="text-base font-medium">{detail.name}</span>
-              {bizTag(detail.biz)}
-              <MetaTag meta={goodsStateMeta[detail.state]} />
+              <span className="text-base font-medium">{liveDetail.name}</span>
+              {bizTag(liveDetail.biz)}
+              <MetaTag meta={goodsStateMeta[liveDetail.state]} />
             </div>
             <Grid
               rows={[
-                ['商品编码', <span key="id" className="font-mono text-xs">{detail.id}</span>],
-                ['规格', detail.spec],
-                ['类目 / 单位', `${detail.category} / ${detail.unit}`],
-                ['所属店铺', `${detail.shopName}（${detail.ownerType}）`],
-                ['上架单号', <span key="l" className="font-mono text-xs">{detail.listingNo}</span>],
-                ['税率', detail.taxRate],
-                [detail.biz === '出租' ? '日租金' : '售价', priceText(detail)],
-                ['市场参考价', `${fmtMoney(detail.marketPrice)}（偏离 ${deviation(detail.price, detail.marketPrice)}%）`],
-                ['库存 / 近 30 天成交', `${detail.stock.toLocaleString()} / ${detail.sold30d.toLocaleString()} ${detail.unit}`],
+                ['商品编码', <span key="id" className="font-mono text-xs">{liveDetail.id}</span>],
+                ['规格', liveDetail.spec],
+                ['类目 / 单位', `${liveDetail.category} / ${liveDetail.unit}`],
+                ['所属店铺', `${liveDetail.shopName}（${liveDetail.ownerType}）`],
+                ['上架单号', <span key="l" className="font-mono text-xs">{liveDetail.listingNo}</span>],
+                ['税率', liveDetail.taxRate],
+                [liveDetail.biz === '出租' ? '日租金' : '售价', priceText(liveDetail)],
+                ['库存 / 近 30 天成交', `${liveDetail.stock.toLocaleString()} / ${liveDetail.sold30d.toLocaleString()} ${liveDetail.unit}`],
+                ['最近更新', liveDetail.updatedAt],
               ]}
             />
             <div className="flex flex-col gap-2 border-t border-border pt-4">
               <span className="text-xs font-medium text-muted-foreground">运营记录</span>
-              <LogList items={detail.logs} emptyText="尚无运营记录" />
+              <LogList items={liveDetail.logs} emptyText="尚无运营记录" />
             </div>
           </div>
         </Modal>
@@ -300,36 +291,15 @@ export function OpsListingAudit() {
       align: 'right',
       render: (a) => {
         const it = a.items[0]
-        const d = deviation(it.price, it.marketPrice)
         return (
           <span className="flex flex-col items-end tabular-nums">
             <span>{priceText({ biz: a.biz, price: it.price, unit: it.unit })}</span>
-            <span className={cn('text-xs', Math.abs(d) > 30 ? 'text-red-600' : 'text-muted-foreground')}>
-              较参考 {d > 0 ? '+' : ''}
-              {d}%
-            </span>
+            {a.items.length > 1 && <span className="text-xs text-muted-foreground">起 · {a.items.length} 个规格</span>}
           </span>
         )
       },
     },
-    {
-      key: 'risk',
-      label: '预检',
-      width: 'minmax(160px,1fr)',
-      render: (a) =>
-        a.risks.length ? (
-          <span className="flex flex-col gap-0.5 text-xs text-red-600">
-            {a.risks.slice(0, 2).map((r) => (
-              <span key={r} className="truncate">
-                {r}
-              </span>
-            ))}
-            {a.risks.length > 2 && <span className="text-muted-foreground">等 {a.risks.length} 项</span>}
-          </span>
-        ) : (
-          <span className="text-xs text-emerald-700">无风险项</span>
-        ),
-    },
+    { key: 'qty', label: '上架数量', width: '110px', align: 'right', render: (a) => <span className="tabular-nums">{a.items.reduce((n, i) => n + i.qty, 0).toLocaleString()} {a.items[0].unit}</span> },
     { key: 'state', label: '状态', width: '90px', render: (a) => <MetaTag meta={auditStateMeta[a.state]} /> },
     { key: 'at', label: '提交时间', width: '110px', render: (a) => <Stamp value={a.submittedAt} /> },
     {
@@ -346,47 +316,54 @@ export function OpsListingAudit() {
   ]
 
   const pending = audits.filter((a) => a.state === 'pending')
+  const liveDetail = detail ? (audits.find((a) => a.id === detail.id) ?? detail) : null
+
   return (
     <div className="flex flex-col gap-4">
-      <KpiStrip
-        items={[
-          { label: '待审核上架单', value: `${pending.length} 单`, tone: pending.length ? 'warn' : 'default' },
-          { label: '含风险项', value: `${pending.filter((a) => a.risks.length).length} 单`, tone: 'warn' },
-          { label: '已通过', value: `${audits.filter((a) => a.state === 'approved').length} 单`, tone: 'good' },
-          { label: '已驳回', value: `${audits.filter((a) => a.state === 'rejected').length} 单` },
-        ]}
-      />
-      <OpsFilterPanel
-        keyword={draft.keyword}
-        keywordLabel="关键字"
-        keywordPlaceholder="上架单号 / 商品名称 / 店铺"
-        onKeyword={(v) => setDraft({ ...draft, keyword: v })}
-        selects={[
-          { label: '业务类型', value: draft.biz, options: ['出售', '出租'], onChange: (v) => setDraft({ ...draft, biz: v }) },
-          { label: '提交方', value: draft.submitter, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, submitter: v }) },
-        ]}
-        onSearch={() => setApplied(draft)}
-        onReset={() => {
-          setDraft(emptyListingFilters)
-          setApplied(emptyListingFilters)
-        }}
-      />
-      <div className="rounded-md border border-border bg-card">
-        <StatusTabs
-          order={auditStateOrder}
-          meta={auditStateMeta}
-          active={applied.state}
-          countOf={(s) => base.filter((x) => !s || x.state === s).length}
-          onSelect={(s) => {
-            setDraft({ ...draft, state: s })
-            setApplied({ ...applied, state: s })
-          }}
-          ariaLabel="审核状态"
-        />
-        <OrderTable columns={columns} rows={rows} minWidth="1300px" emptyText="没有符合条件的上架单" footer={<span>共 {rows.length} 单</span>} />
-      </div>
+      {liveDetail ? (
+        <ListingAuditDetail audit={liveDetail} onClose={() => setDetail(null)} onReview={() => setReview(liveDetail)} />
+      ) : (
+        <>
+          <KpiStrip
+            items={[
+              { label: '待审核上架单', value: `${pending.length} 单`, tone: pending.length ? 'warn' : 'default' },
+              { label: '含风险项', value: `${pending.filter((a) => a.risks.length).length} 单`, tone: 'warn' },
+              { label: '已通过', value: `${audits.filter((a) => a.state === 'approved').length} 单`, tone: 'good' },
+              { label: '已驳回', value: `${audits.filter((a) => a.state === 'rejected').length} 单` },
+            ]}
+          />
+          <OpsFilterPanel
+            keyword={draft.keyword}
+            keywordLabel="关键字"
+            keywordPlaceholder="上架单号 / 商品名称 / 店铺"
+            onKeyword={(v) => setDraft({ ...draft, keyword: v })}
+            selects={[
+              { label: '业务类型', value: draft.biz, options: ['出售', '出租'], onChange: (v) => setDraft({ ...draft, biz: v }) },
+              { label: '提交方', value: draft.submitter, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, submitter: v }) },
+            ]}
+            onSearch={() => setApplied(draft)}
+            onReset={() => {
+              setDraft(emptyListingFilters)
+              setApplied(emptyListingFilters)
+            }}
+          />
+          <div className="rounded-md border border-border bg-card">
+            <StatusTabs
+              order={auditStateOrder}
+              meta={auditStateMeta}
+              active={applied.state}
+              countOf={(s) => base.filter((x) => !s || x.state === s).length}
+              onSelect={(s) => {
+                setDraft({ ...draft, state: s })
+                setApplied({ ...applied, state: s })
+              }}
+              ariaLabel="审核状态"
+            />
+            <OrderTable columns={columns} rows={rows} minWidth="1160px" emptyText="没有符合条件的上架单" footer={<span>共 {rows.length} 单</span>} />
+          </div>
+        </>
+      )}
 
-      {detail && <ListingAuditDetail audit={detail} onClose={() => setDetail(null)} onReview={() => setReview(detail)} />}
       {review && (
         <ReviewDialog
           title="上架审核"
@@ -403,9 +380,9 @@ export function OpsListingAudit() {
             </span>
           }
           onClose={() => setReview(null)}
-          onSubmit={(pass, opinion) => {
-            reviewListing(review.id, pass, opinion)
-            showToast(pass ? '审核通过，商品已上架' : '已驳回，店铺可修改后重新提交')
+          onSubmit={(pass, opinion, files) => {
+            reviewListing(review.id, pass, opinion, files)
+            showToast(pass ? '审核通过，商品已上架' : files.length ? `已驳回，意见及 ${files.length} 个附件已发送店铺` : '已驳回，店铺可修改后重新提交')
             setReview(null)
             setDetail(null)
           }}
@@ -421,7 +398,8 @@ function ListingAuditDetail({ audit: a, onClose, onReview }: { audit: ListingAud
     <Modal
       title="上架单详情"
       titleId="ops-listing-detail"
-      width="max-w-[860px]"
+      mode="page"
+      backLabel="返回审核列表"
       onClose={onClose}
       footer={
         <>
@@ -431,7 +409,7 @@ function ListingAuditDetail({ audit: a, onClose, onReview }: { audit: ListingAud
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
-            关闭
+            返回列表
           </Button>
         </>
       }
@@ -502,7 +480,14 @@ function ListingAuditDetail({ audit: a, onClose, onReview }: { audit: ListingAud
         </Section>
         {a.state !== 'pending' && (
           <Section title="审核结论">
-            <Grid rows={[['结论', <MetaTag key="s" meta={auditStateMeta[a.state]} />], ['审核人 / 时间', `${a.reviewer} · ${a.reviewedAt}`], ['审核意见', a.opinion || '—']]} />
+            <Grid
+              rows={[
+                ['结论', <MetaTag key="s" meta={auditStateMeta[a.state]} />],
+                ['审核人 / 时间', `${a.reviewer} · ${a.reviewedAt}`],
+                ['审核意见', a.opinion || '—'],
+                ...(a.state === 'rejected' ? ([['意见附件', <FileTags key="f" files={a.opinionFiles} />]] as [string, React.ReactNode][]) : []),
+              ]}
+            />
           </Section>
         )}
       </div>
