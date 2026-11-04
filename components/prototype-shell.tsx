@@ -103,7 +103,15 @@ export function PrototypeShell() {
         <span className="ml-auto text-muted-foreground">租售店铺 · 原型设计稿</span>
       </div>
 
-      {view === 'portal' && <PortalPage onEnter={() => setView('entry')} />}
+      {view === 'portal' && (
+        <PortalPage
+          onEnter={() => setView('entry')}
+          onOpenWorkbench={(nextRole, menuId) => {
+            enterWorkbench(nextRole)
+            navigate(menuId)
+          }}
+        />
+      )}
       {view === 'entry' && <EntryPage onPick={enterWorkbench} onBackPortal={() => setView('portal')} />}
 
       {view === 'workbench' && (
