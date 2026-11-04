@@ -4,6 +4,8 @@ export type PortalBiz = "rent" | "sale";
 
 export type PortalGoods = {
   id: string;
+  /** 物料编码（主数据） */
+  materialCode: string;
   biz: PortalBiz;
   name: string;
   spec: string;
@@ -40,6 +42,7 @@ export type PortalGoods = {
 export const portalGoods: PortalGoods[] = [
   {
     id: "G-R-001",
+    materialCode: "0000390905",
     biz: "rent",
     name: "铝合金模板系统",
     spec: "65 系列 · 标准板 400×1200",
@@ -75,6 +78,7 @@ export const portalGoods: PortalGoods[] = [
   },
   {
     id: "G-R-002",
+    materialCode: "0000410101",
     biz: "rent",
     name: "盘扣式钢管支撑架",
     spec: "Q355 · 立杆 60×3.2 · 热镀锌",
@@ -110,6 +114,7 @@ export const portalGoods: PortalGoods[] = [
   },
   {
     id: "G-R-003",
+    materialCode: "0000410102",
     biz: "rent",
     name: "钢支撑 · 独立可调钢支柱",
     spec: "Φ48 · 调节范围 1.8–3.5m",
@@ -144,6 +149,7 @@ export const portalGoods: PortalGoods[] = [
   },
   {
     id: "G-S-001",
+    materialCode: "0000390911",
     biz: "sale",
     name: "覆膜竹胶合板模板",
     spec: "1220×2440×15mm · 黑膜",
@@ -175,6 +181,7 @@ export const portalGoods: PortalGoods[] = [
   },
   {
     id: "G-S-002",
+    materialCode: "0000120311",
     biz: "sale",
     name: "脚手架钢管（二手）",
     spec: "Φ48.3×3.6 · 6m · 镀锌",
@@ -206,6 +213,7 @@ export const portalGoods: PortalGoods[] = [
   },
   {
     id: "G-S-003",
+    materialCode: "0000210101",
     biz: "sale",
     name: "阻燃密目安全网",
     spec: "1.8×6m · 2000 目 · 绿色",

@@ -626,7 +626,7 @@ function GoodsDetail({
           <div className="relative aspect-square overflow-hidden rounded-sm bg-muted">
             <Image src={g.image} alt={g.name} fill sizes="360px" className="object-cover" priority />
             <span className={cn('absolute right-0 top-0 rounded-bl-sm px-2.5 py-0.5 text-xs font-medium text-white', isRent ? 'bg-[#1890ff]' : 'bg-[#fa541c]')}>
-              {isRent ? '租赁' : '销售'}
+              {isRent ? '出租' : '销售'}
             </span>
           </div>
           <div className="flex gap-2">
@@ -714,6 +714,7 @@ function GoodsDetail({
             <thead className="bg-muted/60 text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2.5 text-left font-medium">规格编码</th>
+                <th scope="col" className="px-3 py-2.5 text-left font-medium">物料编码</th>
                 <th scope="col" className="px-3 py-2.5 text-left font-medium">商品规格</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">{isRent ? '含税出租单价（元/天）' : '含税单价（元）'}</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">{isRent ? '不含税出租单价（元/天）' : '不含税单价（元）'}</th>
@@ -728,6 +729,7 @@ function GoodsDetail({
             <tbody>
               <tr className="border-b border-border bg-[#1890ff]/5">
                 <td className="px-3 py-3 font-mono text-xs">{g.id}-SKU</td>
+                <td className="px-3 py-3 font-mono text-xs">{g.materialCode}</td>
                 <td className="max-w-[200px] truncate px-3 py-3" title={g.spec}>{g.spec}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.price)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.price / (1 + rate))}</td>
