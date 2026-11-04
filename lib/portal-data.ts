@@ -407,6 +407,52 @@ export function fmtCny(n: number) {
   return n.toLocaleString("zh-CN", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 }
 
+/* ---------------- 首页分类楼层 ---------------- */
+
+export type FloorItem = {
+  id: string;
+  name: string;
+  /** 所属子类 */
+  sub: string;
+  biz: PortalBiz;
+  shop: string;
+  price: number;
+  unit: string;
+  image: string;
+};
+
+export type PortalFloor = {
+  code: string;
+  title: string;
+  /** 左侧导航背景图 */
+  image: string;
+  subs: string[];
+  items: FloorItem[];
+};
+
+export const portalFloors: PortalFloor[] = [
+  {
+    code: "shoring",
+    title: "支护类",
+    image: "/images/floor-shoring-bg.png",
+    subs: ["钢板桩", "钢支撑", "格构柱", "钢围檩", "钢护筒", "边支梁", "加固梁", "内棱发护板"],
+    items: [
+      { id: "F-SH-01", name: "U型钢板桩", sub: "钢板桩", biz: "sale", shop: "武汉钢材型材供应店", price: 130, unit: "米", image: "/images/floor-sheet-pile.png" },
+      { id: "F-SH-02", name: "格构柱", sub: "格构柱", biz: "sale", shop: "武汉钢材型材供应店", price: 7.5, unit: "吨", image: "/images/floor-lattice-column.png" },
+      { id: "F-SH-03", name: "螺旋钢管桩", sub: "钢护筒", biz: "sale", shop: "华东建材直销店", price: 1.2, unit: "根", image: "/images/floor-screw-pile.png" },
+      { id: "F-SH-04", name: "贝雷支架", sub: "边支梁", biz: "sale", shop: "南京周转材料处置店", price: 130, unit: "片", image: "/images/floor-bailey-frame.png" },
+      { id: "F-SH-05", name: "钢支撑", sub: "钢支撑", biz: "sale", shop: "武汉钢材型材供应店", price: 7.5, unit: "吨", image: "/images/goods-steel-strut.png" },
+      { id: "F-SH-06", name: "钢围檩", sub: "钢围檩", biz: "sale", shop: "武汉钢材型材供应店", price: 1.2, unit: "米", image: "/images/floor-steel-waler.png" },
+      { id: "F-SH-11", name: "U型钢板桩（租）", sub: "钢板桩", biz: "rent", shop: "中建三局华东物资租赁店", price: 0.65, unit: "米/天", image: "/images/floor-sheet-pile.png" },
+      { id: "F-SH-12", name: "Φ609 钢支撑", sub: "钢支撑", biz: "rent", shop: "中建三局华东物资租赁店", price: 0.08, unit: "根/天", image: "/images/goods-steel-strut.png" },
+      { id: "F-SH-13", name: "格构柱（租）", sub: "格构柱", biz: "rent", shop: "苏州分公司模板租赁店", price: 0.12, unit: "吨/天", image: "/images/floor-lattice-column.png" },
+      { id: "F-SH-14", name: "贝雷支架（租）", sub: "边支梁", biz: "rent", shop: "南京周转材料处置店", price: 1.8, unit: "片/天", image: "/images/floor-bailey-frame.png" },
+      { id: "F-SH-15", name: "钢围檩（租）", sub: "钢围檩", biz: "rent", shop: "中建三局华东物资租赁店", price: 0.06, unit: "米/天", image: "/images/floor-steel-waler.png" },
+      { id: "F-SH-16", name: "螺旋钢管桩（租）", sub: "钢护筒", biz: "rent", shop: "合肥临建板房租赁店", price: 0.3, unit: "根/天", image: "/images/floor-screw-pile.png" },
+    ],
+  },
+];
+
 export function priceUnit(g: PortalGoods) {
   return g.biz === "rent" ? `元/${g.unit}/天` : `元/${g.unit}`;
 }

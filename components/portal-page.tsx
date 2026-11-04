@@ -32,6 +32,8 @@ import {
   portalStats,
   priceUnit,
   type PortalBiz,
+  portalFloors,
+  type PortalFloor,
   type PortalGoods,
   type PortalShop,
   type PurchaseItem,
@@ -333,6 +335,11 @@ function Home({
         )}
       </section>
 
+      {/* 分类楼层 */}
+      {portalFloors.map((floor) => (
+        <CategoryFloor key={floor.code} floor={floor} onOpenShop={onOpenShop} />
+      ))}
+
       {/* 优选店铺 */}
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">优选店铺</h2>
@@ -530,6 +537,104 @@ function MyWorkbenchPanel({ entries }: { entries: WorkbenchEntry[] }) {
         ))}
       </div>
     </aside>
+  )
+}
+
+/* ---------------- 首页分类楼层 ---------------- */
+
+function CategoryFloor({ floor, onOpenShop }: { floor: PortalFloor; onOpenShop: (name: string) => void }) {
+  const [biz, setBiz] = useState<PortalBiz>('sale')
+  const [sub, setSub] = useState('')
+  const items = floor.items.filter((i) => i.biz === biz && (!sub || i.sub === sub)).slice(0, 6)
+  const navItems = ['', ...floor.subs]
+
+  return (
+    <section aria-label={floor.title} className="grid gap-4 lg:grid-cols-[300px_1fr]">
+      <aside className="relative flex min-h-[560px] flex-col overflow-hidden rounded-md">
+        <Image src={floor.image} alt="" fill sizes="300px" className="object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#e8f0fb] via-[#e8f0fb]/90 to-[#e8f0fb]/40" aria-hidden />
+        <div className="relative flex flex-col gap-4 p-6 pb-0">
+          <div className="flex items-end justify-between">
+            <h2 className="text-3xl font-bold tracking-tight">{floor.title}</h2>
+            <button type="button" className="flex items-center text-sm text-muted-foreground hover:text-[#1890ff]">
+              更多
+              <ChevronRight className="size-3.5" aria-hidden />
+            </button>
+          </div>
+          <div role="tablist" aria-label="交易方式" className="flex w-fit rounded bg-card p-0.5 text-sm shadow-sm">
+            {(['sale', 'rent'] as const).map((b) => (
+              <button
+                key={b}
+                role="tab"
+                aria-selected={biz === b}
+                type="button"
+                onClick={() => setBiz(b)}
+                className={cn('rounded px-4 py-1', biz === b ? 'bg-[#1890ff] text-white' : 'text-foreground hover:text-[#1890ff]')}
+              >
+                {b === 'sale' ? '出售' : '出租'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <ul className="relative mt-4 flex flex-col">
+          {navItems.map((s) => {
+            const active = sub === s
+            return (
+              <li key={s || 'all'}>
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSub(s)}
+                  className={cn(
+                    'flex w-full items-center gap-3 px-6 py-3 text-left text-sm transition-colors',
+                    active ? 'bg-gradient-to-r from-[#1890ff] to-[#1890ff]/60 text-white' : 'text-foreground hover:bg-card/70',
+                  )}
+                >
+                  <span className={cn('size-2 shrink-0', active ? 'bg-white' : 'bg-[#1890ff]')} aria-hidden />
+                  {s || '全部'}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </aside>
+
+      {items.length === 0 ? (
+        <div className="flex items-center justify-center rounded-md border border-dashed border-border bg-card text-sm text-muted-foreground">
+          该子类暂无{biz === 'sale' ? '出售' : '出租'}商品
+        </div>
+      ) : (
+        <div className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((i) => (
+            <article key={i.id} className="group flex flex-col overflow-hidden rounded-md border border-border bg-card transition-colors hover:border-[#1890ff]">
+              <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
+                <Image
+                  src={i.image}
+                  alt={i.name}
+                  fill
+                  sizes="(min-width: 1280px) 280px, (min-width: 640px) 50vw, 100vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+              </div>
+              <div className="flex flex-col gap-1.5 p-4 text-sm">
+                <h3 className="truncate font-semibold">{i.name}</h3>
+                <p className="truncate text-muted-foreground">
+                  店铺：
+                  <button type="button" onClick={() => onOpenShop(i.shop)} className="hover:text-[#1890ff] hover:underline">
+                    {i.shop}
+                  </button>
+                </p>
+                <p className="text-muted-foreground">
+                  价格：
+                  <span className="text-base font-semibold text-[#f5222d]">{i.price.toFixed(2)}</span>
+                  <span className="text-[#f5222d]"> 元/{i.unit}</span>
+                </p>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -1185,7 +1290,7 @@ function GoodsDetail({
         </div>
       </section>
 
-      {/* 选择商品规格 */}
+      {/* 选择商品���格 */}
       <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-6">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">选择商品规格</h2>
