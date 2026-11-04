@@ -499,7 +499,7 @@ const goodsData: Goods[] = [
         payTerm: "先款后货",
         type: "sale",
         status: "rejected",
-        reviewNote: "缺���产品合格证明材料，请补充后重新提交上架",
+        reviewNote: "缺少产品合格证明材料，请补充后重新提交上架",
         marketPrice: 17500,
         price: 16800,
         minOrder: 1,
@@ -3473,7 +3473,7 @@ function ListingDetail({
           <span>上架数量</span>
           <span>{rent ? "已租" : "已售"}</span>
           <span>剩余</span>
-          <span>���态</span>
+          <span>状态</span>
         </div>
         {batch.rows.map(({ g, l }) => {
           const m = listingStatusMeta[l.status];
@@ -3687,7 +3687,7 @@ function GoodsDetail({
           </div>
           <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <div className="sm:col-span-2 xl:col-span-3">
-              <DescItem label="商品名��">{group.name}</DescItem>
+              <DescItem label="商品名称">{group.name}</DescItem>
             </div>
             <DescItem label="所属店铺">{head.shop}</DescItem>
             <DescItem label="品类">

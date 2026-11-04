@@ -658,7 +658,7 @@ export function RentContractConfirmPage({
             <InfoGrid
               rows={[
                 ["合同模板", template.name],
-                ["��署方式", offline ? "线下纸质签" : "线上电子签"],
+                ["签署方式", offline ? "线下纸质签" : "线上电子签"],
                 ["出租方（乙方）", o.provider ?? o.seller],
                 ["承租方（甲方）", o.buyer],
                 ["租期", `${o.startDate} ~ ${o.dueDate}（${days} 天）`],
@@ -2061,7 +2061,7 @@ export function RentConfirmPayPage({
                 required
                 hint={diff !== 0 ? `与应收相差 ${diff > 0 ? "+" : "−"}${fmtMoney(Math.abs(diff))}，请在说明中注明原因` : undefined}
               >
-                <DialogInput label="实收金额" type="number" prefix="��" value={amount} onChange={setAmount} invalid={diff !== 0} />
+                <DialogInput label="实收金额" type="number" prefix="¥" value={amount} onChange={setAmount} invalid={diff !== 0} />
               </DialogField>
               <DialogField label="到账日期" required>
                 <input type="date" aria-label="到账日期" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} className={INPUT_CLS} />
@@ -2858,7 +2858,7 @@ export function RentReceivePage({
               </div>
               {pending.length === 0 && (
                 <p className="border-t border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                  当前没有���途批次，待商家发出下一批后再签收
+                  当前没有在途批次，待商家发出下一批后再签收
                 </p>
               )}
               {pending.map((s) => {

@@ -766,7 +766,7 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
               by,
               v.reason,
             );
-          return settle(x, price, `${by}接受出价���按 ${fmtP(price)} ${unit} 成交`);
+          return settle(x, price, `${by}接受出价，按 ${fmtP(price)} ${unit} 成交`);
         },
         toast: (_x, v) =>
           v.decision === "accept"
@@ -1970,7 +1970,7 @@ function RentOrders({
           columns={visibleColumns(cols, role)}
           rows={visible}
           minWidth="1480px"
-          emptyText="没有符��条件的租赁订单"
+          emptyText="没有符合条件的租赁订单"
         />
       </div>
 
