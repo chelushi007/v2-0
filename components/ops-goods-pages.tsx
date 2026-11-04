@@ -45,6 +45,11 @@ function deviation(price: number, market: number) {
   return Math.round(((price - market) / market) * 100)
 }
 
+/** 商品所属主体 = 其所属店铺的开店主体（企业 / 服务商名称） */
+function ownerOf(shopId: string) {
+  return ops.shops().find((s) => s.id === shopId)?.owner ?? '—'
+}
+
 /* ================= 商品查询 ================= */
 
 type GoodsFilters = { keyword: string; biz: string; ownerType: string; category: string; state: GoodsState | '' }
@@ -60,7 +65,7 @@ export function OpsGoodsQuery() {
   const [toast, showToast] = useToast()
 
   const matches = (g: PlatformGoods, f: GoodsFilters) =>
-    (!f.keyword || [g.id, g.name, g.spec, g.shopName, g.listingNo].some((x) => x.includes(f.keyword))) &&
+    (!f.keyword || [g.id, g.name, g.spec, g.shopName, ownerOf(g.shopId), g.listingNo].some((x) => x.includes(f.keyword))) &&
     (!f.biz || g.biz === f.biz) &&
     (!f.ownerType || g.ownerType === f.ownerType) &&
     (!f.category || g.category === f.category)
@@ -70,7 +75,8 @@ export function OpsGoodsQuery() {
   const columns: Column<PlatformGoods>[] = [
     { key: 'goods', label: '商品', width: 'minmax(220px,1.6fr)', render: (g) => <PartyCell name={g.name} sub={`${g.id} · ${g.spec}`} subTone="muted" /> },
     { key: 'biz', label: '业务', width: '70px', render: (g) => bizTag(g.biz) },
-    { key: 'shop', label: '所属店铺', width: 'minmax(200px,1.4fr)', render: (g) => <PartyCell name={g.shopName} sub={g.ownerType} /> },
+    { key: 'shop', label: '所属店铺', width: 'minmax(180px,1.2fr)', render: (g) => <PartyCell name={g.shopName} sub={g.ownerType} /> },
+    { key: 'owner', label: '所属主体', width: 'minmax(180px,1.2fr)', render: (g) => <span className="text-xs">{ownerOf(g.shopId)}</span> },
     { key: 'cat', label: '类目', width: '90px', render: (g) => <span className="text-xs">{g.category}</span> },
     { key: 'listing', label: '上架单号', width: '120px', render: (g) => <span className="font-mono text-xs text-muted-foreground">{g.listingNo}</span> },
     { key: 'stock', label: '库存', width: '90px', align: 'right', render: (g) => <span className="tabular-nums">{g.stock.toLocaleString()} {g.unit}</span> },
@@ -117,7 +123,7 @@ export function OpsGoodsQuery() {
           <OpsFilterPanel
             keyword={draft.keyword}
             keywordLabel="商品"
-            keywordPlaceholder="商品编码 / 名称 / 规格 / 店铺 / 上架单号"
+            keywordPlaceholder="商品编码 / 名称 / 规格 / 店铺 / 主体 / 上架单号"
             onKeyword={(v) => setDraft({ ...draft, keyword: v })}
             selects={[
               { label: '业务类型', value: draft.biz, options: ['出售', '出租'], onChange: (v) => setDraft({ ...draft, biz: v }) },
@@ -143,7 +149,7 @@ export function OpsGoodsQuery() {
               }}
               ariaLabel="商品状态"
             />
-            <OrderTable columns={columns} rows={rows} minWidth="1240px" emptyText="没有符合条件的商品" footer={<span>共 {rows.length} 个商品</span>} />
+            <OrderTable columns={columns} rows={rows} minWidth="1400px" emptyText="没有符合条件的商品" footer={<span>共 {rows.length} 个商品</span>} />
           </div>
         </>
       )}
@@ -283,7 +289,8 @@ export function OpsListingAudit() {
       width: 'minmax(220px,1.6fr)',
       render: (a) => <PartyCell name={a.items[0].name} sub={a.items.length > 1 ? `${a.items[0].spec} 等 ${a.items.length} 个规格` : a.items[0].spec} subTone="muted" />,
     },
-    { key: 'shop', label: '提交店铺', width: 'minmax(200px,1.4fr)', render: (a) => <PartyCell name={a.shopName} sub={a.submitter} /> },
+    { key: 'shop', label: '提交店铺', width: 'minmax(180px,1.2fr)', render: (a) => <PartyCell name={a.shopName} sub={a.submitter} /> },
+    { key: 'owner', label: '所属主体', width: 'minmax(180px,1.2fr)', render: (a) => <span className="text-xs">{ownerOf(a.shopId)}</span> },
     {
       key: 'price',
       label: '售价 / 日租金',
@@ -359,7 +366,7 @@ export function OpsListingAudit() {
               }}
               ariaLabel="审核状态"
             />
-            <OrderTable columns={columns} rows={rows} minWidth="1160px" emptyText="没有符合条件的上架单" footer={<span>共 {rows.length} 单</span>} />
+            <OrderTable columns={columns} rows={rows} minWidth="1320px" emptyText="没有符合条件的上架单" footer={<span>共 {rows.length} 单</span>} />
           </div>
         </>
       )}
