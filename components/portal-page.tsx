@@ -14,7 +14,6 @@ import {
   Package,
   Plus,
   Receipt,
-  Search,
   ShoppingCart,
   Store,
   Trash2,
@@ -54,7 +53,6 @@ export function PortalPage({
     window.scrollTo({ top: 0 })
   }
   const [biz, setBiz] = useState<BizFilter>('all')
-  const [keyword, setKeyword] = useState('')
   const [purchase, setPurchase] = useState<PurchaseItem[]>(initialPurchaseList)
   const [bargains, setBargains] = useState<BargainRecord[]>([])
   const [bargainFor, setBargainFor] = useState<PortalGoods | null>(null)
@@ -65,10 +63,7 @@ export function PortalPage({
     window.setTimeout(() => setToast(null), 2600)
   }
 
-  const goods = useMemo(() => {
-    const k = keyword.trim()
-    return portalGoods.filter((g) => (biz === 'all' || g.biz === biz) && (!k || `${g.name}${g.spec}${g.shop}`.includes(k)))
-  }, [biz, keyword])
+  const goods = useMemo(() => portalGoods.filter((g) => biz === 'all' || g.biz === biz), [biz])
 
   const addToPurchase = (g: PortalGoods, qty: number, days?: number) => {
     setPurchase((prev) => {
@@ -90,17 +85,11 @@ export function PortalPage({
   return (
     <div className="flex min-h-full flex-col bg-[#f0f2f5]">
       <PortalHeader
-        purchaseCount={purchase.length}
-        keyword={keyword}
-        onKeyword={setKeyword}
         active={view.kind === 'purchase' ? 'purchase' : biz}
         onNav={(b) => {
           setBiz(b)
           setView({ kind: 'home' })
         }}
-        onPurchase={() => setView({ kind: 'purchase' })}
-        onOrders={() => onOpenWorkbench('buyer', 'buyer-orders')}
-        onEnter={onEnter}
       />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-6 py-6">
@@ -168,25 +157,7 @@ export function PortalPage({
 
 /* ---------------- 头部 ---------------- */
 
-function PortalHeader({
-  purchaseCount,
-  keyword,
-  onKeyword,
-  active,
-  onNav,
-  onPurchase,
-  onOrders,
-  onEnter,
-}: {
-  purchaseCount: number
-  keyword: string
-  onKeyword: (v: string) => void
-  active: BizFilter | 'purchase'
-  onNav: (b: BizFilter) => void
-  onPurchase: () => void
-  onOrders: () => void
-  onEnter: () => void
-}) {
+function PortalHeader({ active, onNav }: { active: BizFilter | 'purchase'; onNav: (b: BizFilter) => void }) {
   const navs: { id: BizFilter; label: string }[] = [
     { id: 'all', label: '首页' },
     { id: 'rent', label: '租赁专区' },
@@ -216,38 +187,6 @@ function PortalHeader({
             </button>
           ))}
         </nav>
-        <label className="ml-auto hidden h-9 w-64 items-center gap-2 rounded border border-border bg-background px-3 text-sm focus-within:border-[#1890ff] lg:flex">
-          <Search className="size-4 text-muted-foreground" aria-hidden />
-          <input
-            value={keyword}
-            onChange={(e) => onKeyword(e.target.value)}
-            placeholder="�����索商品、规格或店铺"
-            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-xs"
-            aria-label="搜索商品"
-          />
-        </label>
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={onOrders} className="text-muted-foreground">
-            <ClipboardList data-icon="inline-start" />
-            我的订单
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onPurchase}
-            className={cn('relative', active === 'purchase' ? 'text-[#1890ff]' : 'text-muted-foreground')}
-          >
-            <ShoppingCart data-icon="inline-start" />
-            我的进货单
-            {purchaseCount > 0 && (
-              <span className="ml-1 rounded-full bg-[#1890ff] px-1.5 text-[10px] font-medium leading-4 text-white">{purchaseCount}</span>
-            )}
-          </Button>
-        </div>
-        <Button size="sm" className={PRIMARY_BTN} onClick={onEnter}>
-          进入工作台
-          <ArrowRight data-icon="inline-end" />
-        </Button>
       </div>
     </header>
   )
@@ -924,7 +863,7 @@ function BargainDialog({
       <div className="flex items-center justify-between rounded-md bg-[#fff7e6] px-4 py-3 text-sm">
         <div className="text-xs text-muted-foreground">
           挂牌合计 ¥{fmtCny(listTotal)}
-          {p > 0 && !priceInvalid && <span className="ml-2 text-[#d46b08]">较挂牌价低 {discount}%</span>}
+          {p > 0 && !priceInvalid && <span className="ml-2 text-[#d46b08]">较挂���价低 {discount}%</span>}
         </div>
         <div className="flex items-baseline gap-1">
           <span className="text-xs text-muted-foreground">出价合计</span>
