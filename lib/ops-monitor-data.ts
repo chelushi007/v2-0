@@ -134,18 +134,21 @@ export function billMonitorSummary(rows: BillMonitorRow[]) {
 
 /* ======================== 合同监控 ======================== */
 
-export type ContractFlag = "uninitiated" | "signLag" | "expiring" | "overdue" | "noFile" | "renewalLag";
+/**
+ * 合同监控关注的三类异常，按合同生命周期先后排列：
+ * - 成交未发起：订单已成交，乙方 / 代理尚未发起合同
+ * - 未确认：合同已发起，甲方尚未确认签署
+ * - 租期逾期：租赁合同到期仍未归还
+ */
+export type ContractFlag = "uninitiated" | "unconfirmed" | "overdue";
 
 export const contractFlagMeta: Record<ContractFlag, Meta> = {
   uninitiated: { label: "成交未发起", cls: violet },
-  signLag: { label: "签署超时", cls: amber },
-  expiring: { label: "即将到期", cls: amber },
+  unconfirmed: { label: "未确认", cls: amber },
   overdue: { label: "租期逾期", cls: red },
-  noFile: { label: "缺少合同文件", cls: rose },
-  renewalLag: { label: "续期待处理", cls: blue },
 };
 
-export const contractFlagOrder: ContractFlag[] = ["uninitiated", "signLag", "expiring", "overdue", "noFile", "renewalLag"];
+export const contractFlagOrder: ContractFlag[] = ["uninitiated", "unconfirmed", "overdue"];
 
 export type ContractPending = "甲方（买/租方）" | "乙方（出租/出卖方）" | "代理（服务商）" | "—";
 
@@ -186,12 +189,9 @@ export function contractMonitorRows(): ContractMonitorRow[] {
     .map((c) => {
       const idleDays = idleOf(c.updatedAt);
       const flags: ContractFlag[] = [];
-      if (c.state === "draft" && idleDays > 2) flags.push("uninitiated");
-      if (c.state === "toSign" && idleDays >= 2) flags.push("signLag");
-      if (c.state === "expiring") flags.push("expiring");
+      if (c.state === "draft") flags.push("uninitiated");
+      if (c.state === "toSign") flags.push("unconfirmed");
       if (c.state === "overdue") flags.push("overdue");
-      if (c.signMode === "线下" && !c.file && ["active", "expiring", "overdue", "done"].includes(c.state)) flags.push("noFile");
-      if (c.renewal?.state === "requested" && daysBetween(c.renewal.requestedAt.slice(0, 10), TODAY) > 2) flags.push("renewalLag");
       return {
         id: c.id,
         contract: c,
@@ -212,13 +212,11 @@ export function contractMonitorSummary(rows: ContractMonitorRow[]) {
     total: rows.length,
     liveCount: live.length,
     liveAmount: live.reduce((n, r) => n + r.contract.amount, 0),
-    toSign: rows.filter((r) => r.contract.state === "toSign").length,
-    signLag: rows.filter((r) => r.flags.includes("signLag")).length,
-    uninitiated: rows.filter((r) => r.contract.state === "draft").length,
+    uninitiated: rows.filter((r) => r.flags.includes("uninitiated")).length,
+    unconfirmed: rows.filter((r) => r.flags.includes("unconfirmed")).length,
+    unconfirmedStale: rows.filter((r) => r.flags.includes("unconfirmed") && r.idleDays >= 2).length,
     expiring: rows.filter((r) => r.contract.state === "expiring").length,
-    overdue: rows.filter((r) => r.contract.state === "overdue").length,
-    noFile: rows.filter((r) => r.flags.includes("noFile")).length,
-    renewals: rows.filter((r) => r.contract.renewal?.state === "requested").length,
+    overdue: rows.filter((r) => r.flags.includes("overdue")).length,
     signedMonth: rows.filter((r) => r.contract.signedAt?.startsWith(month)).length,
     online: rows.filter((r) => r.contract.signMode === "线上").length,
     abnormal: rows.filter((r) => r.flags.length > 0).length,

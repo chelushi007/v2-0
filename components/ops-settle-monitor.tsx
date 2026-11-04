@@ -51,22 +51,8 @@ export function OpsSettleMonitor() {
 
   const columns: Column<BillMonitorRow>[] = [
     { key: 'id', label: '结算单号', width: '190px', render: (r) => <IdCell id={r.bill.id} sub={r.bill.type} /> },
-    {
-      key: 'order',
-      label: '关联订单',
-      width: '170px',
-      render: (r) => (
-        <span className="flex flex-col gap-0.5 text-xs">
-          <span className="flex items-center gap-1.5">
-            {kindTag(r.orderKind)}
-            <span className="font-mono">{r.bill.order.id}</span>
-          </span>
-          <span className="truncate text-muted-foreground" title={r.bill.order.goods.name}>
-            {r.bill.order.goods.name}
-          </span>
-        </span>
-      ),
-    },
+    { key: 'kind', label: '订单类型', width: '90px', render: (r) => kindTag(r.orderKind) },
+    { key: 'order', label: '关联订单', width: '160px', render: (r) => <IdCell id={r.bill.order.id} sub={r.bill.order.goods.name} /> },
     { key: 'payer', label: '付款方', width: '160px', render: (r) => <PartyCell name={r.bill.payer} sub="买/租方" /> },
     { key: 'payee', label: '收款方', width: '170px', render: (r) => <PartyCell name={r.bill.payee} sub={r.collectorType === '服务商' ? '服务商 · 代理' : '商家 · 自营'} /> },
     {

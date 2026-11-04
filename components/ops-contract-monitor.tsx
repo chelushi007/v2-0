@@ -56,20 +56,8 @@ export function OpsContractMonitor() {
 
   const columns: Column<ContractMonitorRow>[] = [
     { key: 'id', label: '合同编号', width: '190px', render: (r) => <IdCell id={r.contract.id} sub={`${r.contract.kind} · ${r.contract.signMode}签署`} /> },
-    {
-      key: 'order',
-      label: '关联订单',
-      width: '170px',
-      render: (r) => (
-        <span className="flex flex-col gap-0.5 text-xs">
-          <span className="flex items-center gap-1.5">
-            {kindTag(r.orderKind)}
-            <span className="font-mono">{r.contract.order.id}</span>
-          </span>
-          <span className="truncate text-muted-foreground">{orderStatusLabel(r.contract.order)}</span>
-        </span>
-      ),
-    },
+    { key: 'kind', label: '订单类型', width: '90px', render: (r) => kindTag(r.orderKind) },
+    { key: 'order', label: '关联订单', width: '160px', render: (r) => <IdCell id={r.contract.order.id} sub={orderStatusLabel(r.contract.order)} /> },
     { key: 'partyA', label: '甲方（买/租方）', width: '160px', render: (r) => <PartyCell name={r.contract.partyA} /> },
     {
       key: 'partyB',
@@ -151,9 +139,9 @@ export function OpsContractMonitor() {
         items={[
           { label: '全平台合同', value: `${sum.total} 份（线上 ${sum.online}）` },
           { label: '履行中合同金额', value: `${fmtMoney(sum.liveAmount)}（${sum.liveCount} 份）` },
-          { label: '待签署', value: `${sum.toSign} 份（超时 ${sum.signLag}）`, tone: sum.signLag ? 'warn' : 'default' },
-          { label: '成交未发起合同', value: `${sum.uninitiated} 份`, tone: sum.uninitiated ? 'warn' : 'default' },
-          { label: '即将到期 / 已逾期', value: `${sum.expiring} / ${sum.overdue} 份`, tone: sum.overdue ? 'warn' : 'default' },
+          { label: '成交未发起', value: `${sum.uninitiated} 份`, tone: sum.uninitiated ? 'warn' : 'default' },
+          { label: '未确认', value: `${sum.unconfirmed} 份（超 48h ${sum.unconfirmedStale}）`, tone: sum.unconfirmedStale ? 'warn' : 'default' },
+          { label: '租期逾期', value: `${sum.overdue} 份（即将到期 ${sum.expiring}）`, tone: sum.overdue ? 'warn' : 'default' },
           { label: `本月签署（${TODAY.slice(5, 7)} 月）`, value: `${sum.signedMonth} 份`, tone: 'good' },
         ]}
       />
@@ -203,16 +191,10 @@ function flagDetail(r: ContractMonitorRow, f: ContractFlag) {
   switch (f) {
     case 'uninitiated':
       return `订单 ${c.order.id} 已成交 ${r.idleDays} 天，${issuer}尚未发起合同；无合同履约存在纠纷举证风险`
-    case 'signLag':
-      return `合同已发起 ${r.idleDays} 天，甲方「${c.partyA}」尚未签署，订单后续发货 / 收款被阻塞`
-    case 'expiring':
-      return `租赁合同将于 ${c.term?.end} 到期（剩余 ${c.dueDays} 天），承租方尚未申请续期或归还`
+    case 'unconfirmed':
+      return `合同已由${issuer}发起 ${r.idleDays} 天，甲方「${c.partyA}」尚未确认签署${r.idleDays >= 2 ? '（已超过 48 小时）' : ''}，订单后续发货 / 收款被阻塞`
     case 'overdue':
-      return `租赁合同约定到期日 ${c.term?.end} 已过 ${-(c.dueDays ?? 0)} 天，租赁物仍未归还；逾期期间按合同继续计租`
-    case 'noFile':
-      return `线下签署的合同未上传扫描件，平台无法留存合同原件，请提醒${issuer}补传`
-    case 'renewalLag':
-      return `承租方于 ${c.renewal?.requestedAt} 申请续期至 ${c.renewal?.to}，${issuer}尚未处理`
+      return `租赁合同约定到期日 ${c.term?.end} 已过 ${-(c.dueDays ?? 0)} 天，租赁物仍未归还也未办理续期；逾期期间按合同继续计租`
   }
 }
 
@@ -236,24 +218,14 @@ function ContractMonitorDetail({ row: r, onClose, onNotify }: { row: ContractMon
               催办发起合同
             </Button>
           )}
-          {r.flags.includes('signLag') && (
+          {r.flags.includes('unconfirmed') && (
             <Button variant="outline" className="border-amber-200 text-amber-700 hover:bg-amber-50 hover:text-amber-800" onClick={() => onNotify(`甲方 ${c.partyA}`)}>
-              催办甲方签署
+              催办甲方确认签署
             </Button>
           )}
-          {r.flags.includes('noFile') && (
-            <Button variant="outline" onClick={() => onNotify(issuerLabel)}>
-              提醒上传合同文件
-            </Button>
-          )}
-          {(r.flags.includes('expiring') || r.flags.includes('overdue')) && (
+          {r.flags.includes('overdue') && (
             <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => onNotify(`承租方 ${c.partyA}`)}>
-              {r.flags.includes('overdue') ? '催办归还 / 续期' : '提醒到期续期'}
-            </Button>
-          )}
-          {r.flags.includes('renewalLag') && (
-            <Button variant="outline" onClick={() => onNotify(issuerLabel)}>
-              催办处理续期
+              催办归还 / 续期
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
