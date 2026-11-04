@@ -2039,6 +2039,8 @@ export function ProviderGoods({
               status,
               statusNote: status === "returned" ? g.statusNote : undefined,
               acceptedAt: status === "accepted" ? stamp : r.acceptedAt,
+              providerShop:
+                status === "accepted" && g.shopId ? providerShopName(g.shopId) : r.providerShop,
             },
       );
     }

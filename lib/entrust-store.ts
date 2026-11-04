@@ -31,6 +31,8 @@ export type EntrustRecord = {
   statusNote?: string;
   createdAt: string;
   acceptedAt?: string;
+  /** 服务商受理时选择的受理店铺名称；商家侧据此知道商品在哪家店上架 */
+  providerShop?: string;
   /** 演示数据：服务商侧已有对应的受托记录与上架情况，不再二次派生 */
   seeded?: boolean;
 };
@@ -71,6 +73,7 @@ const seedRecords: EntrustRecord[] = [
     status: "accepted",
     createdAt: "2024-09-18",
     acceptedAt: "2024-09-19 09:40",
+    providerShop: "华建周转材料服务店（上海总店）",
     seeded: true,
   },
   {

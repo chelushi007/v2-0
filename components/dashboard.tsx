@@ -17,9 +17,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
-import { useEntrusts } from "@/lib/entrust-store";
-import { providerGoodsStats } from "@/components/provider-goods";
-import { buildDashboard, type ContractAttention, type Dashboard as DashboardData, type Todo } from "@/lib/dashboard-data";
+import { useEntrusts, type EntrustRecord } from "@/lib/entrust-store";
+import { providerGoodsStats, providerShopGoodsStats } from "@/components/provider-goods";
+import { useProviderShops, type ProviderShop } from "@/lib/provider-shop-store";
+import {
+  buildDashboard,
+  type ContractAttention,
+  type Dashboard as DashboardData,
+  type ProviderShopStats,
+  type Todo,
+} from "@/lib/dashboard-data";
 import { TODAY, fmtMoney, rentStatusMeta, saleStatusMeta, settleAmount, type OrderRole } from "@/lib/orders-data";
 import { billStateMeta, useSettleVersion, type AnyOrder } from "@/lib/settle-data";
 import { useContractVersion, type Contract } from "@/lib/contract-data";
@@ -54,18 +61,110 @@ const QUICK_ACTIONS: Record<OrderRole, { label: string; target: string; icon: ty
   ],
   provider: [
     { label: "受理委托", target: "provider-goods", icon: Plus, primary: true },
+    { label: "店铺管理", target: "provider-shop", icon: Store },
     { label: "租赁订单", target: "provider-orders-rent", icon: CalendarClock },
-    { label: "合同管理", target: "provider-contract", icon: FileText },
     { label: "结算单", target: "provider-settle-bill", icon: Receipt },
   ],
 };
+
+const SHOP_STATUS_TAG: Record<ProviderShop["status"], { label: string; cls: string }> = {
+  open: { label: "运营中", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  pending: { label: "待审核", cls: "bg-slate-100 text-slate-600 ring-slate-200" },
+  reviewing: { label: "审核中", cls: "bg-sky-50 text-sky-700 ring-sky-200" },
+  rejected: { label: "已驳回", cls: "bg-red-50 text-red-700 ring-red-200" },
+  frozen: { label: "已冻结", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
+  closed: { label: "已关闭", cls: "bg-slate-100 text-slate-500 ring-slate-200" },
+};
+
+/** 服务商：店铺概览——每家店铺的状态与挂在其下的受托 / 在架商品 */
+function ProviderShopGlance({
+  shops,
+  entrusts,
+  onNavigate,
+}: {
+  shops: ProviderShop[];
+  entrusts: EntrustRecord[];
+  onNavigate: (id: string) => void;
+}) {
+  const visible = shops.filter((s) => s.status !== "closed").slice(0, 4);
+  return (
+    <section className="flex flex-col rounded-md border border-border bg-card">
+      <header className="flex items-center justify-between border-b border-border px-4 py-3">
+        <h2 className="flex items-center gap-1.5 text-sm font-medium">
+          <Store className="size-4 text-muted-foreground" aria-hidden />
+          我的店铺
+          <span className="text-xs font-normal text-muted-foreground">
+            {shops.filter((s) => s.status === "open").length}/{shops.length} 家运营中
+          </span>
+        </h2>
+        <button type="button" className="flex items-center gap-0.5 text-xs text-[#1890ff] hover:underline" onClick={() => onNavigate("provider-shop")}>
+          店铺管理
+          <ChevronRight className="size-3.5" aria-hidden />
+        </button>
+      </header>
+      {visible.length === 0 ? (
+        <div className="flex flex-col items-start gap-2 px-4 py-5 text-xs text-muted-foreground">
+          <span>还没有店铺，受理委托前需先开通店铺。</span>
+          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onNavigate("provider-shop")}>
+            去新增店铺
+          </Button>
+        </div>
+      ) : (
+        <ul className="divide-y divide-border">
+          {visible.map((s) => {
+            const st = providerShopGoodsStats(entrusts, s.id);
+            const tag = SHOP_STATUS_TAG[s.status];
+            return (
+              <li key={s.id} className="flex items-center gap-3 px-4 py-2.5">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-sm font-medium" title={s.name}>
+                      {s.name}
+                    </span>
+                    {s.isDefault && <span className="rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200">默认受理</span>}
+                  </div>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {s.services.join(" / ")} · {s.serviceAreas.slice(0, 2).join("、")}
+                    {s.serviceAreas.length > 2 ? "…" : ""}
+                  </span>
+                </div>
+                <div className="hidden flex-col items-end text-xs sm:flex">
+                  <span>
+                    受托 <span className="font-medium tabular-nums">{st.accepted}</span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    在架 <span className="tabular-nums">{st.listed}</span>
+                  </span>
+                </div>
+                <Tag className={tag.cls}>{tag.label}</Tag>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 export function Dashboard({ role, onNavigate, onOpenOrder, onOpenContract }: Props) {
   const entrusts = useEntrusts();
   const version = useSettleVersion();
   const contractVersion = useContractVersion();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- 结算 / 合同操作后重新派生
-  const data = useMemo(() => buildDashboard(role, providerGoodsStats(entrusts)), [role, entrusts, version, contractVersion]);
+  const providerShops = useProviderShops();
+  const shopStats = useMemo<ProviderShopStats>(
+    () => ({
+      total: providerShops.length,
+      open: providerShops.filter((s) => s.status === "open").length,
+      attention: providerShops.filter((s) => s.status === "rejected" || s.status === "frozen").length,
+      reviewing: providerShops.filter((s) => s.status === "pending" || s.status === "reviewing").length,
+    }),
+    [providerShops],
+  );
+  const data = useMemo(
+    () => buildDashboard(role, providerGoodsStats(entrusts), role === "provider" ? shopStats : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 结算 / 合同操作后重新派生
+    [role, entrusts, shopStats, version, contractVersion],
+  );
   const quick = (menuTree.find((n) => n.id === role)?.children ?? []).filter((n) => !n.id.endsWith("dashboard"));
 
   return (
@@ -76,6 +175,7 @@ export function Dashboard({ role, onNavigate, onOpenOrder, onOpenContract }: Pro
       <div className="grid gap-4 xl:grid-cols-3">
         <RecentOrders role={role} orders={data.recentOrders} onOpenOrder={onOpenOrder} onNavigate={onNavigate} />
         <div className="flex flex-col gap-4">
+          {role === "provider" && <ProviderShopGlance shops={providerShops} entrusts={entrusts} onNavigate={onNavigate} />}
           <ContractGlance data={data} onNavigate={onNavigate} onOpenContract={onOpenContract} />
           <SettleGlance data={data} onNavigate={onNavigate} />
           <DueReminders data={data} onOpenOrder={onOpenOrder} onOpenContract={onOpenContract} />

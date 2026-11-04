@@ -84,7 +84,17 @@ function todo(role: OrderRole, key: string, label: string, hint: string, orders:
   return { key, label, hint, count: orders.length, target: ordersTarget(role, orders), urgent };
 }
 
-export function buildDashboard(role: OrderRole, goods: GoodsStats): Dashboard {
+/** 服务商店铺概况（由工作台从店铺存储派生） */
+export type ProviderShopStats = {
+  total: number;
+  open: number;
+  /** 被驳回 / 冻结，需要服务商处理 */
+  attention: number;
+  /** 待审核 / 审核中 */
+  reviewing: number;
+};
+
+export function buildDashboard(role: OrderRole, goods: GoodsStats, shopStats?: ProviderShopStats): Dashboard {
   const orders = myOrders(role);
   const rents = orders.filter((o): o is RentOrder => o.kind === "rent");
   const bills = billsFor(role);
@@ -201,10 +211,21 @@ export function buildDashboard(role: OrderRole, goods: GoodsStats): Dashboard {
       {
         key: "entrust",
         label: "待受理委托",
-        hint: "商家新发起的商品委托，受理后可加价上架",
+        hint:
+          shopStats && shopStats.open === 0
+            ? "暂无运营中店铺，需先开通店铺才能受理"
+            : "商家新发起的商品委托，受理时选择受理店铺后可加价上架",
         count: goods.pending,
         target: "provider-goods",
         urgent: goods.pending > 0,
+      },
+      {
+        key: "shop",
+        label: "店铺待处理",
+        hint: "开店 / 变更被驳回或店铺被冻结，需按运营意见处理",
+        count: shopStats?.attention ?? 0,
+        target: "provider-shop",
+        urgent: (shopStats?.attention ?? 0) > 0,
       },
       todo(role, "bargain", "议价待回复", "代理商品的买/租方出价，需在底价之上回复", orders.filter((o) => o.status === "negotiating")),
       contractTodo(),
@@ -238,7 +259,11 @@ export function buildDashboard(role: OrderRole, goods: GoodsStats): Dashboard {
             { label: "押金占用", value: money(summary.holding), sub: "归还验收后退还" },
           ]
         : [
-            { label: "受托商品", value: `${goods.accepted} 项`, sub: `${goods.listed} 项运营中 · ${goods.pending} 项待受理` },
+            {
+              label: "店铺 / 受托商品",
+              value: `${shopStats?.open ?? 0} 家 / ${goods.accepted} 项`,
+              sub: `${goods.listed} 项运营中 · ${goods.pending} 项待受理${shopStats?.reviewing ? ` · ${shopStats.reviewing} 家店铺审核中` : ""}`,
+            },
             { label: "进行中订单", value: String(active.length), sub: `销售 ${active.filter((o) => o.kind === "sale").length} · 租赁 ${active.filter((o) => o.kind === "rent").length}` },
             { label: "本月代理成交", value: money(monthAmount), sub: `${orders.filter((o) => inMonth(o.createdAt)).length} 笔新订单`, tone: "good" },
             { label: "待收 / 待付", value: `${money(summary.receivable)} / ${money(summary.payable)}`, sub: "买/租方待付 · 应付委托商家", tone: summary.payable ? "warn" : "default" },

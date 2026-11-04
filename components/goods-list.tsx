@@ -2952,8 +2952,18 @@ function EntrustTable({
             <span className="font-mono text-xs text-muted-foreground">
               {r.createdAt}
             </span>
-            <span className="truncate" title={r.provider}>
-              {r.provider}
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate" title={r.provider}>
+                {r.provider}
+              </span>
+              {r.providerShop && (
+                <span
+                  className="truncate text-xs text-muted-foreground"
+                  title={`受理店铺：${r.providerShop}`}
+                >
+                  受理店铺：{r.providerShop}
+                </span>
+              )}
             </span>
             <span className="flex flex-wrap gap-1">
               {r.types.map((t) => (
