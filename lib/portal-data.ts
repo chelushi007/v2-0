@@ -19,6 +19,10 @@ export type PortalGoods = {
   minQty: number;
   /** 出租押金（元/单位） */
   deposit?: number;
+  /** 出租起订量（单位数量） */
+  minRentQty?: number;
+  /** 出租租期上限（天） */
+  maxDays?: number;
   taxRate: string;
   shop: string;
   shopKind: "自营" | "委托";
@@ -46,6 +50,8 @@ export const portalGoods: PortalGoods[] = [
     stock: 18000,
     minQty: 90,
     deposit: 60,
+    minRentQty: 500,
+    maxDays: 720,
     taxRate: "13%",
     shop: "中建三局华东物资租赁店",
     shopKind: "自营",
@@ -79,6 +85,8 @@ export const portalGoods: PortalGoods[] = [
     stock: 860,
     minQty: 60,
     deposit: 2800,
+    minRentQty: 5,
+    maxDays: 540,
     taxRate: "13%",
     shop: "苏州分公司模板租赁店",
     shopKind: "委托",
@@ -112,6 +120,8 @@ export const portalGoods: PortalGoods[] = [
     stock: 25000,
     minQty: 30,
     deposit: 25,
+    minRentQty: 20,
+    maxDays: 365,
     taxRate: "13%",
     shop: "中建三局华东物资租赁店",
     shopKind: "自营",
