@@ -1555,7 +1555,7 @@ export function RentSellerSettlePage({
                 icon={XCircle}
                 tone="danger"
                 title="提出异议"
-                desc="租期、底价或运��口径有出入，反馈商家修改后重新发起结算单。"
+                desc="租期、底价或运费口径有出入，反馈商家修改后重新发起结算单。"
                 onClick={() => setResult("dispute")}
               />
             </div>
@@ -2374,7 +2374,7 @@ export function RentShipPage({
                   ) : completes ? (
                     "本批出场后累计数量与租赁数量一致，订单将转为「已发货」，待承租方确认收货"
                   ) : qtyValid ? (
-                    `本批出场后仍剩 ${(remaining - qty).toLocaleString()} ${o.goods.unit} 未出场���订单保持「待发货」，可继续分批发货`
+                    `本批出场后仍剩 ${(remaining - qty).toLocaleString()} ${o.goods.unit} 未出场，订单保持「待发货」，可继续分批发货`
                   ) : (
                     "支持分批出场，各批次累计数量不得超过租赁数量"
                   )}

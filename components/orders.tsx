@@ -111,6 +111,11 @@ import {
   type Statement,
   type StatementState,
 } from "@/lib/orders-data";
+import {
+  providerShopById,
+  providerShopName,
+  useProviderShops,
+} from "@/lib/provider-shop-store";
 
 export type OrdersKind = "rent" | "sale";
 
@@ -207,6 +212,23 @@ function inRange(date: string, from: string, to: string) {
 
 function sourceOf(o: { provider?: string }) {
   return o.provider ? "服务商代理" : "自营";
+}
+
+/** 服务商视角：成交商品所属的受理店铺 */
+function ProviderShopCell({ shopId }: { shopId?: string }) {
+  const shop = providerShopById(shopId);
+  if (!shop) return <span className="text-xs text-muted-foreground">—</span>;
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="truncate text-xs" title={shop.name}>
+        {shop.name}
+      </span>
+      <span className="text-[11px] text-muted-foreground">
+        {shop.region.city}
+        {shop.status !== "open" ? " · 店铺已停用" : ""}
+      </span>
+    </span>
+  );
 }
 
 /** 对手方：商家 / 服务商看承租(购买)方，买/租方看出租(出售)方 */
@@ -1009,6 +1031,7 @@ function RentOrders({
       return false;
     if (f.party && counterpart(o, role) !== f.party) return false;
     if (f.source && sourceOf(o) !== f.source) return false;
+    if (f.shop && providerShopName(o.providerShopId) !== f.shop) return false;
     if (term && o.payTerm !== term) return false;
     if (!inRange(o.createdAt, f.from, f.to)) return false;
     return true;
@@ -1018,6 +1041,7 @@ function RentOrders({
   const countOf = (s: RentStatus | "") =>
     s ? base.filter((o) => o.status === s).length : base.length;
   const parties = [...new Set(rows.map((o) => counterpart(o, role)))];
+  const providerShops = useProviderShops();
 
   const n = (...s: RentStatus[]) =>
     rows.filter((o) => s.includes(o.status)).length;
@@ -1033,7 +1057,7 @@ function RentOrders({
   const kpis: Record<OrderRole, Kpi[]> = {
     seller: [
       {
-        label: "待对账 / ���收款",
+        label: "待对账 / 待收款",
         value: String(n("toReconcile", "unpaid")),
         tone: n("toReconcile", "unpaid") ? "warn" : "default",
       },
@@ -1133,6 +1157,13 @@ function RentOrders({
       width: "minmax(130px,1fr)",
       roles: ["provider"],
       render: (o) => <PartyCell name={o.seller} />,
+    },
+    {
+      key: "providerShop",
+      label: "受理店铺",
+      width: "minmax(130px,1fr)",
+      roles: ["provider"],
+      render: (o) => <ProviderShopCell shopId={o.providerShopId} />,
     },
     {
       key: "lessee",
@@ -1892,6 +1923,7 @@ function RentOrders({
         partyLabel={role === "buyer" ? "出租方" : "承租方"}
         partyOptions={parties}
         showSource={role === "seller"}
+        shopOptions={role === "provider" ? providerShops.map((s) => s.name) : undefined}
         dateLabel="下单时间"
         extra={
           <FilterRow label="履约方式">
@@ -1912,7 +1944,7 @@ function RentOrders({
           active={status}
           countOf={countOf}
           onSelect={setStatus}
-          ariaLabel="租赁���单状态"
+          ariaLabel="租赁订单状态"
           right={`共 ${visible.length} 条`}
         />
         <OrderTable
@@ -2376,6 +2408,7 @@ function SaleOrders({
       return false;
     if (f.party && counterpart(o, role) !== f.party) return false;
     if (f.source && sourceOf(o) !== f.source) return false;
+    if (f.shop && providerShopName(o.providerShopId) !== f.shop) return false;
     if (term && o.payTerm !== term) return false;
     if (!inRange(o.createdAt, f.from, f.to)) return false;
     return true;
@@ -2385,6 +2418,7 @@ function SaleOrders({
   const countOf = (s: SaleStatus | "") =>
     s ? base.filter((o) => o.status === s).length : base.length;
   const parties = [...new Set(rows.map((o) => counterpart(o, role)))];
+  const providerShops = useProviderShops();
 
   const n = (...s: SaleStatus[]) =>
     rows.filter((o) => s.includes(o.status)).length;
@@ -2533,6 +2567,13 @@ function SaleOrders({
       width: "minmax(130px,1fr)",
       roles: ["provider"],
       render: (o) => <PartyCell name={o.seller} />,
+    },
+    {
+      key: "providerShop",
+      label: "受理店铺",
+      width: "minmax(130px,1fr)",
+      roles: ["provider"],
+      render: (o) => <ProviderShopCell shopId={o.providerShopId} />,
     },
     {
       key: "purchaser",
@@ -2711,7 +2752,7 @@ function SaleOrders({
                       ref: v.ref || undefined,
                     },
                   },
-                  `服务商支���商家货款 ${fmtMoney(ss.payable)}（${v.method}）`,
+                  `服务商支付商家货款 ${fmtMoney(ss.payable)}（${v.method}）`,
                   by,
                   [v.ref, v.note].filter(Boolean).join(" · "),
                 ),
@@ -3059,6 +3100,7 @@ function SaleOrders({
         partyLabel={role === "buyer" ? "卖方" : "买方"}
         partyOptions={parties}
         showSource={role === "seller"}
+        shopOptions={role === "provider" ? providerShops.map((s) => s.name) : undefined}
         dateLabel="下单时间"
         extra={
           <FilterRow label="履约方式">

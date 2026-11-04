@@ -29,6 +29,7 @@ import {
   type OrderRole,
   type RentOrder,
 } from "@/lib/orders-data";
+import { providerShopName } from "@/lib/provider-shop-store";
 
 /** 页签顺序与销售订单详情保持一致：信息 → 议价 → 合同 →（押金）→ 对账 → 发货 → 支付 → 售后 → 日记 */
 const TABS = [
@@ -212,6 +213,9 @@ function ContractTab({ o }: { o: RentOrder }) {
           ["出租方", o.seller],
           ["承租方", o.buyer],
           ["服务商", o.provider ?? "—"],
+          ...(o.provider
+            ? [["受理店铺", providerShopName(o.providerShopId)] as [string, string]]
+            : []),
           ["租期", `${o.startDate} ~ ${o.dueDate}`],
           ["租金合计", fmtMoney(rentAmount(o))],
           ["押金合计", fmtMoney(depositTotal(o))],

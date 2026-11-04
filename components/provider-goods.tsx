@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Search,
+  Store,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,14 @@ import {
   useEntrusts,
   type EntrustRecord,
 } from "@/lib/entrust-store";
+import {
+  acceptableProviderShops,
+  defaultProviderShop,
+  providerShopName,
+  shopCanAccept,
+  useProviderShops,
+  type ProviderShop,
+} from "@/lib/provider-shop-store";
 
 /** 受托商品状态：待受理 / 已受理待上架 / 运营中 / 已下架 / 已退回 */
 type EntrustStatus = "pending" | "accepted" | "listed" | "off" | "returned";
@@ -48,6 +57,8 @@ type ProviderListing = {
   id: string;
   /** 上架单号：同一次上架的多个规格共用 */
   batch: string;
+  /** 上架店铺：由受理店铺带入，不可单独修改 */
+  shopId?: string;
   approval: ApprovalStatus;
   type: BizType;
   status: "on" | "off";
@@ -92,6 +103,8 @@ type EntrustedGoods = {
   entrustedAt: string;
   /** 服务商受理的时间，未受理 / 已退回时为空 */
   acceptedAt?: string;
+  /** 受理店铺：受理时选择，受托商品在该店铺下上架；未受理时为空 */
+  shopId?: string;
   status: EntrustStatus;
   statusNote?: string;
   listings: ProviderListing[];
@@ -148,14 +161,13 @@ function mergeRows(local: EntrustedGoods[], records: EntrustRecord[]) {
       status: keepLocal ? l.status : d.status,
       statusNote: keepLocal ? l.statusNote : d.statusNote,
       acceptedAt: d.acceptedAt ?? l.acceptedAt,
+      shopId: l.shopId,
     };
   });
   return [...merged, ...local.filter((g) => !g.recordId)];
 }
 
-/** 工作台用：当前服务商的受托商品概况（与商品管理页同一份数据） */
-export function providerGoodsStats(records: EntrustRecord[]) {
-  const rows = mergeRows(seed, records);
+function statsOf(rows: EntrustedGoods[]) {
   return {
     pending: rows.filter((g) => g.status === "pending").length,
     listed: rows.filter((g) => g.status === "listed").length,
@@ -163,9 +175,28 @@ export function providerGoodsStats(records: EntrustRecord[]) {
   };
 }
 
+/** 工作台用：当前服务商的受托商品概况（与商品管理页同一份数据） */
+export function providerGoodsStats(records: EntrustRecord[]) {
+  return statsOf(mergeRows(seed, records));
+}
+
+/** 店铺管理用：某家服务商店铺下的受托商品概况；待受理委托尚未归属店铺，仅在默认受理店铺上提示 */
+export function providerShopGoodsStats(records: EntrustRecord[], shopId: string) {
+  const rows = mergeRows(seed, records);
+  const def = defaultProviderShop();
+  const base = statsOf(rows.filter((g) => g.shopId === shopId));
+  return { ...base, pending: def?.id === shopId ? statsOf(rows).pending : 0 };
+}
+
+/** 订单 / 工作台用：按受托商品编码查其受理店铺 */
+export function providerShopOfGoods(code: string) {
+  return seed.find((g) => g.code === code && g.shopId)?.shopId;
+}
+
 const seed: EntrustedGoods[] = [
   {
     id: "E2024090001",
+    shopId: "SPS20240315001",
     code: "G2024040003",
     name: "钢支撑 Φ609×16 基坑内支撑",
     spec: "9m 标准节",
@@ -184,6 +215,7 @@ const seed: EntrustedGoods[] = [
         id: "PL240920001",
 
         batch: "PL240920001",
+        shopId: "SPS20240315001",
 
         approval: "approved",
         listedAt: "2024-09-20 10:30",
@@ -204,6 +236,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024090011",
+    shopId: "SPS20240608002",
     code: "G2024040010",
     name: "钢支撑 Φ609×16 基坑内支撑",
     spec: "12m 标准节",
@@ -222,6 +255,7 @@ const seed: EntrustedGoods[] = [
         id: "PL240920002",
 
         batch: "PL240920002",
+        shopId: "SPS20240608002",
 
         approval: "approved",
         listedAt: "2024-09-20 10:35",
@@ -242,6 +276,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024090012",
+    shopId: "SPS20240315001",
     code: "G2024040011",
     name: "钢支撑 Φ609×16 基坑内支撑",
     spec: "6m 调节节",
@@ -260,6 +295,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024090002",
+    shopId: "SPS20240315001",
     code: "G2024080105",
     name: "组合式钢模板 300×1500 平模",
     spec: "Q235 / 5mm 面板",
@@ -277,6 +313,7 @@ const seed: EntrustedGoods[] = [
         id: "PL240928001",
 
         batch: "PL240928001",
+        shopId: "SPS20240315001",
 
         approval: "pending",
         listedAt: "2024-09-28 14:05",
@@ -328,6 +365,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024100004",
+    shopId: "SPS20240608002",
     code: "G2024090101",
     name: "盘扣式脚手架 横杆 1.2m",
     spec: "Q355 / 热镀锌",
@@ -346,6 +384,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024080005",
+    shopId: "SPS20240315001",
     code: "G2024060201",
     name: "装配式围挡 2.5m 高 彩钢",
     spec: "2.5m×2.0m / 片",
@@ -364,6 +403,7 @@ const seed: EntrustedGoods[] = [
         id: "PL240805001",
 
         batch: "PL240805001",
+        shopId: "SPS20240315001",
 
         approval: "approved",
         listedAt: "2024-08-05 09:15",
@@ -387,7 +427,7 @@ const seed: EntrustedGoods[] = [
     spec: "含门窗 / 不含电",
     subCategory: "房屋建筑类",
     unit: "个",
-    seller: "南京��立集成房屋有限公司",
+    seller: "南京鼎立集成房屋有限公司",
     type: "sale",
     quantity: 30,
     basePrice: 15800,
@@ -555,27 +595,154 @@ function BasePriceRow({ goods }: { goods: EntrustedGoods }) {
 }
 
 /** 受理：确认接受商家委托 */
+/** 受理店铺标签：列表、详情、上架弹窗共用 */
+function ShopChip({ shopId, muted }: { shopId?: string; muted?: boolean }) {
+  if (!shopId) return <span className="text-xs text-muted-foreground">—</span>;
+  return (
+    <span
+      className={cn(
+        "inline-flex max-w-full items-center gap-1 text-xs",
+        muted ? "text-muted-foreground" : "text-foreground",
+      )}
+      title={providerShopName(shopId)}
+    >
+      <Store className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="truncate">{providerShopName(shopId)}</span>
+    </span>
+  );
+}
+
+/** 受理店铺单选：仅运营中店铺可选；服务方式 / 类目不匹配的店铺禁用并说明原因 */
+function ShopPicker({
+  goods,
+  shops,
+  value,
+  onChange,
+}: {
+  goods: EntrustedGoods;
+  shops: ProviderShop[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const open = acceptableProviderShops(shops);
+  if (open.length === 0) {
+    return (
+      <div className="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span>
+          暂无运营中的店铺，无法受理委托。请先在「店铺管理」中新增店铺并提交开店审核，审核通过后再受理。
+        </span>
+      </div>
+    );
+  }
+  const needMode = goods.type === "sale" ? "代售" : "代租";
+  return (
+    <div role="radiogroup" aria-label="受理店铺" className="flex flex-col gap-1.5">
+      {open.map((s) => {
+        const okMode = s.services.includes(needMode);
+        const okCat = s.categories.length === 0 || s.categories.includes(goods.subCategory);
+        const ok = okMode && okCat;
+        const checked = value === s.id;
+        return (
+          <label
+            key={s.id}
+            className={cn(
+              "flex cursor-pointer items-start gap-2.5 rounded border px-3 py-2",
+              checked ? "border-[#1890ff] bg-[#1890ff]/5" : "border-border hover:bg-muted/40",
+              !ok && "cursor-not-allowed opacity-60",
+            )}
+          >
+            <input
+              type="radio"
+              name="accept-shop"
+              className="mt-1 accent-[#1890ff]"
+              checked={checked}
+              disabled={!ok}
+              onChange={() => onChange(s.id)}
+            />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex flex-wrap items-center gap-1.5 text-sm">
+                <span className="font-medium">{s.name}</span>
+                {s.isDefault && (
+                  <span className="rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200">
+                    默认
+                  </span>
+                )}
+                {s.services.map((m) => (
+                  <Tag
+                    key={m}
+                    className={
+                      m === "代售"
+                        ? "bg-sky-50 text-sky-700 ring-sky-200"
+                        : "bg-violet-50 text-violet-700 ring-violet-200"
+                    }
+                  >
+                    {m}
+                  </Tag>
+                ))}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {s.serviceAreas.join("、")} ·{" "}
+                {s.categories.length ? s.categories.join("、") : "不限类目"}
+              </span>
+              {!ok && (
+                <span className="text-xs text-amber-700">
+                  {!okMode
+                    ? `该店铺未开通${needMode}服务`
+                    : `受理类目不含「${goods.subCategory}」`}
+                  ，可在店铺管理中调整后再受理
+                </span>
+              )}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 function AcceptDialog({
   goods,
+  shops,
   onClose,
   onConfirm,
 }: {
   goods: EntrustedGoods;
+  shops: ProviderShop[];
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (shopId: string) => void;
 }) {
+  const [shopId, setShopId] = useState(() => {
+    const def = defaultProviderShop(shops);
+    if (def && shopCanAccept(def, goods.type, goods.subCategory)) return def.id;
+    return (
+      acceptableProviderShops(shops).find((s) =>
+        shopCanAccept(s, goods.type, goods.subCategory),
+      )?.id ?? ""
+    );
+  });
   return (
     <Modal
       title="受理委托"
       titleId="accept-dialog-title"
-      width="max-w-[480px]"
+      width="max-w-[560px]"
       onClose={onClose}
       footer={
         <>
+          <span className="mr-auto text-xs text-muted-foreground">
+            {shopId
+              ? `受理后将在「${providerShopName(shopId)}」下上架`
+              : "请选择受理店铺"}
+          </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
           </Button>
-          <Button size="sm" className={PRIMARY_BTN} onClick={onConfirm}>
+          <Button
+            size="sm"
+            className={PRIMARY_BTN}
+            disabled={!shopId}
+            onClick={() => onConfirm(shopId)}
+          >
             确认受理
           </Button>
         </>
@@ -583,6 +750,13 @@ function AcceptDialog({
     >
       <GoodsSummary goods={goods} />
       <BasePriceRow goods={goods} />
+      <DialogField
+        label="受理店铺"
+        required
+        hint="受托商品归属该店铺，上架、订单与结算均按店铺归集；受理后不可更换"
+      >
+        <ShopPicker goods={goods} shops={shops} value={shopId} onChange={setShopId} />
+      </DialogField>
       <p className="text-sm leading-relaxed text-muted-foreground">
         受理后该商品进入「待上架」，可在委托价基础上加价上架
         {bizMeta[goods.type].label}，上架数量合计不得超过受托数量{" "}
@@ -757,6 +931,7 @@ function ListDialog({
           listedAt: nowStamp(),
           type,
           status: "on" as const,
+          shopId: g.shopId,
           basePrice: g.basePrice,
           markupMode,
           markupValue: Number(d.markupValue),
@@ -788,8 +963,8 @@ function ListDialog({
         <>
           <span className="mr-auto text-xs text-muted-foreground">
             {included.length > 0
-              ? `将生成 1 张上架单：${included.length} 个规格共 ${totalQty.toLocaleString()} ${head.unit}，预计服务收益 ¥ ${fmtPrice(round2(totalProfit))}；提交后待平台审批`
-              : "上架以整个受托商品为单位，按规格分别加价、定量"}
+              ? `将在「${providerShopName(head.shopId)}」生成 1 张上架单：${included.length} 个规格共 ${totalQty.toLocaleString()} ${head.unit}，预计服务收益 ¥ ${fmtPrice(round2(totalProfit))}；提交后待平台审批`
+              : "上架以整个受托商品为单位，按规格分别加价、定量；上架店铺由受理店铺带入"}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -805,7 +980,7 @@ function ListDialog({
         </>
       }
     >
-      <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-5">
+      <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-6">
         <span className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
           <span className="text-muted-foreground">商品</span>
           <span className="truncate font-medium" title={head.name}>
@@ -817,6 +992,10 @@ function ListDialog({
           <span className="truncate" title={head.seller}>
             {head.seller}
           </span>
+        </span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-muted-foreground">上架店铺</span>
+          <ShopChip shopId={head.shopId} />
         </span>
         <span className="flex flex-col items-start gap-0.5">
           <span className="text-muted-foreground">租售方式</span>
@@ -1063,7 +1242,7 @@ function EditDialog({
 
   return (
     <Modal
-      title={`编辑��架记录 ${listing.id}`}
+      title={`编辑上架记录 ${listing.id}`}
       titleId="provider-edit-dialog-title"
       width="max-w-[600px]"
       onClose={onClose}
@@ -1334,7 +1513,7 @@ function Actions({
 }
 
 const columns =
-  "36px 100px minmax(170px,1.4fr) minmax(110px,1fr) 72px 92px 92px 90px 90px 88px 100px minmax(140px,1fr)";
+  "36px 100px minmax(170px,1.4fr) minmax(110px,1fr) minmax(120px,1fr) 72px 92px 92px 90px 90px 88px 100px minmax(140px,1fr)";
 const specSummaryColumns =
   "108px minmax(150px,1.2fr) 64px 130px 100px 100px 100px 110px";
 const listingColumns =
@@ -1494,6 +1673,7 @@ function GroupListingTable({
 type Filters = {
   keyword: string;
   seller: string;
+  shopId: string;
   type: BizType | "";
   status: EntrustStatus | "";
   from: string;
@@ -1502,6 +1682,7 @@ type Filters = {
 const emptyFilters: Filters = {
   keyword: "",
   seller: "",
+  shopId: "",
   type: "",
   status: "",
   from: "",
@@ -1517,6 +1698,7 @@ function matches(g: EntrustedGoods, f: Filters) {
   )
     return false;
   if (f.seller && g.seller !== f.seller) return false;
+  if (f.shopId && g.shopId !== f.shopId) return false;
   if (f.type && g.type !== f.type) return false;
   if (f.status && g.status !== f.status) return false;
   if (f.from && g.entrustedAt < f.from) return false;
@@ -1599,6 +1781,12 @@ function EntrustDetail({
           <span className="flex flex-wrap gap-x-3 gap-y-1">
             <span className="font-mono">委托单 {head.id}</span>
             <span>委托方：{head.seller}</span>
+            {head.shopId && (
+              <span className="inline-flex items-center gap-1">
+                受理店铺：
+                <ShopChip shopId={head.shopId} />
+              </span>
+            )}
             <span>{head.subCategory}</span>
             <span>计量单位：{head.unit}</span>
           </span>
@@ -1612,7 +1800,7 @@ function EntrustDetail({
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="��托数量"
+          label="委托数量"
           value={totalQty}
           unit={head.unit}
           hint={
@@ -1640,8 +1828,8 @@ function EntrustDetail({
             head.status === "returned"
               ? `已退回 · ${head.statusNote ?? ""}`
               : acceptedAt
-                ? `受理于 ${acceptedAt}`
-                : "委托单整体受理，受理后可加价上架"
+                ? `受理于 ${acceptedAt}${head.shopId ? ` · ${providerShopName(head.shopId)}` : ""}`
+                : "委托单整体受理，受理时选择受理店铺"
           }
         />
       </div>
@@ -1807,6 +1995,7 @@ export function ProviderGoods({
   const [toast, setToast] = useState<string | null>(null);
 
   const sellers = Array.from(new Set(goods.map((g) => g.seller)));
+  const providerShops = useProviderShops();
   const dialogGoods = dialog
     ? goods.find((g) => g.id === dialog.id)
     : undefined;
@@ -1973,6 +2162,20 @@ export function ProviderGoods({
                   onChange={(seller) => setDraft({ ...draft, seller })}
                 />
               </FilterRow>
+              <FilterRow label="受理店铺">
+                <Select
+                  label="受理店铺"
+                  placeholder="全部店铺"
+                  value={providerShopName(draft.shopId) === "—" ? "" : providerShopName(draft.shopId)}
+                  options={providerShops.map((s) => s.name)}
+                  onChange={(name) =>
+                    setDraft({
+                      ...draft,
+                      shopId: providerShops.find((s) => s.name === name)?.id ?? "",
+                    })
+                  }
+                />
+              </FilterRow>
               <FilterRow label="委托方式">
                 <Select
                   label="委托方式"
@@ -2074,7 +2277,7 @@ export function ProviderGoods({
             </div>
 
             <div className="overflow-x-auto">
-              <div className="min-w-[1280px]">
+              <div className="min-w-[1400px]">
                 <div
                   className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground"
                   style={{ gridTemplateColumns: columns }}
@@ -2083,6 +2286,7 @@ export function ProviderGoods({
                   <span>商品编码</span>
                   <span>商品名称</span>
                   <span>委托方</span>
+                  <span>受理店铺</span>
                   <span>委托方式</span>
                   <span>委托时间</span>
                   <span>受托时间</span>
@@ -2164,6 +2368,16 @@ export function ProviderGoods({
                         <span className="truncate text-xs" title={head.seller}>
                           {head.seller}
                         </span>
+                        {head.shopId ? (
+                          <ShopChip shopId={head.shopId} />
+                        ) : (
+                          <span
+                            className="text-xs text-muted-foreground"
+                            title="受理时选择受理店铺"
+                          >
+                            {head.status === "pending" ? "受理时选择" : "—"}
+                          </span>
+                        )}
                         <span className="flex">
                           <Tag className={bizMeta[grp.type].className}>
                             {bizMeta[grp.type].label}
@@ -2245,17 +2459,19 @@ export function ProviderGoods({
       {dialog?.action === "accept" && dialogGoods && (
         <AcceptDialog
           goods={dialogGoods}
+          shops={providerShops}
           onClose={() => setDialog(null)}
-          onConfirm={() =>
+          onConfirm={(shopId) =>
             update(
               orderIds(dialogGoods),
               (g) => ({
                 ...g,
                 status: "accepted",
                 acceptedAt: nowStamp(),
+                shopId,
                 statusNote: undefined,
               }),
-              `已受理委托单 ${dialogGoods.id}：${dialogGoods.name}，可加价上架`,
+              `已受理委托单 ${dialogGoods.id}：${dialogGoods.name}，归属「${providerShopName(shopId)}」，可加价上架`,
             )
           }
         />

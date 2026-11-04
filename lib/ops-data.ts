@@ -467,7 +467,7 @@ export type PlatformGoods = {
 };
 
 const goodsSeed: PlatformGoods[] = [
-  { id: "G2024010001", name: "钢支撑 Φ609×16", spec: "Q235B / 6m 标准��", unit: "吨", category: "钢支撑", biz: "出售", shopId: "SH20240115001", shopName: "演示商户上海周转材料店", ownerType: "商家", price: 4580, marketPrice: 4650, taxRate: "13%", stock: 320, listingNo: "S240115001", state: "on", sold30d: 86, updatedAt: "2024-10-20 10:00", logs: [] },
+  { id: "G2024010001", name: "钢支撑 Φ609×16", spec: "Q235B / 6m 标准节", unit: "吨", category: "钢支撑", biz: "出售", shopId: "SH20240115001", shopName: "演示商户上海周转材料店", ownerType: "商家", price: 4580, marketPrice: 4650, taxRate: "13%", stock: 320, listingNo: "S240115001", state: "on", sold30d: 86, updatedAt: "2024-10-20 10:00", logs: [] },
   { id: "G2024010002", name: "H 型钢 400×400", spec: "Q355B / 12m", unit: "吨", category: "工字钢", biz: "出租", shopId: "SH20240306003", shopName: "上海临港重型设备专营店", ownerType: "服务商", price: 2.6, marketPrice: 2.5, taxRate: "13%", stock: 860, listingNo: "R240306002", state: "on", sold30d: 540, updatedAt: "2024-10-25 09:30", logs: [] },
   { id: "G2024020011", name: "盘扣式脚手架立杆", spec: "Φ60×3.2 / 2m", unit: "根", category: "脚手架", biz: "出租", shopId: "SH20240703006", shopName: "筑友设备运营服务商旗舰店", ownerType: "服务商", price: 0.06, marketPrice: 0.06, taxRate: "13%", stock: 12000, listingNo: "R240703011", state: "on", sold30d: 8600, updatedAt: "2024-10-22 14:00", logs: [] },
   { id: "G2024030005", name: "贝雷片 321 型", spec: "3m × 1.5m 标准片", unit: "片", category: "贝雷片", biz: "出租", shopId: "SH20240218002", shopName: "华东建设工程有限公司周转材料店", ownerType: "商家", price: 3.8, marketPrice: 3.6, taxRate: "13%", stock: 420, listingNo: "R240218005", state: "on", sold30d: 260, updatedAt: "2024-10-18 11:20", logs: [] },

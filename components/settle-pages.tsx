@@ -469,7 +469,7 @@ function LedgerPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) 
           { label: "本月支出", value: fmtMoney(sum.outMonth) },
           { label: "累计支出", value: fmtMoney(sum.outTotal) },
           { label: "本月收回（退押金）", value: fmtMoney(sum.inMonth), tone: "good" },
-          { label: "��对方确认", value: `${sum.pending} 笔`, tone: sum.pending > 0 ? "warn" : "default" },
+          { label: "待对方确认", value: `${sum.pending} 笔`, tone: sum.pending > 0 ? "warn" : "default" },
         ]
       : role === "seller"
         ? [
@@ -480,7 +480,7 @@ function LedgerPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) 
           ]
         : [
             { label: "本月收入（买/租方）", value: fmtMoney(sum.inMonth), tone: "good" },
-            { label: "本月支出（商家 / 退押���）", value: fmtMoney(sum.outMonth) },
+            { label: "本月支出（商家 / 退押金）", value: fmtMoney(sum.outMonth) },
             { label: "累计净流入", value: fmtMoney(sum.inTotal - sum.outTotal) },
             { label: "待确认到账", value: `${sum.pending} 笔`, tone: sum.pending > 0 ? "warn" : "default" },
           ];

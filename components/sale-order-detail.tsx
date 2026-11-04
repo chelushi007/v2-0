@@ -28,6 +28,7 @@ import {
   type OrderRole,
   type SaleOrder,
 } from "@/lib/orders-data";
+import { providerShopName } from "@/lib/provider-shop-store";
 
 const TABS = [
   "订单商品",
@@ -215,6 +216,9 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
           ["买方", o.buyer],
           ["卖方", o.seller],
           ["服务商", o.provider ?? "自营"],
+          ...(o.provider
+            ? ([["受理店铺", providerShopName(o.providerShopId)]] as Row[])
+            : []),
           ...(o.status === "negotiating"
             ? ([
                 [

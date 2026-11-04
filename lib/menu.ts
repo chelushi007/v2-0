@@ -77,12 +77,18 @@ export const menuTree: MenuNode[] = [
     id: 'provider',
     label: '用户工作台-服务商',
     children: [
-      { id: 'provider-dashboard', label: '我的工作台', description: '服务商概览：受托商品、服务订单、佣金结算' },
+      { id: 'provider-dashboard', label: '我的工作台', description: '服务商概览：店铺、受托商品、服务订单、佣金结算' },
+      {
+        id: 'provider-shop',
+        label: '店铺管理',
+        emphasized: true,
+        description: '服务商店铺列表、新增店铺、服务方式 / 受理类目 / 服务区域维护与开通 / 关闭；受托商品挂在店铺下上架',
+      },
       {
         id: 'provider-goods',
         label: '商品管理',
         emphasized: true,
-        description: '受理商家委托的商品，在底价基础上加价上架、代为出售与出租',
+        description: '受理商家委托的商品并选择受理店铺，在底价基础上加价、以店铺名义上架代为出售与出租',
       },
       ...workbenchCommon('provider', '服务商'),
     ],

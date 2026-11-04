@@ -7,6 +7,7 @@ import { ShopInfo } from '@/components/shop-info'
 import { GoodsList } from '@/components/goods-list'
 import { GoodsPublish } from '@/components/goods-publish'
 import { ProviderGoods } from '@/components/provider-goods'
+import { ProviderShopPage } from '@/components/provider-shop'
 import { OrdersPage, type OrdersKind } from '@/components/orders'
 import { SettlePage, type SettleView } from '@/components/settle-pages'
 import { Dashboard } from '@/components/dashboard'
@@ -180,7 +181,7 @@ export function PageCanvas({ path, onNavigate }: Props) {
     setSubTitle(null)
   }
   const title =
-    (node.id === 'seller-shop' || node.id === 'seller-goods' || node.id === 'provider-goods') && subTitle
+    (node.id === 'seller-shop' || node.id === 'seller-goods' || node.id === 'provider-goods' || node.id === 'provider-shop') && subTitle
       ? subTitle
       : node.label
   const ordersRoute = parseOrdersRoute(node.id)
@@ -210,6 +211,8 @@ export function PageCanvas({ path, onNavigate }: Props) {
         <ShopInfo key={node.id} onTitleChange={setSubTitle} />
       ) : node.id === 'seller-goods' ? (
         <GoodsManage key={node.id} onTitleChange={setSubTitle} />
+      ) : node.id === 'provider-shop' ? (
+        <ProviderShopPage key={node.id} onTitleChange={setSubTitle} />
       ) : node.id === 'provider-goods' ? (
         <ProviderGoods key={node.id} onTitleChange={setSubTitle} />
       ) : ordersRoute ? (

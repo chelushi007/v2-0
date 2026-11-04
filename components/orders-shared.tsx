@@ -212,8 +212,8 @@ export function FilterRow({ label, children }: { label: string; children: React.
 
 const INPUT = 'h-9 min-w-0 flex-1 rounded border border-border bg-background px-3 text-sm placeholder:text-xs placeholder:text-muted-foreground/60 focus:border-[#1890ff] focus:outline-none'
 
-export type BaseFilters = { keyword: string; party: string; source: string; from: string; to: string }
-export const emptyBaseFilters: BaseFilters = { keyword: '', party: '', source: '', from: '', to: '' }
+export type BaseFilters = { keyword: string; party: string; source: string; shop: string; from: string; to: string }
+export const emptyBaseFilters: BaseFilters = { keyword: '', party: '', source: '', shop: '', from: '', to: '' }
 
 export function FilterPanel({
   draft,
@@ -225,6 +225,7 @@ export function FilterPanel({
   partyLabel,
   partyOptions,
   showSource,
+  shopOptions,
   dateLabel,
   extra,
 }: {
@@ -237,6 +238,8 @@ export function FilterPanel({
   partyLabel: string
   partyOptions: string[]
   showSource?: boolean
+  /** 服务商：按受理店铺筛选；传入即显示 */
+  shopOptions?: string[]
   dateLabel: string
   extra?: React.ReactNode
 }) {
@@ -261,6 +264,11 @@ export function FilterPanel({
         {showSource && (
           <FilterRow label="订单来源">
             <Select label="订单来源" placeholder="全部" value={draft.source} options={['自营', '服务商代理']} onChange={(v) => onChange({ ...draft, source: v })} />
+          </FilterRow>
+        )}
+        {shopOptions && (
+          <FilterRow label="受理店铺">
+            <Select label="受理店铺" placeholder="全部店铺" value={draft.shop} options={shopOptions} onChange={(v) => onChange({ ...draft, shop: v })} />
           </FilterRow>
         )}
         {extra}

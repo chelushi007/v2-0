@@ -1594,7 +1594,7 @@ function EntrustDialog({
       <DialogField
         label="委托明细"
         required
-        hint={`勾选需要委托的规格，可全部委托或部分委托；委托价默认取该���格的发布价，可按规格修改。已选 ${lineState.filter((x) => x.included).length} / ${items.length} 个规格`}
+        hint={`勾选需要委托的规格，可全部委托或部分委托；委托价默认取该规格的发布价，可按规格修改。已选 ${lineState.filter((x) => x.included).length} / ${items.length} 个规格`}
       >
         <div className="overflow-x-auto rounded border border-border">
           <div
@@ -1909,7 +1909,7 @@ function ListDialog({
       <div className="flex items-start gap-2 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>
-          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；审核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时���回。
+          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；审核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时撤回。
         </span>
       </div>
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
@@ -2049,7 +2049,7 @@ function ListDialog({
                 disabled={!d.on}
               />
               <DialogInput
-                label={`${g.spec} 上架��量`}
+                label={`${g.spec} 上架数量`}
                 type="number"
                 value={d.quantity}
                 onChange={(v) => setLine(g.code, { quantity: v })}
@@ -2495,7 +2495,7 @@ const OFF_REASONS = [
   "其他",
 ];
 
-/** 下架：商品整体下架，所有上架中��录同步下架 */
+/** 下架：商品整体下架，所有上架中记录同步下架 */
 function OffDialog({
   goods,
   onClose,
@@ -2637,7 +2637,7 @@ function PublishDialog({
               )}
               <span className={c.ok ? "" : "text-red-600"}>
                 {c.label}
-                {!c.ok && "（未完��，请先继续编辑）"}
+                {!c.ok && "（未完成，请先继续编辑）"}
               </span>
             </li>
           ))}
