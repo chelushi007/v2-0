@@ -222,7 +222,7 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '闵行区' },
     detailAddress: '莘庄工业区春光路 99 号',
     intro: '活动板房、围挡、临时用房等临建设施租赁。',
-    businessHours: '周��至周日 08:30 - 18:00',
+    businessHours: '周���至周日 08:30 - 18:00',
     hasLogo: true,
     createdAt: '2024-05-10 16:40',
     updatedAt: '2024-10-28 15:30',
@@ -557,33 +557,6 @@ function OrgCell({ shop }: { shop: Shop }) {
   )
 }
 
-function OpsNotice({ shops, onDetail }: { shops: Shop[]; onDetail: (shop: Shop) => void }) {
-  const attention = shops.filter((s) => s.orgLevel === 'self' && (s.status === 'rejected' || s.status === 'frozen'))
-  if (attention.length === 0) return null
-  return (
-    <div className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
-      <span className="flex items-center gap-2 font-medium">
-        <AlertTriangle className="size-4" aria-hidden />
-        {attention.length} 家店铺需要处理平台运营反馈
-      </span>
-      <ul className="flex flex-col gap-1 text-xs">
-        {attention.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <StatusBadge status={s.status} />
-            <button type="button" onClick={() => onDetail(s)} className="font-medium hover:underline">
-              {s.name}
-            </button>
-            <span className="text-amber-800/80">
-              {s.ops?.type} · {s.ops?.at}
-              {s.ops?.files?.length ? ` · 附件 ${s.ops.files.length} 个` : ''}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 function ShopList({
   shops,
   onDetail,
@@ -622,7 +595,6 @@ function ShopList({
 
   return (
     <div className="flex flex-col gap-4">
-      <OpsNotice shops={shops} onDetail={onDetail} />
       <FilterPanel
         draft={draft}
         onDraftChange={handleDraftChange}
