@@ -1697,7 +1697,8 @@ export function RentPayPage({
     : skipReconcile
       ? settleAmount(o) + (o.payTerm === "先款后货" ? o.freight : 0)
       : (o.statementAmount ?? s?.amount ?? settleAmount(o));
-  const [method, setMethod] = useState<PayMethod>(o.payMethod);
+  // 押金仅支持在线支付：由平台托管、到账后自动确认，便于归还后原路退回
+  const [method, setMethod] = useState<PayMethod>(deposit ? "在线支付" : o.payMethod);
   const [channel, setChannel] = useState(CHANNELS[0]);
   const [payer, setPayer] = useState(o.buyer);
   const [ref, setRef] = useState("");
@@ -1789,22 +1790,35 @@ export function RentPayPage({
           </Card>
 
           <Card title="支付方式">
-            <div role="radiogroup" aria-label="支付方式" className="flex flex-col gap-3 sm:flex-row">
-              <ModeOption
-                active={online}
-                icon={CreditCard}
-                title="在线支付"
-                desc="通过企业网银 / 支付宝 / 微信即时支付，到账后自动确认，订单立即进入下一环节。"
-                onClick={() => setMethod("在线支付")}
-              />
-              <ModeOption
-                active={!online}
-                icon={Landmark}
-                title="线下支付"
-                desc={`线下向收款账户转账后登记付款流水，${collectorTitle}确认到账后订单进入下一环节。`}
-                onClick={() => setMethod("线下支付")}
-              />
-            </div>
+            {deposit ? (
+              <div className="flex items-start gap-3 rounded-md border border-primary/30 bg-primary/5 px-4 py-3">
+                <CreditCard className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                <div className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium">在线支付（押金仅支持在线缴纳）</span>
+                  <span className="text-xs leading-relaxed text-muted-foreground">
+                    押金通过企业网银 / 支付宝 / 微信在线缴纳，由平台托管，到账后自动确认，无需{collectorTitle}
+                    人工核对；归还验收后可原路退回，不支持线下转账。
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div role="radiogroup" aria-label="支付方式" className="flex flex-col gap-3 sm:flex-row">
+                <ModeOption
+                  active={online}
+                  icon={CreditCard}
+                  title="在线支付"
+                  desc="通过企业网银 / 支付宝 / 微信即时支付，到账后自动确认，订单立即进入下一环节。"
+                  onClick={() => setMethod("在线支付")}
+                />
+                <ModeOption
+                  active={!online}
+                  icon={Landmark}
+                  title="线下支付"
+                  desc={`线下向收款账户转账后登记付款流水，${collectorTitle}确认到账后订单进入下一环节。`}
+                  onClick={() => setMethod("线下支付")}
+                />
+              </div>
+            )}
             {online ? (
               <div className="grid gap-4 sm:grid-cols-2">
                 <DialogField label="支付渠道" required>
@@ -1881,9 +1895,11 @@ export function RentPayPage({
               <span className="text-lg font-semibold tabular-nums">{fmtMoney(amount)}</span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {online
-                ? `支付成功后自动确认到账，无需${collectorTitle}再次确认。`
-                : `登记后状态为「待确认」，${collectorTitle}确认到账后订单进入下一环节。`}
+              {deposit
+                ? `押金支付成功后自动确认到账并由平台托管，订单直接转「${afterDepositLabel}」；归还验收后原路退回。`
+                : online
+                  ? `支付成功后自动确认到账，无需${collectorTitle}再次确认。`
+                  : `登记后状态为「待确认」，${collectorTitle}确认到账后订单进入下一环节。`}
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -2045,7 +2061,7 @@ export function RentConfirmPayPage({
                 required
                 hint={diff !== 0 ? `与应收相差 ${diff > 0 ? "+" : "−"}${fmtMoney(Math.abs(diff))}，请在说明中注明原因` : undefined}
               >
-                <DialogInput label="实收金额" type="number" prefix="¥" value={amount} onChange={setAmount} invalid={diff !== 0} />
+                <DialogInput label="实收金额" type="number" prefix="��" value={amount} onChange={setAmount} invalid={diff !== 0} />
               </DialogField>
               <DialogField label="到账日期" required>
                 <input type="date" aria-label="到账日期" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} className={INPUT_CLS} />

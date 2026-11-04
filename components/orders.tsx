@@ -766,7 +766,7 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
               by,
               v.reason,
             );
-          return settle(x, price, `${by}接受出价，按 ${fmtP(price)} ${unit} 成交`);
+          return settle(x, price, `${by}接受出价���按 ${fmtP(price)} ${unit} 成交`);
         },
         toast: (_x, v) =>
           v.decision === "accept"
@@ -785,23 +785,20 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
       list.push(page("sign", "确认合同", "合同"));
   }
 
-  // 押金：双方签署合同后，承租方缴纳 → 收款方（委托：服务商；自营：商家）确认收讫
+  // 押金：双方签署合同后，承租方在线缴纳；押金仅支持在线支付，到账即自动确认，
+  // 收款方（委托：服务商；自营：商家）无需人工确认 / 登记，只能催缴
   if (s === "toDeposit" && o.contractState === "已签署") {
     const ds = depositStateOf(o);
     if (role === "buyer" && ds === "待缴纳") list.push(page("depositPay", "缴纳押金", "押金"));
-    if (collector) {
-      if (ds === "待确认") list.push(page("depositConfirm", "确认押金", "押金"));
-      if (ds === "待缴纳") {
-        list.push(page("depositConfirm", "登记押金到账", "押金"));
-        list.push({
-          id: "urgeDeposit",
-          group: "押金",
-          label: "催缴押金",
-          instant: true,
-          apply: (x) => withEvent(x, `${by}催促缴纳押金`, by),
-          toast: () => "已发送押金缴纳提醒",
-        });
-      }
+    if (collector && ds === "待缴纳") {
+      list.push({
+        id: "urgeDeposit",
+        group: "押金",
+        label: "催缴押金",
+        instant: true,
+        apply: (x) => withEvent(x, `${by}催促缴纳押金`, by),
+        toast: () => "已发送押金缴纳提醒",
+      });
     }
   }
 
@@ -1438,60 +1435,16 @@ function RentOrders({
           deposit
           onBack={close}
           onSubmit={(v) => {
-            const online = v.method === "在线支付";
+            // 押金仅支持在线支付：到账即自动确认，直接进入下一环节
             const payment: Payment = {
               no: `YJ${pageRow.id.slice(2)}-01`,
               amount: v.amount,
-              method: v.method,
+              method: "在线支付",
               at: nowStamp(),
               ref: v.ref || undefined,
-              voucher: v.voucher,
-              state: online ? "已到账" : "待确认",
+              state: "已到账",
             };
-            const collectorLabel = actorOf[collectorRole(pageRow)];
-            commit(
-              withEvent(
-                {
-                  ...pageRow,
-                  status: online ? afterDeposit(pageRow) : pageRow.status,
-                  depositState: online ? ("已收讫" as const) : ("待确认" as const),
-                  depositPayment: payment,
-                  reconcile:
-                    online && pageRow.payTerm === "先款后货"
-                      ? ("待对账" as const)
-                      : pageRow.reconcile,
-                },
-                online
-                  ? `承租方在线缴纳押金（${v.channel}）${fmtMoney(v.amount)}，押金收讫，订单转${
-                      pageRow.payTerm === "先款后货" ? "待对账" : "待发货"
-                    }`
-                  : `承租方线下支付缴纳押金 ${fmtMoney(v.amount)}，等待${collectorLabel}确认收讫`,
-                by,
-                [v.payer, v.ref, v.note].filter(Boolean).join(" · ") || undefined,
-              ),
-              online ? "押金缴纳成功" : `押金转账已登记，等待${collectorLabel}确认`,
-            );
-            close();
-          }}
-        />
-      ) : page.kind === "depositConfirm" ? (
-        <RentConfirmPayPage
-          key={pageRow.id}
-          order={pageRow}
-          deposit
-          onBack={close}
-          onSubmit={(v) => {
-            const prior = pageRow.depositPayment;
-            const payment: Payment = prior
-              ? { ...prior, state: "已到账", amount: v.amount, ref: v.ref || prior.ref }
-              : {
-                  no: `YJ${pageRow.id.slice(2)}-01`,
-                  amount: v.amount,
-                  method: pageRow.payMethod,
-                  at: `${v.receivedAt} ${nowStamp().slice(11)}`,
-                  ref: v.ref || undefined,
-                  state: "已到账",
-                };
+            const next = pageRow.payTerm === "先款后货" ? "待对账" : "待发货";
             commit(
               withEvent(
                 {
@@ -1502,13 +1455,11 @@ function RentOrders({
                   reconcile:
                     pageRow.payTerm === "先款后货" ? ("待对账" as const) : pageRow.reconcile,
                 },
-                `${by}确认押金收讫 ${fmtMoney(v.amount)}，订单转${
-                  pageRow.payTerm === "先款后货" ? "待对账" : "待发货"
-                }`,
+                `承租方在线缴纳押金（${v.channel ?? "在线支付"}）${fmtMoney(v.amount)}，自动确认到账，订单转${next}`,
                 by,
-                [v.ref, v.note].filter(Boolean).join(" · ") || undefined,
+                [v.payer, v.note].filter(Boolean).join(" · ") || undefined,
               ),
-              `已确认押金 ${fmtMoney(v.amount)}`,
+              "押金缴纳成功，已自动确认到账",
             );
             close();
           }}

@@ -306,22 +306,13 @@ function DepositTab({ o }: { o: RentOrder }) {
             ],
             ["收款方", `${collector}（${collectorTitle}）`],
             ["缴纳方", o.buyer],
-            ["缴纳方式", p?.method ?? "—"],
+            ["缴纳方式", p ? "在线支付 · 平台托管" : "在线支付（仅支持）"],
             ["缴纳时间", p?.at ?? "—"],
             ["实缴金额", p ? fmtMoney(p.amount) : "—"],
-            ["转账流水号", p?.ref ? <Mono key="ref">{p.ref}</Mono> : "—"],
-            [
-              "支付凭证",
-              p?.method === "线下支付" ? (
-                <VoucherPreview key="voucher" voucher={p.voucher} size="sm" />
-              ) : p ? (
-                "在线支付 · 无需凭证"
-              ) : (
-                "—"
-              ),
-            ],
+            ["支付交易号", p?.ref ? <Mono key="ref">{p.ref}</Mono> : "—"],
+            ["到账确认", p ? "支付成功后自动确认，无需人工核对" : "—"],
             ["退还时间", o.depositRefundedAt ?? "—"],
-            ["退还约定", "归还验收后 3 个工作日内无息退还，损耗按合同约定折价从押金扣除"],
+            ["退还约定", "归还验收后 3 个工作日内无息原路退回，损耗按合同约定折价从押金扣除"],
           ]}
         />
       </DocCard>
@@ -334,8 +325,8 @@ function DepositTab({ o }: { o: RentOrder }) {
       )}
       <p className="text-xs leading-relaxed text-muted-foreground">
         {o.provider
-          ? "本单为委托租赁：押金与租金均由承租方缴纳至服务商，由服务商确认收款。"
-          : "本单为自营租赁：押金与租金均由承租方缴纳至商家，由商家确认收款。"}
+          ? "本单为委托租赁：押金由承租方在线缴纳至服务商账户并由平台托管、自动确认到账；租金可在线或线下支付，由服务商确认收款。"
+          : "本单为自营租赁：押金由承租方在线缴纳至商家账户并由平台托管、自动确认到账；租金可在线或线下支付，由商家确认收款。"}
         {state === "待缴纳" && o.contractState !== "已签署" && " 双方签署租赁合同后方可缴纳押金。"}
       </p>
     </div>

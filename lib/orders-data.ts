@@ -264,7 +264,7 @@ export type RentOrder = OrderBase & {
   payments?: Payment[];
 };
 
-/** 买/租方已登记、等���出租方确认到账的付款 */
+/** 买/租方已登记、等待出租方确认到账的付款 */
 export function pendingPayment(o: { payments?: Payment[] }) {
   return o.payments?.find((p) => p.state === "待确认");
 }
@@ -479,11 +479,11 @@ export type SaleOrder = OrderBase & {
   bidPrice?: number;
   /** 多商品订单的明细行；为空时以 goods / quantity / unitPrice 作为唯一一行 */
   lines?: OrderLine[];
-  /** 历史对账单（按创建���间升序） */
+  /** 历史对账单（按创建时间升序） */
   statements?: Statement[];
   /** 合同签署方式 */
   contractSign?: "线上" | "线下";
-  /** 合同签署状态 */
+  /** 合同签署方式 / 状态 */
   contractState?: "待签署" | "已签署";
   /** 物流公司 / 车辆 */
   shipCompany?: string;
@@ -993,7 +993,7 @@ export const rentOrdersData: RentOrder[] = [
     depositPayment: {
       no: "YJ2024082019",
       amount: 48000,
-      method: "线下支付",
+      method: "在线支付",
       at: "2024-08-21 09:10",
       ref: "CMB20240821000319",
       state: "已到账",
@@ -1082,7 +1082,7 @@ export const rentOrdersData: RentOrder[] = [
         by: "商家",
         note: "HT-2024-0820-19",
       },
-      { at: "2024-08-21 09:10", label: "买/租方缴纳押金 ¥48,000，商家确认收讫", by: "买/租方" },
+      { at: "2024-08-21 09:10", label: "买/租方在线缴纳押金 ¥48,000，自动确认到账", by: "买/租方" },
       { at: "2024-08-21 14:00", label: "商家发货（德邦物流 DB20240821016）", by: "商家" },
       { at: "2024-08-23 10:30", label: "买/租方确认收货，开始计租", by: "买/租方" },
       { at: "2024-09-23 09:00", label: "商家发送第 1 期对账单 ¥8,600（按月）", by: "商家" },
@@ -1127,7 +1127,7 @@ export const rentOrdersData: RentOrder[] = [
     depositPayment: {
       no: "YJ2024071520",
       amount: 180000,
-      method: "线下支付",
+      method: "在线支付",
       at: "2024-07-16 10:00",
       ref: "CMB20240716000208",
       state: "已到账",
@@ -1193,7 +1193,7 @@ export const rentOrdersData: RentOrder[] = [
         by: "商家",
         note: "HT-2024-0715-20",
       },
-      { at: "2024-07-16 10:00", label: "买/租方缴纳押金 ¥180,000，商家确认收讫", by: "买/租方" },
+      { at: "2024-07-16 10:00", label: "买/租方在线缴纳押金 ¥180,000，自动确认到账", by: "买/租方" },
       { at: "2024-07-18 08:00", label: "商家发货（自有车队 苏E·K7720）", by: "商家" },
       { at: "2024-07-19 09:40", label: "买/租方确认收货，开始计租", by: "买/租方" },
       { at: "2024-10-17 09:00", label: "商家发送第 1 期对账单 ¥44,240（按季度）", by: "商家" },
@@ -1227,7 +1227,7 @@ export const rentOrdersData: RentOrder[] = [
     depositPayment: {
       no: "YJ2024060118",
       amount: 30000,
-      method: "线下支付",
+      method: "在线支付",
       at: "2024-06-02 10:20",
       ref: "CMB20240602000118",
       state: "已到账",
@@ -1406,7 +1406,7 @@ export const rentOrdersData: RentOrder[] = [
     depositPayment: {
       no: "YJ2024102815-01",
       amount: 72000,
-      method: "线下支付",
+      method: "在线支付",
       at: "2024-10-30 10:40",
       ref: "ICBC20241030004471",
       voucher: {
@@ -1435,12 +1435,12 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-30 10:40",
-        label: "买/租方线下缴纳押金 ¥72,000，上传银行回单",
+        label: "买/租方在线缴纳押金 ¥72,000，自动确认到账",
         by: "买/租方",
       },
       {
         at: "2024-10-30 15:20",
-        label: "服务商确认押金收讫，待发起首期对账",
+        label: "押金收讫，服务商待发起首期对账",
         by: "服务商",
         note: "YJ2024102815-01 · 按月对账，首期含进场运费",
       },
@@ -1622,12 +1622,13 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
-  // 服务商代理（委托租赁）· 预付 · 待缴押金：合同已签署，承租方已线下支付押金，待服务商确认收讫
+  // 服务商代理（委托租赁）· 预付 · 待对账：合同已签署，承租方已在线缴纳押金并自动确认到账，待服务商发起首期对账
   {
     kind: "rent",
     id: "RO2024110102",
     shop: "苏州分公司模板租赁店",
-    status: "toDeposit",
+    status: "toReconcile",
+    reconcile: "待对账",
     payTerm: "先款后货",
     goods: G.support,
     quantity: 40,
@@ -1647,20 +1648,14 @@ export const rentOrdersData: RentOrder[] = [
     contractNo: "HT-2024-1101-02",
     contractSign: "线上",
     contractState: "已签署",
-    depositState: "待确认",
+    depositState: "已收讫",
     depositPayment: {
       no: "YJ2024110102-01",
       amount: 120000,
-      method: "线下支付",
+      method: "在线支付",
       at: "2024-11-02 10:30",
       ref: "ICBC2024110200087",
-      voucher: {
-        name: "工行电子回单_押金_20241102.png",
-        url: "/vouchers/bank-receipt-sample.png",
-        size: 486_200,
-        uploadedAt: "2024-11-02 10:30",
-      },
-      state: "待确认",
+      state: "已到账",
     },
     remark: "基坑支护工程，需在 11 月 12 日前进场",
     createdAt: "2024-11-01 09:40",
@@ -1680,7 +1675,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-11-02 10:30",
-        label: "承租方线下支付缴纳押金 ¥120,000，等待服务商确认收讫",
+        label: "承租方在线缴纳押金 ¥120,000（企业网银），自动确认到账，订单转待对账",
         by: "买/租方",
         note: "ICBC2024110200087",
       },
@@ -2292,7 +2287,7 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-10-23 07:30",
         label: "商家发货（第 1 批 2,400 根，累计 2,400 / 6,000 根）",
         by: "商家",
-        note: "FH2024101706-01 · ��有车队 沪B·M2283 · 预计 2024-10-24 到场",
+        note: "FH2024101706-01 · 自有车队 沪B·M2283 · 预计 2024-10-24 到场",
       },
       {
         at: "2024-10-24 11:20",
@@ -2546,8 +2541,7 @@ export const rentOrdersData: RentOrder[] = [
         by: "商家",
         note: "HT-2024-1009-06",
       },
-      { at: "2024-10-10 10:20", label: "买/租方在线缴纳押金 ¥24,000", by: "买/租方" },
-      { at: "2024-10-10 10:21", label: "商家确认押金收讫", by: "商家" },
+      { at: "2024-10-10 10:20", label: "买/租方在线缴纳押金 ¥24,000，自动确认到账", by: "买/租方" },
       {
         at: "2024-10-11 09:00",
         label: "商家发起第 1 期对账单（预收首月租金 + 进场运费）",
