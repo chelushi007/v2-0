@@ -1270,7 +1270,6 @@ function ListDialog({
                 type="checkbox"
                 aria-label={`上架 ${g.spec}`}
                 checked={d.on}
-                disabled={available <= 0}
                 onChange={(e) => setLine(g.id, { on: e.target.checked })}
                 className="accent-[#1890ff]"
               />
@@ -1278,8 +1277,12 @@ function ListDialog({
                 <span className="truncate font-medium" title={g.spec}>
                   {g.spec}
                 </span>
-                <span className="font-mono text-[11px] text-muted-foreground">
+                <span
+                  className={cn("font-mono text-[11px]", available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground")}
+                  title={available <= 0 ? "数量已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
+                >
                   {g.code} · 可上架 {available.toLocaleString()} {g.unit}
+                  {available <= 0 && "（已被上架单占用）"}
                 </span>
               </span>
               <span className="text-xs tabular-nums">

@@ -2099,7 +2099,6 @@ function ListDialog({
                 type="checkbox"
                 aria-label={`上架 ${g.spec}`}
                 checked={d.on}
-                disabled={available <= 0}
                 onChange={(e) => setLine(g.code, { on: e.target.checked })}
                 className="accent-[#1890ff]"
               />
@@ -2114,8 +2113,15 @@ function ListDialog({
               <span className="text-xs tabular-nums">
                 {g.stock.toLocaleString()} {g.unit}
               </span>
-              <span className="text-xs tabular-nums text-muted-foreground">
+              <span
+                className={cn(
+                  "flex flex-col text-xs leading-4 tabular-nums",
+                  available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground",
+                )}
+                title={available <= 0 ? "库存已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
+              >
                 {available.toLocaleString()} {g.unit}
+                {available <= 0 && <span className="text-[11px]">已被上架单占用</span>}
               </span>
               <DialogInput
                 label={`${g.spec} 市场单价`}
