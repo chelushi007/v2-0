@@ -8,7 +8,6 @@ import {
   CalendarClock,
   ChevronRight,
   FileText,
-  Package,
   Plus,
   Receipt,
   Store,
@@ -54,8 +53,7 @@ const QUICK_ACTIONS: Record<OrderRole, { label: string; target: string; icon: ty
     { label: "结算单", target: "seller-settle-bill", icon: Receipt },
   ],
   buyer: [
-    { label: "去门户找货", target: "portal", icon: Package, primary: true },
-    { label: "租赁订单", target: "buyer-orders-rent", icon: CalendarClock },
+    { label: "租赁订单", target: "buyer-orders-rent", icon: CalendarClock, primary: true },
     { label: "合同管理", target: "buyer-contract", icon: FileText },
     { label: "结算单", target: "buyer-settle-bill", icon: Receipt },
   ],

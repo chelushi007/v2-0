@@ -22,6 +22,7 @@ import {
   feeModeMeta,
   feeTermsText,
   nextEntrustId,
+  entrustNoFor,
   removeEntrust,
   useEntrusts,
   type EntrustFeeMode,
@@ -3045,40 +3046,31 @@ function EntrustTable({
         const feeTitle = r.acceptedFeeMode
           ? `服务商已选：${feeModeMeta[r.acceptedFeeMode].short}`
           : feeTermsText(r);
-        // 同一张委托单含出售 + 出租时按委托方式拆成两行：单号 / 日期 / 服务商 / 受理情况 / 操作只在首行显示，价格列只显示该方式的委托价
-        return r.types.map((t, idx) => {
-          const first = idx === 0;
-          const last = idx === r.types.length - 1;
+        // 同一次委托含出售 + 出租时按委托方式拆成两张单：各自独立单号（-S 出售 / -R 出租），价格列只显示该方式的委托价
+        return r.types.map((t) => {
           return (
             <div
               key={`${r.id}-${t}`}
-              className={cn(
-                "grid items-start gap-3 px-3 py-2 text-sm",
-                last ? "border-b border-border last:border-0" : "border-b border-dashed border-border/70",
-              )}
+              className="grid items-start gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
               style={{ gridTemplateColumns: entrustColumns }}
             >
               <span className="font-mono text-xs text-muted-foreground">
-                {first ? r.id : <span className="sr-only">{r.id}</span>}
+                {entrustNoFor(r, t)}
               </span>
               <span className="font-mono text-xs text-muted-foreground">
-                {first && r.createdAt}
+                {r.createdAt}
               </span>
               <span className="flex min-w-0 flex-col">
-                {first && (
-                  <>
-                    <span className="truncate" title={r.provider}>
-                      {r.provider}
-                    </span>
-                    {r.providerShop && (
-                      <span
-                        className="truncate text-xs text-muted-foreground"
-                        title={`受理店铺：${r.providerShop}`}
-                      >
-                        受理店铺：{r.providerShop}
-                      </span>
-                    )}
-                  </>
+                <span className="truncate" title={r.provider}>
+                  {r.provider}
+                </span>
+                {r.providerShop && (
+                  <span
+                    className="truncate text-xs text-muted-foreground"
+                    title={`受理店铺：${r.providerShop}`}
+                  >
+                    受理店铺：{r.providerShop}
+                  </span>
                 )}
               </span>
               <span className="flex flex-col items-start gap-1">
@@ -3109,30 +3101,22 @@ function EntrustTable({
                 ))}
               </span>
               <span className="flex flex-col items-start gap-1">
-                {first && (
-                  <>
-                    <Tag className={meta.className}>{meta.label}</Tag>
-                    {r.status === "returned" && r.statusNote && (
-                      <span
-                        className="line-clamp-2 text-[11px] leading-4 text-muted-foreground"
-                        title={r.statusNote}
-                      >
-                        {r.statusNote}
-                      </span>
-                    )}
-                  </>
+                <Tag className={meta.className}>{meta.label}</Tag>
+                {r.status === "returned" && r.statusNote && (
+                  <span
+                    className="line-clamp-2 text-[11px] leading-4 text-muted-foreground"
+                    title={r.statusNote}
+                  >
+                    {r.statusNote}
+                  </span>
                 )}
               </span>
               <span className="flex items-center gap-3">
-                {first && (
-                  <>
-                    <ActionLink>详情</ActionLink>
-                    {r.status === "pending" && (
-                      <ActionLink tone="danger" onClick={() => onCancel(r.id)}>
-                        撤回
-                      </ActionLink>
-                    )}
-                  </>
+                <ActionLink>详情</ActionLink>
+                {r.status === "pending" && (
+                  <ActionLink tone="danger" onClick={() => onCancel(r.id)}>
+                    撤回
+                  </ActionLink>
                 )}
               </span>
             </div>
