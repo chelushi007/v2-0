@@ -47,6 +47,12 @@ import {
   useProviderShops,
   type ProviderShop,
 } from "@/lib/provider-shop-store";
+import {
+  DEFAULT_LISTING_RULES,
+  ListingRulesSections,
+  listingRulesOk,
+  type ListingRules,
+} from "@/components/goods-publish";
 
 /** 受托商品状态：待受理 / 已受理待上架 / 运营中 / 已下架 / 已退回 */
 type EntrustStatus = "pending" | "accepted" | "listed" | "off" | "returned";
@@ -1066,10 +1072,12 @@ function ListDialog({
     return { g, d, available, qty, qtyOk, markupOk, exceeds, price, profit };
   });
   const included = lineState.filter((x) => x.d.on);
+  const [rules, setRules] = useState<ListingRules>(DEFAULT_LISTING_RULES);
   const ok =
     included.length > 0 &&
     lineState.every((x) => x.qtyOk && x.markupOk) &&
-    (type === "sale" || Number(minDays) > 0);
+    (type === "sale" || Number(minDays) > 0) &&
+    listingRulesOk(rules);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
   const totalProfit = included.reduce((s, x) => s + x.profit * x.qty, 0);
 
@@ -1370,6 +1378,12 @@ function ListDialog({
               )}
             </div>
           ))}
+        </div>
+      </DialogField>
+
+      <DialogField label="区域禁售与运费" hint="上架单共用：禁售地区的买方无法下单，运费按下方规则计入订单">
+        <div className="rounded border border-border px-3 py-3">
+          <ListingRulesSections value={rules} onChange={setRules} unitLabel={items[0]?.unit} compact />
         </div>
       </DialogField>
     </Modal>
@@ -1892,7 +1906,7 @@ function GroupListingTable({
                     下架
                   </ActionLink>
                 ) : (
-                  <ActionLink onClick={onRelist}>重新上架</ActionLink>
+                  <ActionLink onClick={onRelist}>��新上架</ActionLink>
                 )}
               </span>
             )}
@@ -1958,7 +1972,7 @@ function FilterRow({
   );
 }
 
-/** 受托商品详情页：只读——委托信息、委托明细（各规格委托价 / 数量 / 运营状态）与全部上架记录；受理 / 退回 / 上架 / 下架等业务操作在列表与上架记录中进行 */
+/** 受托商品详情页：只读��—委托信息、委托明细（各规格委托价 / 数量 / 运营状态）与全部上架记录；受理 / 退回 / 上架 / 下架等业务操作在列表与上架记录中进行 */
 function EntrustDetail({
   group,
   onBack,

@@ -5,11 +5,14 @@ import { AlertTriangle, ArrowLeft, Check, Clock, Download, Lock, Paperclip, Plus
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { CategoryPicker, LogoUploader, RegionCascader, regionTree, type Region } from '@/components/shop-form-fields'
+import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
+import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, depositStatusMeta } from '@/components/shop-deposit-page'
 import { KpiStrip, OrderTable, StatusTabs, Toast, type Column } from '@/components/orders-shared'
 import { Tag, PRIMARY_BTN } from '@/components/goods-list'
 import { useEntrusts } from '@/lib/entrust-store'
 import { providerShopGoodsStats } from '@/components/provider-goods'
 import {
+  CURRENT_PROVIDER,
   nextProviderShopId,
   removeProviderShop,
   setDefaultProviderShop,
@@ -55,12 +58,29 @@ export function ServiceTags({ services, size = 'sm' }: { services: ServiceMode[]
   )
 }
 
-function ActionLink({ children, onClick, tone = 'primary' }: { children: React.ReactNode; onClick?: () => void; tone?: 'primary' | 'danger' }) {
+function ActionLink({ children, onClick, tone = 'primary' }: { children: React.ReactNode; onClick?: () => void; tone?: 'primary' | 'danger' | 'warn' }) {
   return (
-    <button type="button" onClick={onClick} className={cn('text-xs hover:underline', tone === 'danger' ? 'text-red-600' : 'text-[#1890ff]')}>
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn('text-xs hover:underline', tone === 'danger' ? 'text-red-600' : tone === 'warn' ? 'font-medium text-amber-600' : 'text-[#1890ff]')}
+    >
       {children}
     </button>
   )
+}
+
+/** 保证金入口：未缴纳为操作链接，否则显示状态 */
+function DepositAction({ shop, onDeposit }: { shop: ProviderShop; onDeposit: () => void }) {
+  const d = shop.deposit ?? DEFAULT_SHOP_DEPOSIT
+  if (d.status === 'unpaid') {
+    return (
+      <ActionLink tone="warn" onClick={onDeposit}>
+        缴纳保证金
+      </ActionLink>
+    )
+  }
+  return <HintTag title={`保证金 ¥${d.paid.toLocaleString('zh-CN')}${d.paidAt ? ` · ${d.paidAt}` : ''}`}>{depositStatusMeta[d.status].label}</HintTag>
 }
 
 function HintTag({ children, title }: { children: React.ReactNode; title?: string }) {
@@ -127,6 +147,7 @@ function ShopList({
   onSubmit,
   onSetDefault,
   onDelete,
+  onDeposit,
 }: {
   shops: ProviderShop[]
   statsOf: (id: string) => { accepted: number; listed: number; pending: number }
@@ -137,6 +158,7 @@ function ShopList({
   onSubmit: (s: ProviderShop) => void
   onSetDefault: (s: ProviderShop) => void
   onDelete: (s: ProviderShop) => void
+  onDeposit: (s: ProviderShop) => void
 }) {
   const [draft, setDraft] = useState<Filters>(emptyFilters)
   const [applied, setApplied] = useState<Filters>(emptyFilters)
@@ -240,6 +262,7 @@ function ShopList({
                 {detail}
                 <ActionLink onClick={() => onEdit(s)}>编辑</ActionLink>
                 {!s.isDefault && <ActionLink onClick={() => onSetDefault(s)}>设为默认</ActionLink>}
+                <DepositAction shop={s} onDeposit={() => onDeposit(s)} />
                 <ActionLink tone="danger" onClick={() => onClose(s)}>
                   关闭
                 </ActionLink>
@@ -251,6 +274,7 @@ function ShopList({
                 {detail}
                 <ActionLink onClick={() => onEdit(s)}>编辑</ActionLink>
                 <ActionLink onClick={() => onSubmit(s)}>提交开店审核</ActionLink>
+                <DepositAction shop={s} onDeposit={() => onDeposit(s)} />
                 <ActionLink tone="danger" onClick={() => onDelete(s)}>
                   删除
                 </ActionLink>
@@ -609,7 +633,7 @@ function ShopDetail({
           <Field label="店铺地址" value={`${fmtRegion(shop)} ${shop.detailAddress}`} full />
           <Field label="营业时间" value={shop.businessHours} />
           <Field label="最近更新" value={shop.updatedAt} />
-          <Field label="店铺简介" value={shop.intro || '—'} full />
+          <Field label="店铺简介" value={<RichTextView html={shop.intro} empty="—" />} full />
         </div>
       </div>
 
@@ -793,14 +817,9 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
           </FormRow>
 
           <FormRow label="店铺简介">
-            <textarea
-              value={intro}
-              onChange={(e) => setIntro(e.target.value)}
-              rows={3}
-              maxLength={200}
-              placeholder="介绍仓储能力、配送范围、服务特色等"
-              className="max-w-xl rounded border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-[#1890ff] focus:outline-none"
-            />
+            <div className="max-w-2xl">
+              <RichTextEditor value={intro} onChange={setIntro} placeholder="介绍仓储能力、配送范围、服务特色等，可插入仓储实景图" minHeight={160} maxLength={1000} />
+            </div>
           </FormRow>
 
           <FormRow label="默认受理店铺">
@@ -895,7 +914,12 @@ function ConfirmCloseDialog({ shop, stats, onCancel, onConfirm }: { shop: Provid
 /* 根组件                                                               */
 /* ------------------------------------------------------------------ */
 
-type Mode = { type: 'list' } | { type: 'create' } | { type: 'edit'; shop: ProviderShop } | { type: 'detail'; shop: ProviderShop }
+type Mode =
+  | { type: 'list' }
+  | { type: 'create' }
+  | { type: 'edit'; shop: ProviderShop }
+  | { type: 'detail'; shop: ProviderShop }
+  | { type: 'deposit'; shop: ProviderShop }
 
 export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: string) => void }) {
   const shops = useProviderShops()
@@ -908,7 +932,9 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
 
   const go = (m: Mode) => {
     setMode(m)
-    onTitleChange?.(m.type === 'list' ? '' : m.type === 'create' ? '新增店铺' : m.type === 'edit' ? '编辑店铺' : '店铺详情')
+    onTitleChange?.(
+      m.type === 'list' ? '' : m.type === 'create' ? '新增店铺' : m.type === 'edit' ? '编辑店铺' : m.type === 'deposit' ? '缴纳保证金' : '店铺详情',
+    )
   }
   const notify = (msg: string) => {
     setToast(msg)
@@ -949,6 +975,16 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
       <Toast message={toast} />
     </>
   )
+
+  if (mode.type === 'deposit') {
+    return (
+      <ShopDepositPage
+        shop={{ id: mode.shop.id, name: mode.shop.name, unit: [CURRENT_PROVIDER], categories: mode.shop.categories, deposit: mode.shop.deposit }}
+        onBack={() => go({ type: 'list' })}
+        onPaid={(deposit) => upsertProviderShop({ ...mode.shop, deposit })}
+      />
+    )
+  }
 
   if (mode.type === 'create' || mode.type === 'edit') {
     return (
@@ -998,6 +1034,7 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
         onCreate={() => go({ type: 'create' })}
         onClose={setClosing}
         onSubmit={submitForAudit}
+        onDeposit={(s) => go({ type: 'deposit', shop: s })}
         onSetDefault={(s) => {
           setDefaultProviderShop(s.id)
           notify(`已将「${s.name}」设为默认受理店铺`)

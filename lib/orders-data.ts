@@ -77,7 +77,12 @@ export const statementCycles: StatementCycle[] = [
 ];
 
 /** 订单商品明细行（多商品订单） */
-export type OrderLine = OrderGoods & { quantity: number; unitPrice: number };
+export type OrderLine = OrderGoods & {
+  quantity: number;
+  unitPrice: number;
+  /** 租赁订单：该规格押金单价 */
+  deposit?: number;
+};
 /** 对账单中某个商品本期对账的数量 */
 export type StatementLine = { code: string; quantity: number };
 
@@ -225,7 +230,7 @@ export type RentOrder = OrderBase & {
   depositRefundedAt?: string;
   /** 押金结算结果（订单完成后由收款方退还或扣除） */
   depositSettlement?: DepositSettlement;
-  /** 出场发货单（支持分批出场，按批次升序） */
+  /** 出场发货单（支持分批���场，按批次升序） */
   shipments?: RentShipment[];
   /** 委托租赁：商家按底价向服务商发起的租金结算单（服务商确认后支付） */
   sellerSettle?: SellerSettlement;
@@ -246,14 +251,18 @@ export type RentOrder = OrderBase & {
   deductionNote?: string;
   /** 承租方议价出价（元/单位/天） */
   bidPrice?: number;
-  /** 议价记录（按时间升序） */
+  /** 议价记录（按时间升序；可针对某个规格 code 及租金 / 押金分别议价） */
   bargains?: Bargain[];
+  /** 多规格订单的明细行；为空时以 goods / quantity / unitPrice / deposit 作为唯一一行 */
+  lines?: OrderLine[];
+  /** 下单时约定的对账周期，发起对账时带入；未约定时按一次性对账 */
+  statementCycle?: StatementCycle;
   /** 合同签署方式 / 状态 */
   contractSign?: "线上" | "线下";
   contractState?: "待签署" | "已签署";
   /** 线下签署：纸质合同签署日期 */
   contractSignedAt?: string;
-  /** 线下签署：出租方上传的盖章扫描件 */
+  /** 线下签署：出租方上传的��章扫描件 */
   contractFile?: Attachment;
   /** 历史对账单（按创建时间升序，租赁按期对账） */
   statements?: Statement[];
@@ -426,7 +435,20 @@ export type Bargain = {
   /** 本次报价单价；接受 / 拒绝时为成交价或被拒价格 */
   price: number;
   note?: string;
+  /** 针对的规格编码；为空表示整单议价 */
+  code?: string;
+  /** 议价对象：单价（销售价 / 租金）或押金（仅租赁） */
+  target?: "单价" | "押金";
 };
+
+/** 租赁订单的明细行（无 lines 时以订单主商品作为唯一一行） */
+export function rentOrderLines(o: RentOrder): OrderLine[] {
+  return (
+    o.lines ?? [
+      { ...o.goods, quantity: o.quantity, unitPrice: o.unitPrice, deposit: o.deposit },
+    ]
+  );
+}
 
 /**
  * 委托方（商家）↔ 服务商 结算单状态：
@@ -957,7 +979,7 @@ const P = {
 const ADDR = {
   shanghai: "上海市浦东新区临港新片区 两港大道 1588 号 项目部",
   suzhou: "江苏省苏州市工业园区 星湖街 328 号 施工现场",
-  hangzhou: "浙江省杭州市萧山区 机场高速 K12 项目部",
+  hangzhou: "浙江省杭��市萧山区 机场高速 K12 项目部",
   nanjing: "江苏省南京市江北新区 浦珠北路 商业综合体工地",
 };
 
@@ -1322,6 +1344,17 @@ export const rentOrdersData: RentOrder[] = [
     unitPrice: 0.2,
     bidPrice: 0.175,
     deposit: 45,
+    lines: [
+      { ...G.formwork, quantity: 1600, unitPrice: 0.2, deposit: 45 },
+      {
+        ...G.formwork,
+        code: "G2024030005-2",
+        spec: "915×1830×18mm 覆膜板",
+        quantity: 800,
+        unitPrice: 0.23,
+        deposit: 52,
+      },
+    ],
     freight: 3800,
     startDate: "2024-11-18",
     dueDate: "2025-02-15",
@@ -2908,7 +2941,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-30 15:00",
-        label: "商家确认收回并验收",
+        label: "商家确���收回并验收",
         by: "商家",
         note: "逾期 28 天；4 根端部切割、2 根弯曲变形",
       },
@@ -5025,7 +5058,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-14 09:00", label: "买方确认收货", by: "买/租方" },
       {
         at: "2024-10-26 15:00",
-        label: "买方申请全部退货，待服务商受理",
+        label: "买方申请全部退货，待服��商受理",
         by: "买/租方",
         note: "TH2024100806-01 · 12,000 根 · 应退货款 ¥92,600",
       },

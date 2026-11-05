@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle2, Search } from 'lucide-react'
+import { CheckCircle2, ChevronRight, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Select } from '@/components/shop-form-fields'
@@ -356,14 +356,28 @@ export function OrderTable<T extends { id: string }>({
   minWidth,
   emptyText,
   footer,
+  expand,
+  defaultExpanded,
 }: {
   columns: Column<T>[]
   rows: T[]
   minWidth: string
   emptyText: string
   footer?: React.ReactNode
+  /** 传入后每行可展开，渲染行下方的明细区域 */
+  expand?: (row: T) => React.ReactNode
+  /** 默认展开的行 id */
+  defaultExpanded?: string[]
 }) {
-  const template = columns.map((c) => c.width).join(' ')
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpanded ?? []))
+  const toggle = (id: string) =>
+    setExpanded((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const template = (expand ? '24px ' : '') + columns.map((c) => c.width).join(' ')
   const alignClass = (a?: Column<T>['align']) => (a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : '')
   return (
     <>
@@ -373,6 +387,7 @@ export function OrderTable<T extends { id: string }>({
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground"
             style={{ gridTemplateColumns: template }}
           >
+            {expand && <span className="sr-only">展开</span>}
             {columns.map((c) => (
               <span key={c.key} className={alignClass(c.align)}>
                 {c.label}
@@ -380,19 +395,35 @@ export function OrderTable<T extends { id: string }>({
             ))}
           </div>
           {rows.length === 0 && <div className="px-4 py-12 text-center text-sm text-muted-foreground">{emptyText}</div>}
-          {rows.map((r) => (
-            <div
-              key={r.id}
-              className="grid items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-0 hover:bg-muted/30"
-              style={{ gridTemplateColumns: template }}
-            >
-              {columns.map((c) => (
-                <div key={c.key} className={cn('min-w-0', alignClass(c.align))}>
-                  {c.render(r)}
+          {rows.map((r) => {
+            const open = expand ? expanded.has(r.id) : false
+            return (
+              <div key={r.id} className="border-b border-border last:border-0">
+                <div
+                  className={cn('grid items-center gap-3 px-4 py-3 text-sm hover:bg-muted/30', open && 'bg-muted/20')}
+                  style={{ gridTemplateColumns: template }}
+                >
+                  {expand && (
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-label={open ? '收起商品明细' : '展开商品明细'}
+                      onClick={() => toggle(r.id)}
+                      className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} aria-hidden />
+                    </button>
+                  )}
+                  {columns.map((c) => (
+                    <div key={c.key} className={cn('min-w-0', alignClass(c.align))}>
+                      {c.render(r)}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          ))}
+                {open && expand?.(r)}
+              </div>
+            )
+          })}
         </div>
       </div>
       {footer && <div className="flex items-center justify-between px-4 py-3 text-xs text-muted-foreground">{footer}</div>}

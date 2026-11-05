@@ -14,6 +14,8 @@ import {
   type ProviderSettleMode,
 } from "@/components/provider-settle-page";
 import { cn } from "@/lib/utils";
+import { ExportButton } from "@/components/export-button";
+import { OrderLinesPanel } from "@/components/order-lines-panel";
 import {
   RentConfirmPayPage,
   RentContractConfirmPage,
@@ -111,6 +113,8 @@ import {
   type Shipment,
   type Statement,
   type StatementState,
+  orderLines,
+  rentOrderLines,
 } from "@/lib/orders-data";
 import {
   providerShopById,
@@ -766,7 +770,7 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
               by,
               v.reason,
             );
-          return settle(x, price, `${by}接受出价，按 ${fmtP(price)} ${unit} 成交`);
+          return settle(x, price, `${by}接受出价���按 ${fmtP(price)} ${unit} 成交`);
         },
         toast: (_x, v) =>
           v.decision === "accept"
@@ -953,7 +957,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
     if (req && afterSaleOpen) {
       if (req.state === "处理中" && !req.returnLogistics)
         list.push(afterSaleEntry("afterSaleReturn", "填写归还物流", true));
-      else list.push(afterSaleEntry("afterSaleView", "查看售后"));
+      else list.push(afterSaleEntry("afterSaleView", "��看售后"));
     }
   }
   if (role === respondent && req && afterSaleOpen) {
@@ -1922,7 +1926,6 @@ function RentOrders({
 
   return (
     <div className="flex flex-col gap-4">
-      <KpiStrip items={kpis[role]} />
       <FilterPanel
         draft={draft}
         onChange={setDraft}
@@ -1964,13 +1967,44 @@ function RentOrders({
           countOf={countOf}
           onSelect={setStatus}
           ariaLabel="租赁订单状态"
-          right={`共 ${visible.length} 条`}
+          right={
+            <span className="flex items-center gap-3">
+              <span>共 {visible.length} 条</span>
+              <ExportButton
+                filename="租赁订单"
+                rows={visible}
+                columns={[
+                  { label: "订单号", value: (o) => o.id },
+                  { label: "状态", value: (o) => rentStatusMeta[o.status].label },
+                  { label: "商品", value: (o) => o.goods.name },
+                  { label: "规格数", value: (o) => rentOrderLines(o).length },
+                  { label: "数量", value: (o) => o.quantity },
+                  { label: "单位", value: (o) => o.goods.unit },
+                  { label: "日租金单价", value: (o) => o.unitPrice },
+                  { label: "押金单价", value: (o) => o.deposit },
+                  { label: "履约方式", value: (o) => o.payTerm },
+                  { label: role === "buyer" ? "出租方" : "承租方", value: (o) => counterpart(o, role) },
+                  { label: "服务商", value: (o) => o.provider ?? "" },
+                  { label: "合同号", value: (o) => o.contractNo ?? "" },
+                  { label: "下单时间", value: (o) => o.createdAt },
+                  { label: "更新时间", value: (o) => o.updatedAt },
+                ]}
+              />
+            </span>
+          }
         />
         <OrderTable
           columns={visibleColumns(cols, role)}
           rows={visible}
           minWidth="1480px"
           emptyText="没有符合条件的租赁订单"
+          expand={(o) => (
+            <OrderLinesPanel
+              order={o}
+              role={role}
+              onChange={(next, message) => commit(next as RentOrder, message)}
+            />
+          )}
         />
       </div>
 
@@ -2184,7 +2218,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     ),
   );
 
-  // 售后（全部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
+  // 售后（��部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
   // 具体操作在订单详情「售后管理」页签内完成，此处仅声明入口
   const afterSaleEntry = (id: string, label: string, primary = false): ActionDef<SaleOrder> => ({
     id,
@@ -3084,7 +3118,6 @@ function SaleOrders({
 
   return (
     <div className="flex flex-col gap-4">
-      <KpiStrip items={kpis[role]} />
       <FilterPanel
         draft={draft}
         onChange={setDraft}
@@ -3126,13 +3159,44 @@ function SaleOrders({
           countOf={countOf}
           onSelect={setStatus}
           ariaLabel="销售订单状态"
-          right={`共 ${visible.length} 条`}
+          right={
+            <span className="flex items-center gap-3">
+              <span>共 {visible.length} 条</span>
+              <ExportButton
+                filename="销售订单"
+                rows={visible}
+                columns={[
+                  { label: "订单号", value: (o) => o.id },
+                  { label: "状态", value: (o) => saleStatusMeta[o.status].label },
+                  { label: "商品", value: (o) => o.goods.name },
+                  { label: "规格数", value: (o) => orderLines(o).length },
+                  { label: "数量", value: (o) => o.quantity },
+                  { label: "单位", value: (o) => o.goods.unit },
+                  { label: "成交单价", value: (o) => o.unitPrice },
+                  { label: "订单金额", value: (o) => orderLines(o).reduce((s, l) => s + l.quantity * l.unitPrice, 0) },
+                  { label: "履约方式", value: (o) => o.payTerm },
+                  { label: role === "buyer" ? "出售方" : "购买方", value: (o) => counterpart(o, role) },
+                  { label: "服务商", value: (o) => o.provider ?? "" },
+                  { label: "合同号", value: (o) => o.contractNo ?? "" },
+                  { label: "下单时间", value: (o) => o.createdAt },
+                  { label: "更新时间", value: (o) => o.updatedAt },
+                ]}
+              />
+            </span>
+          }
         />
         <OrderTable
           columns={visibleColumns(cols, role)}
           rows={visible}
           minWidth="1360px"
           emptyText="没有符合条件的销售订单"
+          expand={(o) => (
+            <OrderLinesPanel
+              order={o}
+              role={role}
+              onChange={(next, message) => commit(next as SaleOrder, message)}
+            />
+          )}
         />
       </div>
 

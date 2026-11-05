@@ -846,65 +846,56 @@ export function RentReconcilePage({
   const latest = history[history.length - 1];
   const redo = latest?.state === "有异议";
   const seq = redo ? latest.seq : history.length + 1;
-  const prepay = o.payTerm === "先款后货";
+  const prepay = o.payTerm === "���款后货";
   const first = history.filter((s) => s.state === "已确认").length === 0;
   const settling = o.returnDate !== undefined;
   const defaultStart = redo
     ? (latest.periodStart ?? o.startDate)
     : (latest?.periodEnd ?? o.startDate);
 
-  const [cycle, setCycle] = useState<StatementCycle>(
-    redo && latest.cycle ? latest.cycle : prepay ? "按月" : "按月",
-  );
-  const [start, setStart] = useState(defaultStart);
+  // 对账周期在下单时约定并随订单带入（未约定时默认一次性对账），发起对账不再选择对账方式
+  const cycle: StatementCycle = o.statementCycle ?? latest?.cycle ?? "一次性";
+  const once = cycle === "一次性";
+  const [start, setStart] = useState(once ? o.startDate : defaultStart);
   const [end, setEnd] = useState(() =>
-    redo && latest.periodEnd ? latest.periodEnd : addMonths(defaultStart, 1),
+    once
+      ? (o.returnDate ?? o.dueDate)
+      : redo && latest.periodEnd
+        ? latest.periodEnd
+        : addMonths(defaultStart, cycle === "按季度" ? 3 : 1),
   );
   // 押金已于签约后单独缴纳，仅当押金尚未收讫时才允许随首期对账单一并收取
   const depositOpen = depositStateOf(o) === "待缴纳";
   const [withDeposit, setWithDeposit] = useState(prepay && first && depositOpen);
-  const [withFreight, setWithFreight] = useState(first && o.freight > 0);
   const [withDeduction, setWithDeduction] = useState(
     settling && (o.deduction ?? 0) > 0,
   );
   const [contact, setContact] = useState(redo ? (latest.contact ?? "") : "");
   const [phone, setPhone] = useState(redo ? (latest.phone ?? "") : "");
+  // 先款后货：承租方确认对账单后即付款发货，无需约定结算期限
+  const needSettleDue = !prepay;
   const [settleDue, setSettleDue] = useState("");
   const [note, setNote] = useState("");
   const [attachment, setAttachment] = useState("");
 
-  const pickCycle = (c: StatementCycle) => {
-    setCycle(c);
-    if (c === "一次性") {
-      setStart(o.startDate);
-      setEnd(o.returnDate ?? o.dueDate);
-    } else if (c === "按月") setEnd(addMonths(start, 1));
-    else if (c === "按季度") setEnd(addMonths(start, 3));
-  };
-
   const days = Math.max(1, daysBetween(start, end) || 0);
   const rent = o.unitPrice * o.quantity * days;
   const deposit = withDeposit ? depositTotal(o) : 0;
-  const freight = withFreight ? o.freight : 0;
   const deduction = withDeduction ? (o.deduction ?? 0) : 0;
-  const amount = rent + deposit + freight - deduction;
+  const amount = rent + deposit - deduction;
   const no = `DZ${o.id.slice(2)}-${String(seq).padStart(2, "0")}`;
-  const periodLabel =
-    cycle === "一次性"
-      ? `全租期 ${start} ~ ${end}`
-      : `${first ? "首期" : `第 ${seq} 期`} ${start} ~ ${end}`;
-  const extras = [
-    withDeposit && "押金",
-    withFreight && "进场运费",
-    withDeduction && "损耗扣款",
-  ].filter(Boolean) as string[];
+  const periodLabel = once
+    ? `全租期 ${start} ~ ${end}`
+    : `${first ? "首期" : `第 ${seq} 期`} ${start} ~ ${end}`;
+  const extras = [withDeposit && "押金", withDeduction && "损耗扣款"].filter(
+    Boolean,
+  ) as string[];
   const period = extras.length
     ? `${periodLabel}（含${extras.join("、")}）`
     : periodLabel;
   const breakdown = [
     `租金 ${fmtMoney(rent)}`,
     withDeposit && `押金 ${fmtMoney(deposit)}`,
-    withFreight && `进场运费 ${fmtMoney(freight)}`,
     withDeduction && `损耗扣款 −${fmtMoney(deduction)}`,
   ]
     .filter(Boolean)
@@ -939,29 +930,15 @@ export function RentReconcilePage({
           )}
 
           <Card title="对账周期">
-            <div
-              role="radiogroup"
-              aria-label="对账方式"
-              className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              {statementCycles.map((c) => (
-                <ModeOption
-                  key={c}
-                  active={cycle === c}
-                  icon={CalendarRange}
-                  title={c}
-                  desc={
-                    c === "一次性"
-                      ? "全租期租金一次结清"
-                      : c === "按月"
-                        ? "每月对账一次"
-                        : c === "按季度"
-                          ? "每季度对账一次"
-                          : "自行指定起止日期"
-                  }
-                  onClick={() => pickCycle(c)}
-                />
-              ))}
+            <div className="flex items-start gap-2 rounded border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
+              <CalendarRange className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span>
+                对账周期按下单时约定执行：<span className="font-medium text-foreground">{cycle}</span>
+                {once
+                  ? "，全租期租金一次结清，起止日按起租日与到期 / 归还日自动带入"
+                  : `，每${cycle === "按月" ? "月" : cycle === "按季度" ? "季度" : "个约定周期"}对账一次，本期起止日按上期截止日顺延`}
+                。
+              </span>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <DialogField label="本期起始日" required>
@@ -969,6 +946,7 @@ export function RentReconcilePage({
                   type="date"
                   aria-label="本期起始日"
                   value={start}
+                  disabled={once}
                   onChange={(e) => {
                     const v = e.target.value;
                     setStart(v);
@@ -1034,24 +1012,6 @@ export function RentReconcilePage({
                   {fmtMoney(depositTotal(o))}
                 </span>
               </label>
-              <label className="flex cursor-pointer items-center justify-between border-t border-border px-4 py-2.5">
-                <span className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={withFreight}
-                    disabled={!o.freight}
-                    onChange={(e) => setWithFreight(e.target.checked)}
-                    className="size-3.5 accent-[#1890ff]"
-                  />
-                  收取进场运费
-                  {!o.freight && (
-                    <span className="text-xs text-muted-foreground">免运费</span>
-                  )}
-                </span>
-                <span className={cn("tabular-nums", !withFreight && "text-muted-foreground")}>
-                  {fmtMoney(o.freight)}
-                </span>
-              </label>
               {settling && (
                 <label className="flex cursor-pointer items-center justify-between border-t border-border px-4 py-2.5">
                   <span className="flex items-center gap-2">
@@ -1064,7 +1024,7 @@ export function RentReconcilePage({
                     />
                     扣除验收损耗
                     <span className="text-xs text-muted-foreground">
-                      {o.deductionNote ?? (o.deduction ? "验收登记的损耗扣款" : "验收无损耗")}
+                      {o.deductionNote ?? (o.deduction ? "验收登记的损���扣款" : "验收无损耗")}
                     </span>
                   </span>
                   <span className={cn("tabular-nums", withDeduction ? "text-red-600" : "text-muted-foreground")}>
@@ -1092,15 +1052,17 @@ export function RentReconcilePage({
               <DialogField label="联系电话">
                 <DialogInput label="联系电话" value={phone} onChange={setPhone} placeholder="手机号" />
               </DialogField>
-              <DialogField label="付款期限" hint="承租方应在该日期前付清本期款项">
-                <input
-                  type="date"
-                  aria-label="付款期限"
-                  value={settleDue}
-                  onChange={(e) => setSettleDue(e.target.value)}
-                  className={INPUT_CLS}
-                />
-              </DialogField>
+              {needSettleDue && (
+                <DialogField label="结算期限" hint="承租方应在该日期前付清本期款项">
+                  <input
+                    type="date"
+                    aria-label="结算期限"
+                    value={settleDue}
+                    onChange={(e) => setSettleDue(e.target.value)}
+                    className={INPUT_CLS}
+                  />
+                </DialogField>
+              )}
               <DialogField label="附件" hint="对账明细 / 签收单 / 验收单">
                 {attachment ? (
                   <div className="flex h-9 items-center justify-between rounded border border-border px-3 text-sm">
@@ -1170,12 +1132,6 @@ export function RentReconcilePage({
                   <span className="tabular-nums">{fmtMoney(deposit)}</span>
                 </div>
               )}
-              {withFreight && (
-                <div className="flex items-baseline justify-between">
-                  <span>进场运费</span>
-                  <span className="tabular-nums">{fmtMoney(freight)}</span>
-                </div>
-              )}
               {withDeduction && (
                 <div className="flex items-baseline justify-between text-red-600">
                   <span>损耗扣款</span>
@@ -1184,7 +1140,8 @@ export function RentReconcilePage({
               )}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              发送后等待承租方确认；确认后订单转「待付款」，承租方可按对账金额付款。
+              发送后等待承租方确认；确认后订单转「待付款」，承租方可按对账金额付款
+              {needSettleDue && settleDue ? `，结算期限 ${settleDue}` : ""}。
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -1552,7 +1509,7 @@ export function RentSellerSettlePage({
             )}
           </Card>
 
-          <Card title="处理结果">
+          <Card title="���理结果">
             <div role="radiogroup" aria-label="处理结果" className="flex flex-col gap-3 sm:flex-row">
               <ModeOption
                 active={result === "confirm"}
@@ -2620,7 +2577,7 @@ export type RentReceiveSubmit = {
   items: { no: string; quantity: number }[];
 };
 
-/** 老数据没有发货单时，用订单上的物流信息合成一张在途发货单 */
+/** 老数据没���发货单时，用订单上的物流信息合成一张在途发货单 */
 export function rentShipmentsOf(o: RentOrder): RentShipment[] {
   if (o.shipments?.length) return o.shipments;
   if (!o.shipCompany && !o.logistics) return [];
@@ -2983,7 +2940,7 @@ export function RentReceivePage({
                   active={!intact}
                   icon={AlertTriangle}
                   tone="danger"
-                  title="存在差异或破损"
+                  title="存在���异或破损"
                   desc="数量短少或构件损坏，请在备注中说明，便于商家补发与后续押金结算。"
                   onClick={() => setIntact(false)}
                 />
@@ -3668,7 +3625,7 @@ export function RentReturnPage({
                 active={pickup}
                 icon={Truck}
                 title="出租方上门回收"
-                desc="出租方安排车辆到使用地点装车回运，请提前整理码放并预留装车场地。"
+                desc="出租方安排车辆到使用地点装车回运，请提前整理码放并预留装���场地。"
                 onClick={() => setMode("出租方上门回收")}
               />
               <ModeOption

@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { AlertTriangle, ArrowLeft, Clock, Download, Lock, Paperclip, Plus, Search, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
+import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, depositStatusMeta, type ShopDeposit } from '@/components/shop-deposit-page'
 import {
   CategoryPicker,
   Select,
@@ -69,6 +71,8 @@ type Shop = {
   updatedAt: string
   /** 最近一次运营端审核 / 冻结记录（审核中、已驳回、已冻结时展示） */
   ops?: OpsRecord
+  /** 店铺保证金（平台收取），未缴纳时操作列提供缴纳入口 */
+  deposit?: ShopDeposit
 }
 
 function fullAddress(shop: Pick<Shop, 'region' | 'detailAddress'>) {
@@ -93,6 +97,7 @@ const shops: Shop[] = [
     id: 'SP20240301001',
     name: '沪上循环物资租售旗舰店',
     status: 'open',
+    deposit: { required: 20000, paid: 20000, status: 'paid', paidAt: '2024-03-01 09:40', serialNo: 'BZJ202403010001', method: '对公转账' },
     openedAt: '2024-03-01 10:20',
     contact: '王敏',
     phone: '138 0011 2233',
@@ -112,6 +117,7 @@ const shops: Shop[] = [
     id: 'SP20240415002',
     name: '脚手架与支护租赁中心（松江）',
     status: 'open',
+    deposit: { required: 20000, paid: 20000, status: 'reviewing', paidAt: '2024-11-04 16:20', serialNo: 'BZJ202411040312', method: '对公转账' },
     openedAt: '2024-04-15 14:05',
     contact: '李强',
     phone: '139 2233 4455',
@@ -222,7 +228,7 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '闵行区' },
     detailAddress: '莘庄工业区春光路 99 号',
     intro: '活动板房、围挡、临时用房等临建设施租赁。',
-    businessHours: '周��至周日 08:30 - 18:00',
+    businessHours: '周���至周日 08:30 - 18:00',
     hasLogo: true,
     createdAt: '2024-05-10 16:40',
     updatedAt: '2024-10-28 15:30',
@@ -277,7 +283,7 @@ function ActionLink({
 }: {
   children: React.ReactNode
   onClick?: () => void
-  tone?: 'primary' | 'danger' | 'muted'
+  tone?: 'primary' | 'danger' | 'muted' | 'warn'
 }) {
   return (
     <button
@@ -286,6 +292,7 @@ function ActionLink({
       className={cn(
         'text-xs hover:underline',
         tone === 'primary' && 'text-[#1890ff]',
+        tone === 'warn' && 'font-medium text-amber-600',
         tone === 'danger' && 'text-red-600',
         tone === 'muted' && 'text-muted-foreground',
       )}
@@ -303,20 +310,36 @@ function HintTag({ children, title }: { children: React.ReactNode; title?: strin
   )
 }
 
+/** 保证金入口：未缴纳时为操作链接，到账确认中 / 已缴纳时为状态提示 */
+function DepositAction({ shop, onDeposit }: { shop: Shop; onDeposit: () => void }) {
+  const d = shop.deposit ?? DEFAULT_SHOP_DEPOSIT
+  if (d.status === 'unpaid') {
+    return (
+      <ActionLink onClick={onDeposit} tone="warn">
+        缴纳保证金
+      </ActionLink>
+    )
+  }
+  return <HintTag title={`保证金 ¥${d.paid.toLocaleString('zh-CN')}${d.paidAt ? ` · ${d.paidAt}` : ''}`}>{depositStatusMeta[d.status].label}</HintTag>
+}
+
 function RowActions({
   shop,
   onDetail,
   onEdit,
   onClose,
   onSubmit,
+  onDeposit,
 }: {
   shop: Shop
   onDetail: () => void
   onEdit: () => void
   onClose: () => void
   onSubmit: () => void
+  onDeposit: () => void
 }) {
   const common = <ActionLink onClick={onDetail}>详情</ActionLink>
+  const deposit = <DepositAction shop={shop} onDeposit={onDeposit} />
   if (shop.orgLevel === 'sub') {
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -331,6 +354,7 @@ function RowActions({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {common}
           <ActionLink onClick={onEdit}>编辑</ActionLink>
+          {deposit}
           <ActionLink tone="danger" onClick={onClose}>
             关闭店铺
           </ActionLink>
@@ -342,6 +366,7 @@ function RowActions({
           {common}
           <ActionLink onClick={onEdit}>编辑</ActionLink>
           <ActionLink onClick={onSubmit}>提交开店审核</ActionLink>
+          {deposit}
           <ActionLink tone="danger">删除</ActionLink>
         </div>
       )
@@ -349,6 +374,7 @@ function RowActions({
       return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {common}
+          {deposit}
           <HintTag title={`审核单 ${shop.ops?.auditNo ?? ''}，运营审核期间不可修改`}>运营审核中</HintTag>
         </div>
       )
@@ -358,6 +384,7 @@ function RowActions({
           {common}
           <ActionLink onClick={onEdit}>修改</ActionLink>
           <ActionLink onClick={onSubmit}>重新提交</ActionLink>
+          {deposit}
         </div>
       )
     case 'frozen':
@@ -564,6 +591,7 @@ function ShopList({
   onCreate,
   onClose,
   onSubmit,
+  onDeposit,
 }: {
   shops: Shop[]
   onDetail: (shop: Shop) => void
@@ -571,6 +599,7 @@ function ShopList({
   onCreate: () => void
   onClose: (shop: Shop) => void
   onSubmit: (shop: Shop) => void
+  onDeposit: (shop: Shop) => void
 }) {
   const [draft, setDraft] = useState<Filters>(emptyFilters)
   const [applied, setApplied] = useState<Filters>(emptyFilters)
@@ -685,6 +714,7 @@ function ShopList({
                   onEdit={() => onEdit(shop)}
                   onClose={() => onClose(shop)}
                   onSubmit={() => onSubmit(shop)}
+                  onDeposit={() => onDeposit(shop)}
                 />
               </div>
             ))}
@@ -860,7 +890,13 @@ function ShopForm({
             <LogoUploader hasLogo={hasLogo} onToggle={() => setHasLogo((v) => !v)} />
           </Field>
           <Field label="店铺简介" span>
-            <Textarea placeholder="介绍店铺的经营范围、服务特色等，不超过 200 字" value={intro} onChange={setIntro} maxLength={200} />
+            <RichTextEditor
+              value={intro}
+              onChange={setIntro}
+              placeholder="介绍店铺的经营范围、服务特色、资质荣誉等，可插入门店 / 仓储实景图"
+              minHeight={160}
+              maxLength={1000}
+            />
           </Field>
         </div>
       </Section>
@@ -1177,7 +1213,7 @@ function ShopDetail({
                   </span>
                 }
               />
-              <DescItem label="店铺简介" value={shop.intro} span />
+              <DescItem label="店铺简介" value={<RichTextView html={shop.intro} empty="暂无简介" />} span />
             </dl>
           </Section>
           <Section title="联系人信息">
@@ -1228,7 +1264,12 @@ function ShopDetail({
   )
 }
 
-type Mode = { type: 'list' } | { type: 'create' } | { type: 'edit'; shop: Shop } | { type: 'detail'; shop: Shop }
+type Mode =
+  | { type: 'list' }
+  | { type: 'create' }
+  | { type: 'edit'; shop: Shop }
+  | { type: 'detail'; shop: Shop }
+  | { type: 'deposit'; shop: Shop }
 
 export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) => void }) {
   const [mode, setMode] = useState<Mode>({ type: 'list' })
@@ -1287,7 +1328,9 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
           ? '新增店铺'
           : next.type === 'edit'
             ? '编辑店铺'
-            : '店铺详情',
+            : next.type === 'deposit'
+              ? '缴纳保证金'
+              : '店铺详情',
     )
   }
 
@@ -1302,9 +1345,18 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
             onCreate={() => go({ type: 'create' })}
             onClose={setClosing}
             onSubmit={submitForAudit}
+            onDeposit={(shop) => go({ type: 'deposit', shop })}
           />
           {dialog}
         </>
+      )
+    case 'deposit':
+      return (
+        <ShopDepositPage
+          shop={mode.shop}
+          onBack={() => go({ type: 'list' })}
+          onPaid={(deposit) => applyUpdate({ ...mode.shop, deposit })}
+        />
       )
     case 'create':
       return (

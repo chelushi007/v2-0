@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Region } from '@/components/shop-form-fields'
+import type { ShopDeposit } from '@/components/shop-deposit-page'
 
 /** 当前登录的服务商 */
 export const CURRENT_PROVIDER = '华建周转材料服务有限公司'
@@ -50,6 +51,8 @@ export type ProviderShop = {
   createdAt: string
   updatedAt: string
   ops?: ProviderOpsRecord
+  /** 店铺保证金（平台收取） */
+  deposit?: ShopDeposit
 }
 
 const seed: ProviderShop[] = [
@@ -58,6 +61,7 @@ const seed: ProviderShop[] = [
     name: '华建周转材料服务店（上海总店）',
     status: 'open',
     isDefault: true,
+    deposit: { required: 20000, paid: 20000, status: 'paid', paidAt: '2024-03-15 09:30', serialNo: 'BZJ202403150002', method: '在线支付' },
     openedAt: '2024-03-15 10:20',
     contact: '周明',
     phone: '138 1234 5678',

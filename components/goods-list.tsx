@@ -31,6 +31,13 @@ import {
   type EntrustStatus,
 } from "@/lib/entrust-store";
 import { Select, categoryTree } from "@/components/shop-form-fields";
+import { RichTextView } from "@/components/rich-text-editor";
+import {
+  DEFAULT_LISTING_RULES,
+  ListingRulesSections,
+  listingRulesOk,
+  type ListingRules,
+} from "@/components/goods-publish";
 
 export type BizType = "sale" | "rent";
 /** 上架记录状态：提交后进入平台审核，通过后上架；驳回后可修改重新提交 */
@@ -52,8 +59,12 @@ type Listing = {
   price: number;
   /** 出租业务的计价周期 */
   period?: "天" | "月";
-  /** 出租业务押金（按单位计） */
+  /** 出租业务押金（按单位计，= 单件原值 × 押金比例） */
   deposit?: number;
+  /** 出租业务单件原值 */
+  originalValue?: number;
+  /** 出租业务押金比例（%），基于所有上架商品原值之和 */
+  depositRatio?: number;
   /** 出租业务最短租期（天） */
   minDays?: number;
   /** 出售业务起订量 */
@@ -1838,6 +1849,8 @@ type ListDraftLine = {
   quantity: string;
   minOrder: string;
   deposit: string;
+  /** 出租：单件原值，押金按所有上架商品原值之和 × 比例计算 */
+  originalValue: string;
 };
 
 function initListLines(items: Goods[], type: BizType) {
@@ -1854,6 +1867,12 @@ function initListLines(items: Goods[], type: BizType) {
           quantity: available > 0 ? String(available) : "",
           minOrder: last?.minOrder !== undefined ? String(last.minOrder) : "",
           deposit: last?.deposit !== undefined ? String(last.deposit) : "",
+          originalValue:
+            last?.originalValue !== undefined
+              ? String(last.originalValue)
+              : last?.marketPrice !== undefined
+                ? String(last.marketPrice)
+                : "",
         } satisfies ListDraftLine,
       ];
     }),
@@ -1898,6 +1917,8 @@ function ListDialog({
   const [payTerm, setPayTerm] = useState<PayTerm>("先款后货");
   const [negotiable, setNegotiable] = useState(false);
   const [lossRule, setLossRule] = useState("");
+  const [depositRatio, setDepositRatio] = useState("30");
+  const [rules, setRules] = useState<ListingRules>(DEFAULT_LISTING_RULES);
 
   const allOn = items.every((g) => lines[g.code].on);
   const toggleAll = () =>
@@ -1916,10 +1937,19 @@ function ListDialog({
       (d.quantity !== "" && Number.isInteger(qty) && qty > 0 && qty <= available);
     const priceOk = !d.on || Number(d.price) > 0;
     const depositOk =
-      !d.on || type === "sale" || (d.deposit !== "" && Number(d.deposit) >= 0);
+      !d.on || type === "sale" || (d.originalValue !== "" && Number(d.originalValue) > 0);
     return { g, d, available, qty, qtyOk, priceOk, depositOk };
   });
   const included = lineState.filter((x) => x.d.on);
+  const ratio = Number(depositRatio);
+  const ratioOk = type === "sale" || (depositRatio !== "" && ratio > 0 && ratio <= 100);
+  const unitDeposit = (d: ListDraftLine) =>
+    Math.round(((Number(d.originalValue) || 0) * (ratio || 0)) / 100 * 100) / 100;
+  const totalOriginal = included.reduce(
+    (s, x) => s + (Number(x.d.originalValue) || 0) * (x.qty || 0),
+    0,
+  );
+  const totalDeposit = Math.round(totalOriginal * (ratio || 0)) / 100;
   const rentOk =
     type === "sale" ||
     (Number(minDays) > 0 && (maxDays === "" || Number(maxDays) >= Number(minDays)));
@@ -1927,7 +1957,9 @@ function ListDialog({
     included.length > 0 &&
     lineState.every((x) => x.qtyOk && x.priceOk && x.depositOk) &&
     Boolean(taxRate) &&
-    rentOk;
+    rentOk &&
+    ratioOk &&
+    listingRulesOk(rules);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
 
   const submit = () => {
@@ -1956,7 +1988,9 @@ function ListDialog({
                 ...common,
                 type,
                 period,
-                deposit: Number(d.deposit),
+                originalValue: Number(d.originalValue),
+                depositRatio: ratio,
+                deposit: unitDeposit(d),
                 minDays: Number(minDays),
                 maxDays: maxDays ? Number(maxDays) : undefined,
                 lossRule: lossRule.trim() || undefined,
@@ -2085,7 +2119,7 @@ function ListDialog({
             <span>市场单价</span>
             <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
             <span>上架数量</span>
-            <span>{type === "sale" ? "起订量" : "押金"}</span>
+            <span>{type === "sale" ? "起订量" : "单件原值"}</span>
           </div>
           {lineState.map(({ g, d, available, qtyOk, priceOk, depositOk }) => (
             <div
@@ -2165,20 +2199,59 @@ function ListDialog({
                   disabled={!d.on}
                 />
               ) : (
-                <DialogInput
-                  label={`${g.spec} 押金`}
-                  type="number"
-                  value={d.deposit}
-                  onChange={(v) => setLine(g.code, { deposit: v })}
-                  placeholder="0.00"
-                  prefix="¥"
-                  invalid={!depositOk}
-                  disabled={!d.on}
-                />
+                <span className="flex flex-col gap-0.5">
+                  <DialogInput
+                    label={`${g.spec} 单件原值`}
+                    type="number"
+                    value={d.originalValue}
+                    onChange={(v) => setLine(g.code, { originalValue: v })}
+                    placeholder="0.00"
+                    prefix="¥"
+                    invalid={!depositOk}
+                    disabled={!d.on}
+                  />
+                  {d.on && Number(d.originalValue) > 0 && ratio > 0 && (
+                    <span className="text-[11px] leading-4 text-muted-foreground tabular-nums">
+                      押金 ¥{unitDeposit(d).toLocaleString()} / {g.unit}
+                    </span>
+                  )}
+                </span>
               )}
             </div>
           ))}
         </div>
+        {type === "rent" && (
+          <div className="mt-2 grid gap-3 rounded border border-border bg-muted/30 px-3 py-2 text-xs sm:grid-cols-3">
+            <DialogField
+              label="押金比例"
+              required
+              hint="按所有上架商品原值之和的比例收取押金"
+            >
+              <DialogInput
+                label="押金比例"
+                type="number"
+                value={depositRatio}
+                onChange={setDepositRatio}
+                placeholder="30"
+                suffix="%"
+                invalid={!ratioOk}
+              />
+            </DialogField>
+            <span className="flex flex-col justify-center gap-0.5">
+              <span className="text-muted-foreground">已选商品原值合计</span>
+              <span className="text-sm font-medium tabular-nums">¥{totalOriginal.toLocaleString()}</span>
+            </span>
+            <span className="flex flex-col justify-center gap-0.5">
+              <span className="text-muted-foreground">对应押金合计</span>
+              <span className="text-sm font-medium tabular-nums text-[#1890ff]">
+                ¥{totalDeposit.toLocaleString()}
+                <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                  = 原值合计 × {ratio || 0}%
+                </span>
+              </span>
+            </span>
+          </div>
+        )}
       </DialogField>
 
       <ListGroup title={type === "sale" ? "出售规则（上架单共用）" : "出租规则（上架单共用）"}>
@@ -2305,6 +2378,10 @@ function ListDialog({
             </div>
           )}
         </div>
+      </ListGroup>
+
+      <ListGroup title="区域禁售与运费（上架单共用）">
+        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact />
       </ListGroup>
     </Modal>
   );
@@ -2434,7 +2511,7 @@ function EditDialog({
     >
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
         <span className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground">商品编码</span>
+          <span className="text-muted-foreground">商品���码</span>
           <span className="font-mono">
             {items.length === 1 ? head.code : `${head.code} 等 ${items.length} 个`}
           </span>
@@ -3782,31 +3859,8 @@ function GoodsDetail({
         })}
       </DetailSection>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <DetailSection title="区域禁售">
-          {head.banAreas === undefined ? (
-            <span className="text-sm text-muted-foreground">未设置</span>
-          ) : head.banAreas.length === 0 ? (
-            <span className="text-sm text-muted-foreground">未启用区域禁售，全国可售</span>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {head.banAreas.map((a) => (
-                <Tag key={a} className="bg-muted text-foreground ring-border">
-                  {a}
-                </Tag>
-              ))}
-            </div>
-          )}
-        </DetailSection>
-        <DetailSection title="运费设置">
-          <span className="text-sm">{head.freight ?? <span className="text-muted-foreground">未设置</span>}</span>
-        </DetailSection>
-      </div>
-
-      <DetailSection title="商品详情">
-        <p className="text-sm leading-6">
-          {head.description ?? <span className="text-muted-foreground">暂无详情描述</span>}
-        </p>
+      <DetailSection title="商品详情" extra="图文详情，区域禁售与运费在上架单中设置">
+        <RichTextView html={head.description} empty="暂无详情描述" />
       </DetailSection>
 
       <DetailSection

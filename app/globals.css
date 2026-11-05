@@ -161,3 +161,29 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* 富文本（店铺简介 / 商品详情）正文样式 */
+.rich-text h3 {
+  @apply mb-1 mt-3 text-base font-semibold first:mt-0;
+}
+.rich-text p {
+  @apply my-1;
+}
+.rich-text ul {
+  @apply my-1 list-disc pl-5;
+}
+.rich-text ol {
+  @apply my-1 list-decimal pl-5;
+}
+.rich-text hr {
+  @apply my-3 border-border;
+}
+.rich-text img {
+  @apply my-2 max-h-72 max-w-full rounded border border-border object-contain;
+}
+.rich-text figure.rt-figure {
+  @apply my-2 flex flex-col items-start gap-1;
+}
+.rich-text figcaption {
+  @apply text-xs text-muted-foreground;
+}

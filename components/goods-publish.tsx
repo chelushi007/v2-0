@@ -25,6 +25,7 @@ import { RegionCascader, Select, Tip, regionTree, type Region } from '@/componen
 import { MaterialPicker } from '@/components/material-picker'
 import { GoodsDetailTable, lineComplete, newGoodsLine, type GoodsLine } from '@/components/goods-detail-table'
 import { type Material } from '@/lib/materials-data'
+import { RichTextEditor } from '@/components/rich-text-editor'
 
 /* ---------- 基础数据 ---------- */
 
@@ -659,21 +660,171 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
   const [lines, setLines] = useState<GoodsLine[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
 
+  const [description, setDescription] = useState('')
+  const [files, setFiles] = useState<Attachment[]>([])
 
-  const [banEnabled, setBanEnabled] = useState(false)
-  const [banAreas, setBanAreas] = useState<BanArea[]>([])
+  const addMaterials = (list: Material[]) => {
+    setLines((prev) => [...prev, ...list.filter((m) => !prev.some((l) => l.material.code === m.code)).map(newGoodsLine)])
+    setPickerOpen(false)
+  }
+
+  const incompleteLines = lines.filter((l) => !lineComplete(l)).length
+  const linesOk = lines.length > 0 && incompleteLines === 0
+  const totalStock = lines.reduce((sum, l) => sum + (Number(l.stock) || 0), 0)
+  const regionOk = Boolean(region.province && region.city && region.district) && address.trim().length > 0
+  const basicOk = name.trim().length > 0 && images > 0 && regionOk
+  const canSubmit = basicOk && linesOk
+
+  const blocker = !basicOk
+    ? !regionOk
+      ? '请选择商品所在地并填写具体地址'
+      : '请完善基本信息（名称、主图）'
+    : lines.length === 0
+      ? '请添加至少一条商品明细'
+      : incompleteLines > 0
+        ? `还有 ${incompleteLines} 条明细未填写库存`
+        : '发布无需平台审核，商品进入「待运营」；之后在商品列表中选择租售方式上架时设置区域禁售与运费，上架审核通过后转为「运营中」'
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ArrowLeft data-icon="inline-start" />
+          返回商品列表
+        </Button>
+        <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground ring-1 ring-inset ring-border">
+          商品编码：保存后系统自动生成
+        </span>
+      </div>
+
+      <PublishFlow />
+
+      {pickerOpen && <MaterialPicker excludeCodes={lines.map((l) => l.material.code)} onConfirm={addMaterials} onClose={() => setPickerOpen(false)} />}
+
+      <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Section title="基本信息">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label="商品名称" required span>
+                <TextInput value={name} onChange={setName} placeholder="请输入商品名称，如：建筑模板 915×1830×15mm 覆膜板，不超过 60 字" />
+              </Field>
+              <Field label="所属店铺" required>
+                <Select label="所属店铺" placeholder="请选择店铺" value={shop} options={SHOPS} onChange={setShop} />
+              </Field>
+              <Field label="商品所在地" required span hint="省 / 市 / 区县 + 具体地址，用于上架时计算运费与买方筛选">
+                <RegionCascader value={region} onChange={setRegion} detail={address} onDetailChange={setAddress} />
+              </Field>
+              <Field label="商品图片" required span>
+                <GoodsImages count={images} onChange={setImages} />
+              </Field>
+            </div>
+          </Section>
+
+          <Section
+            title="商品明细"
+            extra={
+              <span className="text-xs text-muted-foreground">
+                {lines.length > 0 ? `${lines.length} 个规格 · 总库存 ${totalStock.toLocaleString('zh-CN')}` : '同品类可添加多个规格型号'}
+              </span>
+            }
+          >
+            <GoodsDetailTable lines={lines} onChange={setLines} onAdd={() => setPickerOpen(true)} />
+          </Section>
+
+          <Section title="商品详情">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label="图文详情" span hint="支持加粗、标题、列表与插图，介绍材质、工艺、适用场景、交付方式等">
+                <RichTextEditor
+                  value={description}
+                  onChange={setDescription}
+                  placeholder="介绍材质、工艺、适用场景、交付方式等，可插入实物图、检测报告截图"
+                  minHeight={220}
+                  maxLength={2000}
+                />
+              </Field>
+              <Field label="资质附件" span hint="上架审核时平台将核验合格证或检测报告，建议发布时一并上传">
+                <Attachments files={files} onChange={setFiles} />
+              </Field>
+            </div>
+          </Section>
+        </div>
+      </div>
+
+      <div className="sticky bottom-0 flex flex-col items-center gap-3 rounded-md border border-border bg-card px-5 py-4 text-center">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button className="bg-[#1890ff] hover:bg-[#1890ff]/90" disabled={!canSubmit} onClick={onSubmitted}>
+            发布商品
+          </Button>
+          <Button variant="outline">保存草稿</Button>
+          <Button variant="ghost" onClick={onBack}>
+            取消
+          </Button>
+        </div>
+        <p className={cn('text-xs', canSubmit ? 'text-muted-foreground' : 'text-amber-700')}>{blocker}</p>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- 上架规则：区域禁售 + 运费设置（上架弹窗使用） ---------- */
+
+export type ListingRules = { banEnabled: boolean; banAreas: BanArea[]; freight: FreightRule }
+
+export const DEFAULT_LISTING_RULES: ListingRules = { banEnabled: false, banAreas: [], freight: FREIGHT_TEMPLATES[0].rule }
+
+export function listingRulesOk(r: ListingRules) {
+  const num = (v: string) => (v === '' ? NaN : Number(v))
+  const f = r.freight
+  const freightOk =
+    f.mode === '包邮' ||
+    f.mode === '到付' ||
+    (f.mode === '固定运费' && num(f.base) >= 0) ||
+    (f.mode === '按距离计费' && num(f.base) >= 0 && num(f.perKm) > 0) ||
+    (f.mode === '按数量计费' && num(f.firstQty) > 0 && num(f.base) >= 0 && num(f.addQty) > 0 && num(f.addFee) >= 0)
+  return freightOk && (!r.banEnabled || r.banAreas.length > 0)
+}
+
+export function listingRulesSummary(r: ListingRules) {
+  const ban = r.banEnabled && r.banAreas.length > 0 ? `禁售 ${r.banAreas.length} 个地区` : '全国可售'
+  const f = r.freight
+  const freight =
+    f.mode === '固定运费'
+      ? `固定运费 ¥${fmt(f.base)}/单`
+      : f.mode === '按数量计费'
+        ? `按数量计费 首 ${f.firstQty || 0} 件 ¥${fmt(f.base)}`
+        : f.mode === '按距离计费'
+          ? `按距离计费 起步 ¥${fmt(f.base)}`
+          : f.mode
+  return `${ban} · ${freight}`
+}
+
+export function ListingRulesSections({
+  value,
+  onChange,
+  unitLabel = '件',
+  regionLabel,
+  compact,
+}: {
+  value: ListingRules
+  onChange: (next: ListingRules) => void
+  unitLabel?: string
+  regionLabel?: string
+  compact?: boolean
+}) {
+  const { banEnabled, banAreas, freight } = value
+  const setBanEnabled = (v: boolean) => onChange({ ...value, banEnabled: v })
+  const setBanAreas = (updater: BanArea[] | ((l: BanArea[]) => BanArea[])) =>
+    onChange({ ...value, banAreas: typeof updater === 'function' ? updater(value.banAreas) : updater })
+  const setFreight = (f: FreightRule) => onChange({ ...value, freight: f })
+
   const [banSource, setBanSource] = useState<string | null>(null)
   const [banPick, setBanPick] = useState<{ province: string; city: string }>({ province: '', city: '' })
   const [banTemplates, setBanTemplates] = useState<BanTemplate[]>(INITIAL_BAN_TEMPLATES)
   const [banTemplateId, setBanTemplateId] = useState('')
   const [banManagerOpen, setBanManagerOpen] = useState(false)
-
   const [freightTemplate, setFreightTemplate] = useState(FREIGHT_TEMPLATES[0].name)
-  const [freight, setFreight] = useState<FreightRule>(FREIGHT_TEMPLATES[0].rule)
 
-  const [description, setDescription] = useState('')
-  const [files, setFiles] = useState<Attachment[]>([])
-  const [agreed, setAgreed] = useState(false)
+  const Wrap = compact ? CompactSection : Section
 
   const applyBanTemplate = (id: string) => {
     setBanTemplateId(id)
@@ -702,64 +853,11 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
     const t = FREIGHT_TEMPLATES.find((x) => x.name === name)
     if (t) setFreight(t.rule)
   }
-  const updateFreight = (patch: Partial<FreightRule>) => setFreight((f) => ({ ...f, ...patch }))
+  const updateFreight = (patch: Partial<FreightRule>) => setFreight({ ...freight, ...patch })
   const num = (v: string) => (v === '' ? NaN : Number(v))
-
-  const addMaterials = (list: Material[]) => {
-    setLines((prev) => [...prev, ...list.filter((m) => !prev.some((l) => l.material.code === m.code)).map(newGoodsLine)])
-    setPickerOpen(false)
-  }
-
-  const unitLabel = lines[0]?.material.unit ?? '单位'
-  const incompleteLines = lines.filter((l) => !lineComplete(l)).length
-  const linesOk = lines.length > 0 && incompleteLines === 0
-  const totalStock = lines.reduce((sum, l) => sum + (Number(l.stock) || 0), 0)
-  const regionOk = Boolean(region.province && region.city && region.district) && address.trim().length > 0
-  const basicOk = name.trim().length > 0 && images > 0 && regionOk
-  const freightOk =
-    freight.mode === '包邮' ||
-    freight.mode === '到付' ||
-    (freight.mode === '固定运费' && num(freight.base) >= 0) ||
-    (freight.mode === '按距离计费' && num(freight.base) >= 0 && num(freight.perKm) > 0) ||
-    (freight.mode === '按数量计费' &&
-      num(freight.firstQty) > 0 &&
-      num(freight.base) >= 0 &&
-      num(freight.addQty) > 0 &&
-      num(freight.addFee) >= 0)
-  const canSubmit = agreed && basicOk && linesOk && freightOk
-
-  const blocker = !basicOk
-    ? !regionOk
-      ? '请选择商品所在地并填写具体地址'
-      : '请完善基本信息（名称、主图）'
-    : lines.length === 0
-      ? '请添加至少一条商品明细'
-      : incompleteLines > 0
-        ? `还有 ${incompleteLines} 条明细未填写库存`
-        : !freightOk
-          ? '请完善运费设置'
-          : !agreed
-            ? '勾选同意商品发布规范后方可提交'
-            : '发布无需平台审核，商品进入「待运营」；之后可在商品列表中选择租售方式上架，上架审核通过后转为「运营中」'
-
-  const regionLabel = [region.province, region.city, region.district].filter(Boolean).join(' / ')
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          <ArrowLeft data-icon="inline-start" />
-          返回商品列表
-        </Button>
-        <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground ring-1 ring-inset ring-border">
-          商品编码：保存后系统自动生成
-        </span>
-      </div>
-
-      <PublishFlow />
-
-      {pickerOpen && <MaterialPicker excludeCodes={lines.map((l) => l.material.code)} onConfirm={addMaterials} onClose={() => setPickerOpen(false)} />}
-
       {banManagerOpen && (
         <BanTemplateManager
           templates={banTemplates}
@@ -777,37 +875,7 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
         />
       )}
 
-      <div className="flex flex-col gap-4">
-        <div className="flex min-w-0 flex-col gap-4">
-          <Section title="基本信息">
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field label="商品名称" required span>
-                <TextInput value={name} onChange={setName} placeholder="请输入商品名称，如：建筑模板 915×1830×15mm 覆膜板，不超过 60 字" />
-              </Field>
-              <Field label="所属店铺" required>
-                <Select label="所属店铺" placeholder="请选择店铺" value={shop} options={SHOPS} onChange={setShop} />
-              </Field>
-              <Field label="商品所在地" required span hint="省 / 市 / 区县 + 具体地址，用于计算运费与买方筛选">
-                <RegionCascader value={region} onChange={setRegion} detail={address} onDetailChange={setAddress} />
-              </Field>
-              <Field label="商品图片" required span>
-                <GoodsImages count={images} onChange={setImages} />
-              </Field>
-            </div>
-          </Section>
-
-          <Section
-            title="商品明细"
-            extra={
-              <span className="text-xs text-muted-foreground">
-                {lines.length > 0 ? `${lines.length} 个规格 · 总库存 ${totalStock.toLocaleString('zh-CN')}` : '同品类可添加多个规格型号'}
-              </span>
-            }
-          >
-            <GoodsDetailTable lines={lines} onChange={setLines} onAdd={() => setPickerOpen(true)} />
-          </Section>
-
-          <Section
+          <Wrap
             title="区域禁售"
             extra={
               <button type="button" onClick={() => setBanManagerOpen(true)} className="text-xs text-[#1890ff] hover:underline">
@@ -928,9 +996,9 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
                 </>
               )}
             </div>
-          </Section>
+          </Wrap>
 
-          <Section
+          <Wrap
             title="运费设置"
             extra={
               <button type="button" className="text-xs text-[#1890ff] hover:underline">
@@ -1019,49 +1087,21 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
                 </Tip>
               )}
             </div>
-          </Section>
-
-          <Section title="商品详情">
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field label="商品描述" span>
-                <TextArea
-                  value={description}
-                  onChange={setDescription}
-                  placeholder="介绍材质、工艺、适用场景、交付方式等，不超过 2000 字"
-                />
-              </Field>
-              <Field label="资质附件" span hint="上架审核时平台将核验合格证或检测报告，建议发布时一并上传">
-                <Attachments files={files} onChange={setFiles} />
-              </Field>
-            </div>
-          </Section>
-        </div>
-
-      </div>
-
-      <div className="sticky bottom-0 flex flex-col items-center gap-3 rounded-md border border-border bg-card px-5 py-4 text-center">
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="size-4 accent-[#1890ff]" />
-          <span>
-            请阅读并同意
-            <button type="button" className="mx-0.5 text-[#1890ff] hover:underline">
-              《租售商品发布规范》
-            </button>
-            后提交
-          </span>
-        </label>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button className="bg-[#1890ff] hover:bg-[#1890ff]/90" disabled={!canSubmit} onClick={onSubmitted}>
-            发布商品
-          </Button>
-          <Button variant="outline">保存草稿</Button>
-          <Button variant="ghost" onClick={onBack}>
-            取消
-          </Button>
-        </div>
-        <p className={cn('text-xs', canSubmit ? 'text-muted-foreground' : 'text-amber-700')}>{blocker}</p>
-      </div>
+          </Wrap>
     </div>
+  )
+}
+
+/** 弹窗内使用的紧凑分组：标题行 + 内容，无卡片边框 */
+function CompactSection({ title, extra, children }: { title: string; extra?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3 border-t border-border pt-3 first:border-0 first:pt-0">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {extra}
+      </div>
+      {children}
+    </section>
   )
 }
 
