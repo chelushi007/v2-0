@@ -3031,102 +3031,113 @@ function EntrustTable({
         <span>受理情况</span>
         <span>操作</span>
       </div>
-      {records.map((r) => {
+      {records.flatMap((r) => {
         const meta = entrustStatusMeta[r.status];
         const total = r.lines.reduce((s, l) => s + l.quantity, 0);
         const multi = r.lines.length > 1;
-        return (
-          <div
-            key={r.id}
-            className="grid items-start gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
-            style={{ gridTemplateColumns: entrustColumns }}
-          >
-            <span className="font-mono text-xs text-muted-foreground">
-              {r.id}
-            </span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {r.createdAt}
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate" title={r.provider}>
-                {r.provider}
-              </span>
-              {r.providerShop && (
-                <span
-                  className="truncate text-xs text-muted-foreground"
-                  title={`受理店铺：${r.providerShop}`}
-                >
-                  受理店铺：{r.providerShop}
-                </span>
+        const feeText = r.acceptedFeeMode
+          ? `${feeModeMeta[r.acceptedFeeMode].short} · ${
+              r.acceptedFeeMode === "markup"
+                ? `≤ ${r.markupLimit ?? 0}%`
+                : `${r.serviceFeeRate ?? 0}%`
+            }`
+          : feeTermsText(r);
+        const feeTitle = r.acceptedFeeMode
+          ? `服务商已选：${feeModeMeta[r.acceptedFeeMode].short}`
+          : feeTermsText(r);
+        // 同一张委托单含出售 + 出租时按委托方式拆成两行：单号 / 日期 / 服务商 / 受理情况 / 操作只在首行显示，价格列只显示该方式的委托价
+        return r.types.map((t, idx) => {
+          const first = idx === 0;
+          const last = idx === r.types.length - 1;
+          return (
+            <div
+              key={`${r.id}-${t}`}
+              className={cn(
+                "grid items-start gap-3 px-3 py-2 text-sm",
+                last ? "border-b border-border last:border-0" : "border-b border-dashed border-border/70",
               )}
-            </span>
-            <span className="flex flex-col items-start gap-1">
-              <span className="flex flex-wrap gap-1">
-                {r.types.map((t) => (
-                  <Tag key={t} className={bizMeta[t].className}>
-                    {bizMeta[t].label}
-                  </Tag>
-                ))}
+              style={{ gridTemplateColumns: entrustColumns }}
+            >
+              <span className="font-mono text-xs text-muted-foreground">
+                {first ? r.id : <span className="sr-only">{r.id}</span>}
               </span>
-              <span
-                className="text-[11px] leading-4 text-muted-foreground"
-                title={
-                  r.acceptedFeeMode
-                    ? `服务商已选：${feeModeMeta[r.acceptedFeeMode].short}`
-                    : feeTermsText(r)
-                }
-              >
-                {r.acceptedFeeMode
-                  ? `${feeModeMeta[r.acceptedFeeMode].short} · ${
-                      r.acceptedFeeMode === "markup"
-                        ? `≤ ${r.markupLimit ?? 0}%`
-                        : `${r.serviceFeeRate ?? 0}%`
-                    }`
-                  : feeTermsText(r)}
+              <span className="font-mono text-xs text-muted-foreground">
+                {first && r.createdAt}
               </span>
-            </span>
-            <span className="flex flex-col text-xs leading-5 tabular-nums">
-              <span className="text-sm">
-                {total.toLocaleString()} {unit}
+              <span className="flex min-w-0 flex-col">
+                {first && (
+                  <>
+                    <span className="truncate" title={r.provider}>
+                      {r.provider}
+                    </span>
+                    {r.providerShop && (
+                      <span
+                        className="truncate text-xs text-muted-foreground"
+                        title={`受理店铺：${r.providerShop}`}
+                      >
+                        受理店铺：{r.providerShop}
+                      </span>
+                    )}
+                  </>
+                )}
               </span>
-              {multi &&
-                r.lines.map((l) => (
-                  <span key={l.code} className="text-muted-foreground">
-                    {l.spec}：{l.quantity.toLocaleString()}
+              <span className="flex flex-col items-start gap-1">
+                <Tag className={bizMeta[t].className}>{bizMeta[t].label}</Tag>
+                <span className="text-[11px] leading-4 text-muted-foreground" title={feeTitle}>
+                  {feeText}
+                </span>
+              </span>
+              <span className="flex flex-col text-xs leading-5 tabular-nums">
+                <span className="text-sm">
+                  {total.toLocaleString()} {unit}
+                </span>
+                {multi &&
+                  r.lines.map((l) => (
+                    <span key={l.code} className="text-muted-foreground">
+                      {l.spec}：{l.quantity.toLocaleString()}
+                    </span>
+                  ))}
+              </span>
+              <span className="flex flex-col text-xs leading-5 tabular-nums">
+                {r.lines.map((l) => (
+                  <span key={l.code} className="truncate">
+                    {multi && (
+                      <span className="text-muted-foreground">{l.spec}：</span>
+                    )}
+                    {fmtLinePrice(l, unit, [t])}
                   </span>
                 ))}
-            </span>
-            <span className="flex flex-col text-xs leading-5 tabular-nums">
-              {r.lines.map((l) => (
-                <span key={l.code} className="truncate">
-                  {multi && (
-                    <span className="text-muted-foreground">{l.spec}：</span>
-                  )}
-                  {fmtLinePrice(l, unit, r.types)}
-                </span>
-              ))}
-            </span>
-            <span className="flex flex-col items-start gap-1">
-              <Tag className={meta.className}>{meta.label}</Tag>
-              {r.status === "returned" && r.statusNote && (
-                <span
-                  className="line-clamp-2 text-[11px] leading-4 text-muted-foreground"
-                  title={r.statusNote}
-                >
-                  {r.statusNote}
-                </span>
-              )}
-            </span>
-            <span className="flex items-center gap-3">
-              <ActionLink>详情</ActionLink>
-              {r.status === "pending" && (
-                <ActionLink tone="danger" onClick={() => onCancel(r.id)}>
-                  撤回
-                </ActionLink>
-              )}
-            </span>
-          </div>
-        );
+              </span>
+              <span className="flex flex-col items-start gap-1">
+                {first && (
+                  <>
+                    <Tag className={meta.className}>{meta.label}</Tag>
+                    {r.status === "returned" && r.statusNote && (
+                      <span
+                        className="line-clamp-2 text-[11px] leading-4 text-muted-foreground"
+                        title={r.statusNote}
+                      >
+                        {r.statusNote}
+                      </span>
+                    )}
+                  </>
+                )}
+              </span>
+              <span className="flex items-center gap-3">
+                {first && (
+                  <>
+                    <ActionLink>详情</ActionLink>
+                    {r.status === "pending" && (
+                      <ActionLink tone="danger" onClick={() => onCancel(r.id)}>
+                        撤回
+                      </ActionLink>
+                    )}
+                  </>
+                )}
+              </span>
+            </div>
+          );
+        });
       })}
     </div>
   );
