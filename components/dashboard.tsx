@@ -10,6 +10,7 @@ import {
   FileText,
   Plus,
   Receipt,
+  ShoppingBag,
   Store,
   Wallet,
 } from "lucide-react";
@@ -54,7 +55,7 @@ const QUICK_ACTIONS: Record<OrderRole, { label: string; target: string; icon: ty
   ],
   buyer: [
     { label: "租赁订单", target: "buyer-orders-rent", icon: CalendarClock, primary: true },
-    { label: "合同管理", target: "buyer-contract", icon: FileText },
+    { label: "销售订单", target: "buyer-orders-sale", icon: ShoppingBag },
     { label: "结算单", target: "buyer-settle-bill", icon: Receipt },
   ],
   provider: [
