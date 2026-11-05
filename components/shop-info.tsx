@@ -222,7 +222,7 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '闵行区' },
     detailAddress: '莘庄工业区春光路 99 号',
     intro: '活动板房、围挡、临时用房等临建设施租赁。',
-    businessHours: '周一至周日 08:30 - 18:00',
+    businessHours: '周��至周日 08:30 - 18:00',
     hasLogo: true,
     createdAt: '2024-05-10 16:40',
     updatedAt: '2024-10-28 15:30',
@@ -731,29 +731,60 @@ function Field({
   )
 }
 
-function Input({ placeholder, value }: { placeholder?: string; value?: string }) {
+const FIELD_CLASS =
+  'w-full rounded border border-border bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-xs placeholder:text-muted-foreground/60 focus:border-[#1890ff] focus:ring-2 focus:ring-[#1890ff]/20'
+
+function Input({
+  placeholder,
+  value,
+  onChange,
+  maxLength,
+  type = 'text',
+}: {
+  placeholder?: string
+  value: string
+  onChange: (v: string) => void
+  maxLength?: number
+  type?: 'text' | 'tel' | 'email'
+}) {
   return (
-    <span
-      className={cn(
-        'flex h-9 items-center rounded border border-border bg-background px-3',
-        value ? 'text-foreground' : 'text-xs text-muted-foreground/60',
-      )}
-    >
-      {value ?? placeholder}
-    </span>
+    <input
+      type={type}
+      value={value}
+      maxLength={maxLength}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn(FIELD_CLASS, 'h-9')}
+    />
   )
 }
 
-function Textarea({ placeholder, value }: { placeholder?: string; value?: string }) {
+function Textarea({
+  placeholder,
+  value,
+  onChange,
+  maxLength,
+}: {
+  placeholder?: string
+  value: string
+  onChange: (v: string) => void
+  maxLength?: number
+}) {
   return (
-    <span
-      className={cn(
-        'flex min-h-24 items-start rounded border border-border bg-background px-3 py-2 leading-relaxed',
-        value ? 'text-foreground' : 'text-xs text-muted-foreground/60',
+    <div className="relative">
+      <textarea
+        value={value}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(FIELD_CLASS, 'min-h-24 resize-y py-2 leading-relaxed')}
+      />
+      {maxLength && (
+        <span className="pointer-events-none absolute bottom-2 right-3 text-xs text-muted-foreground tabular-nums">
+          {value.length}/{maxLength}
+        </span>
       )}
-    >
-      {value ?? placeholder}
-    </span>
+    </div>
   )
 }
 
@@ -782,13 +813,19 @@ function ShopForm({
   backLabel?: string
 }) {
   const isEdit = Boolean(shop)
+  const [name, setName] = useState(shop?.name ?? '')
+  const [businessHours, setBusinessHours] = useState(shop?.businessHours ?? '')
+  const [intro, setIntro] = useState(shop?.intro ?? '')
+  const [contact, setContact] = useState(shop?.contact ?? '')
+  const [phone, setPhone] = useState(shop?.phone ?? '')
+  const [email, setEmail] = useState(shop?.email ?? '')
   const [categories, setCategories] = useState<string[]>(shop?.categories ?? [])
   const [region, setRegion] = useState<Region>(shop?.region ?? { province: '', city: '', district: '' })
   const [detailAddress, setDetailAddress] = useState(shop?.detailAddress ?? '')
   const [hasLogo, setHasLogo] = useState(shop?.hasLogo ?? false)
   const [agreed, setAgreed] = useState(isEdit)
 
-  const canPublish = agreed && categories.length > 0
+  const canPublish = agreed && categories.length > 0 && name.trim() !== '' && contact.trim() !== '' && phone.trim() !== ''
 
   return (
     <div className="flex flex-col gap-4">
@@ -803,10 +840,10 @@ function ShopForm({
       <Section title="基本信息">
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="店铺名称" required>
-            <Input placeholder="请输入店铺名称，不超过 30 个字" value={shop?.name} />
+            <Input placeholder="请输入店铺名称，不超过 30 个字" value={name} onChange={setName} maxLength={30} />
           </Field>
           <Field label="营业时间">
-            <Input placeholder="例如：周一至周五 09:00 - 18:00" value={shop?.businessHours} />
+            <Input placeholder="例如：周一至周五 09:00 - 18:00" value={businessHours} onChange={setBusinessHours} />
           </Field>
           <Field label="主营类目" required span hint={`最多选择 ${MAX_CATEGORIES} 个类目，首个类目将作为店铺主类目展示`}>
             <CategoryPicker value={categories} onChange={setCategories} />
@@ -823,7 +860,7 @@ function ShopForm({
             <LogoUploader hasLogo={hasLogo} onToggle={() => setHasLogo((v) => !v)} />
           </Field>
           <Field label="店铺简介" span>
-            <Textarea placeholder="介绍店铺的经营范围、服务特色等，不超过 200 字" value={shop?.intro} />
+            <Textarea placeholder="介绍店铺的经营范围、服务特色等，不超过 200 字" value={intro} onChange={setIntro} maxLength={200} />
           </Field>
         </div>
       </Section>
@@ -831,13 +868,13 @@ function ShopForm({
       <Section title="联系人信息">
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="联系人" required>
-            <Input placeholder="请输入联系人姓名" value={shop?.contact} />
+            <Input placeholder="请输入联系人姓名" value={contact} onChange={setContact} maxLength={20} />
           </Field>
           <Field label="联系人电话" required>
-            <Input placeholder="请输入手机号" value={shop?.phone} />
+            <Input type="tel" placeholder="请输入手机号" value={phone} onChange={setPhone} maxLength={11} />
           </Field>
           <Field label="联系邮箱" hint="用于接收订单、对账等通知">
-            <Input placeholder="请输入联系邮箱（选填）" value={shop?.email} />
+            <Input type="email" placeholder="请输入联系邮箱（选填）" value={email} onChange={setEmail} />
           </Field>
         </div>
       </Section>

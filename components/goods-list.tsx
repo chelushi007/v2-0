@@ -22,6 +22,7 @@ import {
   feeModeMeta,
   feeTermsText,
   nextEntrustId,
+  entrustNoFor,
   removeEntrust,
   useEntrusts,
   type EntrustFeeMode,
@@ -2099,7 +2100,6 @@ function ListDialog({
                 type="checkbox"
                 aria-label={`上架 ${g.spec}`}
                 checked={d.on}
-                disabled={available <= 0}
                 onChange={(e) => setLine(g.code, { on: e.target.checked })}
                 className="accent-[#1890ff]"
               />
@@ -2114,8 +2114,15 @@ function ListDialog({
               <span className="text-xs tabular-nums">
                 {g.stock.toLocaleString()} {g.unit}
               </span>
-              <span className="text-xs tabular-nums text-muted-foreground">
+              <span
+                className={cn(
+                  "flex flex-col text-xs leading-4 tabular-nums",
+                  available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground",
+                )}
+                title={available <= 0 ? "库存已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
+              >
                 {available.toLocaleString()} {g.unit}
+                {available <= 0 && <span className="text-[11px]">已被上架单占用</span>}
               </span>
               <DialogInput
                 label={`${g.spec} 市场单价`}
@@ -3025,102 +3032,96 @@ function EntrustTable({
         <span>受理情况</span>
         <span>操作</span>
       </div>
-      {records.map((r) => {
+      {records.flatMap((r) => {
         const meta = entrustStatusMeta[r.status];
         const total = r.lines.reduce((s, l) => s + l.quantity, 0);
         const multi = r.lines.length > 1;
-        return (
-          <div
-            key={r.id}
-            className="grid items-start gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
-            style={{ gridTemplateColumns: entrustColumns }}
-          >
-            <span className="font-mono text-xs text-muted-foreground">
-              {r.id}
-            </span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {r.createdAt}
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate" title={r.provider}>
-                {r.provider}
+        const feeText = r.acceptedFeeMode
+          ? `${feeModeMeta[r.acceptedFeeMode].short} · ${
+              r.acceptedFeeMode === "markup"
+                ? `≤ ${r.markupLimit ?? 0}%`
+                : `${r.serviceFeeRate ?? 0}%`
+            }`
+          : feeTermsText(r);
+        const feeTitle = r.acceptedFeeMode
+          ? `服务商已选：${feeModeMeta[r.acceptedFeeMode].short}`
+          : feeTermsText(r);
+        // 同一次委托含出售 + 出租时按委托方式拆成两张单：各自独立单号（-S 出售 / -R 出租），价格列只显示该方式的委托价
+        return r.types.map((t) => {
+          return (
+            <div
+              key={`${r.id}-${t}`}
+              className="grid items-start gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
+              style={{ gridTemplateColumns: entrustColumns }}
+            >
+              <span className="font-mono text-xs text-muted-foreground">
+                {entrustNoFor(r, t)}
               </span>
-              {r.providerShop && (
-                <span
-                  className="truncate text-xs text-muted-foreground"
-                  title={`受理店铺：${r.providerShop}`}
-                >
-                  受理店铺：{r.providerShop}
+              <span className="font-mono text-xs text-muted-foreground">
+                {r.createdAt}
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate" title={r.provider}>
+                  {r.provider}
                 </span>
-              )}
-            </span>
-            <span className="flex flex-col items-start gap-1">
-              <span className="flex flex-wrap gap-1">
-                {r.types.map((t) => (
-                  <Tag key={t} className={bizMeta[t].className}>
-                    {bizMeta[t].label}
-                  </Tag>
-                ))}
+                {r.providerShop && (
+                  <span
+                    className="truncate text-xs text-muted-foreground"
+                    title={`受理店铺：${r.providerShop}`}
+                  >
+                    受理店铺：{r.providerShop}
+                  </span>
+                )}
               </span>
-              <span
-                className="text-[11px] leading-4 text-muted-foreground"
-                title={
-                  r.acceptedFeeMode
-                    ? `服务商已选：${feeModeMeta[r.acceptedFeeMode].short}`
-                    : feeTermsText(r)
-                }
-              >
-                {r.acceptedFeeMode
-                  ? `${feeModeMeta[r.acceptedFeeMode].short} · ${
-                      r.acceptedFeeMode === "markup"
-                        ? `≤ ${r.markupLimit ?? 0}%`
-                        : `${r.serviceFeeRate ?? 0}%`
-                    }`
-                  : feeTermsText(r)}
+              <span className="flex flex-col items-start gap-1">
+                <Tag className={bizMeta[t].className}>{bizMeta[t].label}</Tag>
+                <span className="text-[11px] leading-4 text-muted-foreground" title={feeTitle}>
+                  {feeText}
+                </span>
               </span>
-            </span>
-            <span className="flex flex-col text-xs leading-5 tabular-nums">
-              <span className="text-sm">
-                {total.toLocaleString()} {unit}
+              <span className="flex flex-col text-xs leading-5 tabular-nums">
+                <span className="text-sm">
+                  {total.toLocaleString()} {unit}
+                </span>
+                {multi &&
+                  r.lines.map((l) => (
+                    <span key={l.code} className="text-muted-foreground">
+                      {l.spec}：{l.quantity.toLocaleString()}
+                    </span>
+                  ))}
               </span>
-              {multi &&
-                r.lines.map((l) => (
-                  <span key={l.code} className="text-muted-foreground">
-                    {l.spec}：{l.quantity.toLocaleString()}
+              <span className="flex flex-col text-xs leading-5 tabular-nums">
+                {r.lines.map((l) => (
+                  <span key={l.code} className="truncate">
+                    {multi && (
+                      <span className="text-muted-foreground">{l.spec}：</span>
+                    )}
+                    {fmtLinePrice(l, unit, [t])}
                   </span>
                 ))}
-            </span>
-            <span className="flex flex-col text-xs leading-5 tabular-nums">
-              {r.lines.map((l) => (
-                <span key={l.code} className="truncate">
-                  {multi && (
-                    <span className="text-muted-foreground">{l.spec}：</span>
-                  )}
-                  {fmtLinePrice(l, unit, r.types)}
-                </span>
-              ))}
-            </span>
-            <span className="flex flex-col items-start gap-1">
-              <Tag className={meta.className}>{meta.label}</Tag>
-              {r.status === "returned" && r.statusNote && (
-                <span
-                  className="line-clamp-2 text-[11px] leading-4 text-muted-foreground"
-                  title={r.statusNote}
-                >
-                  {r.statusNote}
-                </span>
-              )}
-            </span>
-            <span className="flex items-center gap-3">
-              <ActionLink>详情</ActionLink>
-              {r.status === "pending" && (
-                <ActionLink tone="danger" onClick={() => onCancel(r.id)}>
-                  撤回
-                </ActionLink>
-              )}
-            </span>
-          </div>
-        );
+              </span>
+              <span className="flex flex-col items-start gap-1">
+                <Tag className={meta.className}>{meta.label}</Tag>
+                {r.status === "returned" && r.statusNote && (
+                  <span
+                    className="line-clamp-2 text-[11px] leading-4 text-muted-foreground"
+                    title={r.statusNote}
+                  >
+                    {r.statusNote}
+                  </span>
+                )}
+              </span>
+              <span className="flex items-center gap-3">
+                <ActionLink>详情</ActionLink>
+                {r.status === "pending" && (
+                  <ActionLink tone="danger" onClick={() => onCancel(r.id)}>
+                    撤回
+                  </ActionLink>
+                )}
+              </span>
+            </div>
+          );
+        });
       })}
     </div>
   );

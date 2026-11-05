@@ -187,6 +187,12 @@ export function nextEntrustId() {
   return `W${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(seq)}`;
 }
 
+/** 同一次委托同时含出售 + 出租时，按委托方式拆成两张单，单号加后缀区分：-S 出售、-R 出租 */
+export function entrustNoFor(r: Pick<EntrustRecord, "id" | "types">, type: EntrustBizType) {
+  if (r.types.length <= 1) return r.id;
+  return `${r.id}-${type === "sale" ? "S" : "R"}`;
+}
+
 export function entrustStatusLabel(s: EntrustStatus) {
   return s === "pending" ? "待受理" : s === "accepted" ? "已受理" : "已退回";
 }

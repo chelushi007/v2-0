@@ -11,10 +11,8 @@ import { findPath, menuTree, workspaceMenu, type RoleId } from '@/lib/menu'
 
 type View = 'portal' | 'entry' | 'workbench'
 
-const views: { id: View; label: string }[] = [
-  { id: 'portal', label: '门户首页' },
-  { id: 'entry', label: '工作台入口选择' },
-]
+// 「工作台入口选择」页暂不对外展示，仅保留 EntryPage 组件与 view 类型以便后续恢复
+const views: { id: View; label: string }[] = [{ id: 'portal', label: '门户首页' }]
 
 export function PrototypeShell() {
   const [view, setView] = useState<View>('workbench')
@@ -105,7 +103,7 @@ export function PrototypeShell() {
 
       {view === 'portal' && (
         <PortalPage
-          onEnter={() => setView('entry')}
+          onEnter={() => (role === 'ops' ? enterWorkbench('seller') : setView('workbench'))}
           onOpenWorkbench={(nextRole, menuId) => {
             enterWorkbench(nextRole)
             navigate(menuId)
