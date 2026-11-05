@@ -8,6 +8,8 @@ import { RentDetailPage, type RentDetailTab } from "@/components/rent-order-deta
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
+import { SaleConfirmPaidPage } from "@/components/sale-confirm-paid-page";
+import { invoiceProfileOf } from "@/lib/invoice-profiles";
 import { VoucherPreview } from "@/components/payment-voucher";
 import {
   ProviderSettlePage,
@@ -1512,7 +1514,7 @@ function RentOrders({
             };
             const shortage = pageRow.quantity - v.receivedQty;
             const detail = [
-              `${v.mode} · ${v.warehouse} · 清点人 ${v.checker}`,
+              `收回日期 ${v.returnDate}`,
               `实收 ${v.receivedQty.toLocaleString()} ${pageRow.goods.unit}${
                 shortage > 0 ? `（缺 ${shortage.toLocaleString()}）` : ""
               }`,
@@ -2291,9 +2293,17 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         group: "支付",
         label: "开票",
         title: "开具发票",
+        intro: (
+          <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
+            已按购买方「{o.buyer}」在平台登记的开票信息自动带出抬头、税号、开户行与收票邮箱，如有变更可直接修改。
+          </p>
+        ),
         fields: [
-          { key: "title", label: "发票抬头", required: true, initial: o.buyer },
-          { key: "taxNo", label: "纳税人识别号", required: true },
+          { key: "title", label: "发票抬头", required: true, initial: invoiceProfileOf(o.buyer).title },
+          { key: "taxNo", label: "纳税人识别号", required: true, initial: invoiceProfileOf(o.buyer).taxId },
+          { key: "bankInfo", label: "开户行及账号", initial: invoiceProfileOf(o.buyer).bank },
+          { key: "address", label: "地址电话", initial: invoiceProfileOf(o.buyer).address },
+          { key: "email", label: "收票邮箱", initial: invoiceProfileOf(o.buyer).email },
           {
             key: "amount",
             label: "开票金额",
@@ -2403,6 +2413,11 @@ function SaleOrders({
     : undefined;
   const [shipId, setShipId] = useState<string | null>(null);
   const shipRow = shipId ? rows.find((o) => o.id === shipId) : undefined;
+  /** 商家确认收款：以当前页打开，核对买方付款登记后确认 */
+  const [confirmPaidId, setConfirmPaidId] = useState<string | null>(null);
+  const confirmPaidRow = confirmPaidId
+    ? rows.find((o) => o.id === confirmPaidId)
+    : undefined;
   /** 打开详情时默认定位的页签：售后操作入口直达「售后管理」 */
   const [detailTab, setDetailTab] = useState<SaleDetailTab>("订单商品");
   /** 服务商本地操作页：确认商家发起的结算单 / 支付商家货款 */
@@ -2697,7 +2712,9 @@ function SaleOrders({
             if (a.id === "statement" && role !== "buyer")
               return setReconcileId(o.id);
             if (a.id === "ship" && role === "seller") return setShipId(o.id);
-                if (role === "provider" && a.id === "sellerConfirm")
+            if (a.id === "confirmPaid" && role === "seller")
+              return setConfirmPaidId(o.id);
+            if (role === "provider" && a.id === "sellerConfirm")
                   return setProviderPage({ id: o.id, mode: "confirm" });
             if (role === "provider" && a.id === "sellerPay")
               return setProviderPage({ id: o.id, mode: "pay" });
@@ -3021,6 +3038,57 @@ function SaleOrders({
               d.note || undefined,
             );
             commit(next, `第 ${seq} 期对账单已发送给买方`);
+          }}
+        />
+        <Toast message={toast} />
+      </>
+    );
+
+  if (confirmPaidRow)
+    return (
+      <>
+        <SaleConfirmPaidPage
+          key={confirmPaidRow.id}
+          order={confirmPaidRow}
+          onBack={() => setConfirmPaidId(null)}
+          onSubmit={(v) => {
+            const x = confirmPaidRow;
+            const pend = pendingPayment(x);
+            const payments = pend
+              ? {
+                  payments: (x.payments ?? []).map((p) =>
+                    p.no === pend.no
+                      ? {
+                          ...p,
+                          state: "已到账" as const,
+                          amount: v.amount,
+                          ref: v.ref || p.ref,
+                        }
+                      : p,
+                  ),
+                }
+              : addPayment(x, {
+                  amount: v.amount,
+                  ref: v.ref || undefined,
+                  state: "已到账",
+                });
+            const detail = [
+              `到账日期 ${v.receivedAt}`,
+              v.ref && `凭证 ${v.ref}`,
+              v.note,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            commit(
+              withEvent(
+                { ...x, status: afterPaid(x), ...payments },
+                `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收款 ${fmtMoney(v.amount)}`,
+                "商家",
+                detail,
+              ),
+              `已确认收款 ${fmtMoney(v.amount)}`,
+            );
+            setConfirmPaidId(null);
           }}
         />
         <Toast message={toast} />

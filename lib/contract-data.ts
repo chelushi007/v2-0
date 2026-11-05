@@ -33,7 +33,8 @@ export type SignMode = "线上" | "线下";
  */
 export type ContractState = "draft" | "toSign" | "active" | "expiring" | "overdue" | "done" | "terminated";
 
-export const contractStateOrder: ContractState[] = ["draft", "toSign", "active", "expiring", "overdue", "done", "terminated"];
+/** 合同列表展示的状态：订单取消的合同随订单关闭，不再单独展示「已终止」 */
+export const contractStateOrder: ContractState[] = ["draft", "toSign", "active", "expiring", "overdue", "done"];
 
 export const contractStateMeta: Record<ContractState, { label: string; cls: string }> = {
   draft: { label: "待发起", cls: "bg-violet-50 text-violet-700 ring-violet-200" },
@@ -130,7 +131,7 @@ function rawContractsFor(role: OrderRole): Contract[] {
 
     let state: ContractState;
     if (draft) state = "draft";
-    else if (o.status === "cancelled") state = "terminated";
+    else if (o.status === "cancelled") state = "done";
     else if (toSign) state = "toSign";
     else if (o.status === "done") state = "done";
     else if (rent && rent.status === "renting" && dueDays !== undefined && dueDays < 0) state = "overdue";
@@ -375,8 +376,8 @@ export function contractActions(c: Contract, role: OrderRole) {
   const renewable = c.kind === "租赁合同" && (c.state === "active" || c.state === "expiring" || c.state === "overdue");
   const canRenew = isLessee && renewable && (!c.renewal || c.renewal.state === "rejected");
   const canDecideRenewal = issuer && c.renewal?.state === "requested";
-  const canTerminate =
-    (isLessee || issuer) && (c.state === "toSign" || (c.state === "active" && ["toDeposit", "toReconcile", "unpaid"].includes(c.order.status)));
+  // 合同不再单独终止：订单取消后合同随之关闭
+  const canTerminate = false;
   return { canInitiate, canSign, canUpload, canRenew, canDecideRenewal, canTerminate, isIssuer: issuer, isLessee };
 }
 

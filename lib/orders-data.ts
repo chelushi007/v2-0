@@ -574,7 +574,6 @@ export const rentStatusOrder: RentStatus[] = [
   "shipped",
   "renting",
   "returning",
-  "checking",
   "done",
   "cancelled",
 ];
@@ -1119,12 +1118,12 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
-  // 买/租方视角：待验收（租赁物已送回，等待商家清点验收后退还押金）
+  // 买/租方视角：归还中（租赁物已送回，等待出租方确认收回后退还押金）
   {
     kind: "rent",
     id: "RO2024071520",
     shop: "苏州分公司模板租赁店",
-    status: "checking",
+    status: "returning",
     payTerm: "货到付款",
     reconcile: "已对账",
     goods: G.formwork,
@@ -2704,12 +2703,12 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
-  // 服务商代理 · 后付 · 按季度对账 · 已收回待验收
+  // 服务商代理 · 后付 · 按季度对账 · 归还中，待服务商确认收回
   {
     kind: "rent",
     id: "RO2024070106",
     shop: "苏州分公司模板租赁店",
-    status: "checking",
+    status: "returning",
     payTerm: "货到付款",
     reconcile: "已对账",
     goods: G.formwork,
@@ -2782,7 +2781,7 @@ export const rentOrdersData: RentOrder[] = [
         by: "买/租方",
       },
       { at: "2024-10-01 09:00", label: "买/租方申请归还", by: "买/租方" },
-      { at: "2024-10-05 09:30", label: "服务商确认收回，待验收", by: "服务商" },
+      { at: "2024-10-05 09:30", label: "承租方已送回，待服务商确认收回", by: "服务商" },
       {
         at: "2024-10-05 10:00",
         label: "服务商发送第 1 期对账单 ¥25,584（按季度）",

@@ -37,15 +37,13 @@ export type BillState =
   | "holding"
   | "refunded";
 
+/** 结算单对外展示的状态：有异议并入待确认、部分到账并入待付款、押金退还并入已完成 */
 export const billStateOrder: BillState[] = [
   "toConfirm",
-  "disputed",
   "toPay",
   "paying",
-  "partial",
   "holding",
   "settled",
-  "refunded",
 ];
 
 export const billStateMeta: Record<BillState, { label: string; cls: string }> = {
@@ -55,7 +53,7 @@ export const billStateMeta: Record<BillState, { label: string; cls: string }> = 
   paying: { label: "待确认到账", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
   partial: { label: "部分到账", cls: "bg-sky-50 text-sky-700 ring-sky-200" },
   holding: { label: "押金占用中", cls: "bg-violet-50 text-violet-700 ring-violet-200" },
-  settled: { label: "已结清", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  settled: { label: "已完成", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
   refunded: { label: "已退还", cls: "bg-muted text-muted-foreground ring-border" },
 };
 
@@ -235,7 +233,8 @@ function rawBillsFor(role: OrderRole): Bill[] {
           state = "toConfirm";
           actor = role === "buyer" ? "me" : "them";
         } else if (s.state === "有异议") {
-          state = "disputed";
+          // 有异议的对账单回到待确认，由出账方重新出单
+          state = "toConfirm";
           actor = role === "buyer" ? "them" : "me";
         } else if (paid >= s.amount) {
           state = "settled";
@@ -244,7 +243,7 @@ function rawBillsFor(role: OrderRole): Bill[] {
           state = "paying";
           actor = role === "buyer" ? "them" : "me";
         } else if (paid > 0) {
-          state = "partial";
+          state = "toPay";
           actor = role === "buyer" ? "me" : "them";
         } else {
           state = "toPay";
@@ -285,7 +284,7 @@ function rawBillsFor(role: OrderRole): Bill[] {
           待缴纳: ["toPay", role === "buyer" ? "me" : "them", 0],
           待确认: ["toConfirm", role === "buyer" ? "them" : "me", 0],
           已收讫: ["holding", "none", total],
-          已退还: ["refunded", "none", total],
+          已退还: ["settled", "none", total],
           已扣除: ["settled", "none", total],
         };
         const [state, actor, paid] = map[ds];
@@ -516,7 +515,7 @@ function applyPatch(b: Bill): Bill {
       state = "paying";
       actor = payerSide ? "them" : "me";
     } else if (paid > 0) {
-      state = "partial";
+      state = "toPay";
       actor = payerSide ? "me" : "them";
     }
   }

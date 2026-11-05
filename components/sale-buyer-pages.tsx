@@ -169,29 +169,12 @@ export function SaleContractConfirmPage({
               </Tag>
             }
           >
-            <InfoGrid
-              rows={[
-                [
-                  "合同编号",
-                  <span key="no" className="font-mono">
-                    {o.contractNo}
-                  </span>,
-                ],
-                ["合同模板", "建筑材料买卖合同（标准版）"],
-                [
-                  "签署方式",
-                  offline ? "线下 · 纸质合同盖章" : "线上 · 电子签章",
-                ],
-                ["发起方（乙方）", sellerName(o)],
-                [offline ? "登记时间" : "发起时间", initiated?.at ?? o.updatedAt],
-                [offline ? "确认方（甲方）" : "签署方（甲方）", o.buyer],
-                ...(offline
-                  ? ([
-                      ["线下签署日期", sellerContract.signedAt ?? "—"],
-                    ] as [string, React.ReactNode][])
-                  : []),
-              ]}
-            />
+            <p className="text-xs leading-5 text-muted-foreground">
+              {offline ? "线下 · 纸质合同盖章" : "线上 · 电子签章"} · 模板「建筑材料买卖合同（标准版）」按订单履约方式自动匹配，发起方 {sellerName(o)}（乙方），
+              {offline ? "确认方" : "签署方"} {o.buyer}（甲方），{offline ? "登记" : "发起"}时间 {initiated?.at ?? o.updatedAt}
+              {offline && sellerContract.signedAt ? `，线下签署日期 ${sellerContract.signedAt}` : ""}
+              。合同金额、标的、税率均取自订单，请重点核对下方条款。
+            </p>
             {offline && (
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-3 rounded border border-border bg-muted/30 px-4 py-3">

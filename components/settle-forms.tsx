@@ -8,6 +8,7 @@ import { DialogField, DialogInput, PRIMARY_BTN, Tag } from "@/components/goods-l
 import { Card, INPUT_CLS, InfoGrid, ModeOption, TEXTAREA_CLS } from "@/components/sale-page-shared";
 import { VoucherPreview, VoucherUpload } from "@/components/payment-voucher";
 import { Timeline } from "@/components/orders-shared";
+import { invoiceProfileOf } from "@/lib/invoice-profiles";
 import { DEMO, TODAY, fmtMoney, type Attachment, type OrderRole, type PayMethod, type PaymentVoucher } from "@/lib/orders-data";
 import {
   billActions,
@@ -25,13 +26,6 @@ const CHANNELS = ["企业网银", "支付宝", "微信支付"];
 const RECEIVER = {
   bank: "中国工商银行上海市临港支行",
   account: "1001 2345 6789 0123 456",
-};
-
-/** 演示用的企业开票信息 */
-const TAX_PROFILE: Record<string, { taxId: string; bank: string; address: string; email: string }> = {
-  [DEMO.seller]: { taxId: "91310115MA1K3XXXX1", bank: "工商银行临港支行 1001 2345 6789 0123 456", address: "上海市浦东新区临港大道 100 号 021-6000 0001", email: "finance@demo-seller.cn" },
-  [DEMO.buyer]: { taxId: "91320100MA2B5XXXX2", bank: "建设银行南京江北支行 3200 1234 5678 9012 345", address: "江苏省南京市江北新区星火路 8 号 025-5800 0002", email: "ap@demo-buyer.cn" },
-  [DEMO.provider]: { taxId: "91330100MA3C7XXXX3", bank: "招商银行杭州滨江支行 5710 9876 5432 1098 765", address: "浙江省杭州市滨江区江南大道 66 号 0571-8700 0003", email: "bill@demo-provider.cn" },
 };
 
 function orderKindLabel(o: AnyOrder) {
@@ -170,7 +164,7 @@ function InvoiceCard({ bill: b, role, onIssue, onRequest }: { bill: Bill; role: 
             ["发票号码", <span key="n" className="font-mono">{inv.no ?? "—"}</span>],
             ["开票日期", inv.issuedAt ?? "—"],
             ["购买方", inv.title ?? b.payer],
-            ["税号", <span key="t" className="font-mono text-xs">{inv.taxId ?? TAX_PROFILE[b.payer]?.taxId ?? "—"}</span>],
+            ["税号", <span key="t" className="font-mono text-xs">{inv.taxId ?? invoiceProfileOf(b.payer).taxId ?? "—"}</span>],
             ["开票金额", <span key="a" className="font-medium tabular-nums">{fmtMoney(inv.amount ?? b.amount)}</span>],
             ["销售方", b.payee],
             ["发票文件", inv.file ? <span key="f" className="inline-flex items-center gap-1 text-[#1890ff]"><FileText className="size-3.5" aria-hidden />{inv.file.name}</span> : "电子发票已推送至接收邮箱"],
@@ -504,7 +498,7 @@ export type IssueInvoiceSubmit = Omit<InvoiceInfo, "stage" | "requestedAt">;
 
 export function IssueInvoicePage({ bill: b, onBack, onSubmit }: { bill: Bill; onBack: () => void; onSubmit: (v: IssueInvoiceSubmit) => void }) {
   const inv = b.invoice;
-  const profile = TAX_PROFILE[b.payer];
+  const profile = invoiceProfileOf(b.payer);
   const [type, setType] = useState<InvoiceType>(inv.type ?? "增值税专用发票");
   const [title, setTitle] = useState(inv.title ?? b.payer);
   const [taxId, setTaxId] = useState(inv.taxId ?? profile?.taxId ?? "");
@@ -620,7 +614,7 @@ export type RequestInvoiceSubmit = Omit<InvoiceInfo, "stage" | "requestedAt" | "
 
 export function RequestInvoicePage({ bill: b, role, onBack, onSubmit }: { bill: Bill; role: OrderRole; onBack: () => void; onSubmit: (v: RequestInvoiceSubmit) => void }) {
   const me = meName(role);
-  const profile = TAX_PROFILE[me];
+  const profile = invoiceProfileOf(me);
   const [type, setType] = useState<InvoiceType>("增值税专用发票");
   const [title, setTitle] = useState(me);
   const [taxId, setTaxId] = useState(profile?.taxId ?? "");

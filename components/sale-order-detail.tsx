@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DocDownloadButton } from "@/components/doc-download";
+import { ShipmentLinesTable, ShipmentOrderInfo } from "@/components/shipment-doc";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
@@ -71,8 +73,9 @@ function DocCard({
     warn: "bg-amber-50 text-amber-700 ring-amber-200",
     muted: "bg-muted text-muted-foreground ring-border",
   }[stateTone];
+  const ref = useRef<HTMLElement>(null);
   return (
-    <section className="flex flex-col gap-3 rounded-md border border-border p-4">
+    <section ref={ref} className="flex flex-col gap-3 rounded-md border border-border p-4">
       <header className="flex items-center justify-between gap-3">
         <span className="flex flex-col">
           <span className="text-sm font-medium">{title}</span>
@@ -82,7 +85,10 @@ function DocCard({
             </span>
           )}
         </span>
-        <Tag className={tone}>{state}</Tag>
+        <span className="flex items-center gap-2">
+          <DocDownloadButton title={title} no={no} targetRef={ref} />
+          <Tag className={tone}>{state}</Tag>
+        </span>
       </header>
       {children}
     </section>
@@ -517,6 +523,7 @@ function ShipmentTab({ o }: { o: SaleOrder }) {
               state={signed ? "已签收" : "运输中"}
               stateTone={signed ? "good" : "warn"}
             >
+              <ShipmentOrderInfo order={o} />
               <InfoGrid
                 cols={2}
                 rows={[
@@ -536,23 +543,18 @@ function ShipmentTab({ o }: { o: SaleOrder }) {
                       : "—",
                   ],
                   [isPickup ? "提货方" : "收货地址", isPickup ? o.buyer : o.address],
-                  [
-                    "发货商品",
-                    <span key="g" className="flex flex-col gap-0.5">
-                      {s.lines.map((l) => {
-                        const g = nameOf(l.code);
-                        return (
-                          <span key={l.code} className="text-xs">
-                            {g?.name ?? l.code}：{l.quantity.toLocaleString()}{" "}
-                            {g?.unit ?? ""}
-                          </span>
-                        );
-                      })}
-                    </span>,
-                  ],
                   ["备注", s.note ?? "—"],
                 ]}
               />
+              <div className="flex flex-col gap-2">
+                <h4 className="text-xs font-medium text-muted-foreground">本批商品明细</h4>
+                <ShipmentLinesTable
+                  rows={s.lines.flatMap((l) => {
+                    const g = nameOf(l.code);
+                    return g ? [{ line: g, shipped: l.quantity }] : [];
+                  })}
+                />
+              </div>
               {receiptRows.length > 0 && (
                 <div className="flex flex-col gap-2 border-t border-border pt-3">
                   <h4 className="text-xs font-medium text-muted-foreground">买方签收</h4>
@@ -575,6 +577,7 @@ function ShipmentTab({ o }: { o: SaleOrder }) {
       state={received ? "已签收" : "运输中"}
       stateTone={received ? "good" : "warn"}
     >
+      <ShipmentOrderInfo order={o} />
       <InfoGrid
         cols={2}
         rows={[
@@ -587,19 +590,12 @@ function ShipmentTab({ o }: { o: SaleOrder }) {
               {no}
             </span>,
           ],
-          [
-            "发货商品",
-            <span key="g" className="flex flex-col gap-0.5">
-              {orderLines(o).map((l) => (
-                <span key={l.code} className="text-xs">
-                  {l.name}：{l.quantity.toLocaleString()} {l.unit}
-                </span>
-              ))}
-            </span>,
-          ],
-          ["收货地址", o.address],
         ]}
       />
+      <div className="flex flex-col gap-2">
+        <h4 className="text-xs font-medium text-muted-foreground">商品明细</h4>
+        <ShipmentLinesTable rows={orderLines(o).map((l) => ({ line: l }))} />
+      </div>
     </DocCard>
   );
 }

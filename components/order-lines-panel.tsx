@@ -18,6 +18,9 @@ import {
 } from '@/lib/orders-data'
 import { nowStamp, withEvent } from '@/components/orders-shared'
 
+/** 单价保留到三位小数（租金单价常为 0.0xx 元/件/天） */
+const fmtRate = (n: number) => `¥ ${n.toLocaleString('zh-CN', { maximumFractionDigits: 3 })}`
+
 type AnyOrder = RentOrder | SaleOrder
 type Target = NonNullable<Bargain['target']>
 
@@ -62,7 +65,7 @@ export function applyLineBargain<T extends AnyOrder>(
   const line = lines.find((l) => l.code === input.code) ?? lines[0]
   const bargain: Bargain = { at: nowStamp(), by: input.by, action: input.action, price: input.price, note: input.note, code: line.code, target: input.target }
   let next: T = { ...o, bargains: [...(o.bargains ?? []), bargain] }
-  const label = `${input.by}${input.action}「${line.spec}」${input.target} ${fmtMoney(input.price)}`
+  const label = `${input.by}${input.action}「${line.spec}」${input.target} ${fmtRate(input.price)}`
   if (input.action === '接受') {
     const updated = lines.map((l) =>
       l.code !== line.code ? l : input.target === '押金' ? { ...l, deposit: input.price } : { ...l, unitPrice: input.price },
@@ -98,7 +101,7 @@ function InlineBargainForm({
   return (
     <div className="flex flex-wrap items-end gap-2 rounded border border-[#1890ff]/40 bg-[#1890ff]/5 px-3 py-2">
       <span className="text-xs text-muted-foreground">
-        {title}（当前 {fmtMoney(current)} / {unit}）
+        {title}（当前 {fmtRate(current)} / {unit}）
       </span>
       <label className="flex items-center gap-1 text-xs">
         <span className="sr-only">价格</span>
@@ -148,7 +151,7 @@ export function OrderLinesPanel({ order, role, onChange }: { order: AnyOrder; ro
   const act = (code: string, target: Target, action: Bargain['action'], price: number, note?: string) => {
     const next = applyLineBargain(order, { code, target, action, price, note, by })
     const spec = lines.find((l) => l.code === code)?.spec ?? code
-    onChange(next, action === '接受' ? `已接受「${spec}」${target}议价，成交价 ${fmtMoney(price)}` : `已${action}「${spec}」${target} ${fmtMoney(price)}`)
+    onChange(next, action === '接受' ? `已接受「${spec}」${target}议价，成交价 ${fmtRate(price)}` : `已${action}「${spec}」${target} ${fmtRate(price)}`)
     setEditing(null)
   }
 
@@ -176,7 +179,7 @@ export function OrderLinesPanel({ order, role, onChange }: { order: AnyOrder; ro
         {latest ? (
           <span className={cn('rounded px-1.5 py-0.5 ring-1 ring-inset', open ? 'bg-amber-50 text-amber-700 ring-amber-200' : latest.action === '接受' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-muted text-muted-foreground ring-border')}>
             {latest.by}
-            {latest.action} {fmtMoney(latest.price)}
+            {latest.action} {fmtRate(latest.price)}
           </span>
         ) : (
           <span className="text-muted-foreground">未议价</span>
@@ -214,6 +217,12 @@ export function OrderLinesPanel({ order, role, onChange }: { order: AnyOrder; ro
             </button>
           </>
         )}
+        {allowed && sellerSide && !open && (
+          <button type="button" onClick={() => setEditing({ code: line.code, target, mode: '还价' })} className="flex items-center gap-0.5 text-[#1890ff] hover:underline">
+            <MessageSquareMore className="size-3" aria-hidden />
+            {latest ? '重新报价' : `报${target}`}
+          </button>
+        )}
         {allowed && sellerSide && mineOpen && <span className="text-muted-foreground">等待对方回应</span>}
       </div>
     )
@@ -250,7 +259,7 @@ export function OrderLinesPanel({ order, role, onChange }: { order: AnyOrder; ro
               <span className="text-right text-xs tabular-nums">
                 {l.quantity.toLocaleString()} {l.unit}
               </span>
-              <span className="text-right text-xs tabular-nums">{fmtMoney(l.unitPrice)}</span>
+              <span className="text-right text-xs tabular-nums">{fmtRate(l.unitPrice)}</span>
               {isRent && <span className="text-right text-xs tabular-nums">{fmtMoney(dep)}</span>}
               <span className="text-right text-xs tabular-nums">{fmtMoney(l.quantity * l.unitPrice)}</span>
               <div className="flex flex-col gap-1.5">

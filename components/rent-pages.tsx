@@ -368,60 +368,11 @@ export function RentContractPage({
                 onClick={() => setMode("线下")}
               />
             </div>
-          </Card>
-
-          <Card title="合同信息">
+            <p className="text-xs leading-5 text-muted-foreground">
+              合同编号 <span className="font-mono text-foreground">{no}</span>{" "}
+              由系统生成，合同模板「{template.name}」按订单履约方式自动匹配，租期、租金、押金等条款均取自订单，无需重复填写。
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <DialogField label="合同编号" required>
-                <DialogInput label="合同编号" value={no} onChange={setNo} />
-              </DialogField>
-              <DialogField
-                label="合同模板"
-                required
-                hint={
-                  mismatch
-                    ? `订单履约方式为「${o.payTerm}」，当前模板条款与之不一致`
-                    : "已按订单履约方式自动匹配"
-                }
-              >
-                <select
-                  aria-label="合同模板"
-                  value={templateId}
-                  onChange={(e) => setTemplateId(e.target.value)}
-                  className={cn(
-                    INPUT_CLS,
-                    mismatch ? "border-amber-400" : "border-border",
-                  )}
-                >
-                  {RENT_TEMPLATES.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </DialogField>
-              <DialogField label="租期">
-                <ReadonlyField>
-                  {o.startDate} ~ {o.dueDate}
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    {days} 天
-                  </span>
-                </ReadonlyField>
-              </DialogField>
-              <DialogField label="日租金 / 押金单价">
-                <ReadonlyField>
-                  {fmtRate(o.unitPrice)} / {o.goods.unit} / 天
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    押金 {fmtRate(o.deposit)} / {o.goods.unit}
-                  </span>
-                </ReadonlyField>
-              </DialogField>
-              <DialogField label="合同总额（租金 + 押金 + 运费）">
-                <ReadonlyField>{fmtMoney(total)}</ReadonlyField>
-              </DialogField>
-              <DialogField label="履约方式">
-                <ReadonlyField>{rentTermLabel(o.payTerm)}</ReadonlyField>
-              </DialogField>
               {mode === "线上" ? (
                 <>
                   <DialogField
@@ -655,19 +606,11 @@ export function RentContractConfirmPage({
               </span>
             }
           >
-            <InfoGrid
-              rows={[
-                ["合同模板", template.name],
-                ["签署方式", offline ? "线下纸质签" : "线上电子签"],
-                ["出租方（乙方）", o.provider ?? o.seller],
-                ["承租方（甲方）", o.buyer],
-                ["租期", `${o.startDate} ~ ${o.dueDate}（${days} 天）`],
-                ["合同总额", fmtMoney(total)],
-                ...(offline
-                  ? ([["纸质签署日期", o.contractSignedAt ?? "—"]] as [string, React.ReactNode][])
-                  : []),
-              ]}
-            />
+            <p className="text-xs leading-5 text-muted-foreground">
+              {offline ? "线下纸质签" : "线上电子签"} · 模板「{template.name}」按订单履约方式自动匹配，出租方 {o.provider ?? o.seller}、承租方 {o.buyer}，租期 {o.startDate} ~ {o.dueDate}（{days} 天），合同总额 {fmtMoney(total)}
+              {offline && o.contractSignedAt ? `，纸质签署日期 ${o.contractSignedAt}` : ""}
+              。以上信息均取自订单，请重点核对下方条款。
+            </p>
             <ol className="flex list-decimal flex-col gap-1.5 rounded border border-border bg-muted/30 px-4 py-3 pl-8 text-sm leading-relaxed">
               {template.clauses.map((c) => (
                 <li key={c}>{c}</li>
@@ -846,7 +789,7 @@ export function RentReconcilePage({
   const latest = history[history.length - 1];
   const redo = latest?.state === "有异议";
   const seq = redo ? latest.seq : history.length + 1;
-  const prepay = o.payTerm === "���款后货";
+  const prepay = o.payTerm === "先款后货";
   const first = history.filter((s) => s.state === "已确认").length === 0;
   const settling = o.returnDate !== undefined;
   const defaultStart = redo
@@ -3327,8 +3270,6 @@ export function RentCollectPage({
   const valid =
     returnDate.length > 0 &&
     returnDate >= o.startDate &&
-    warehouse.trim().length > 0 &&
-    checker.trim().length > 0 &&
     qty > 0;
 
   return (
@@ -3400,23 +3341,10 @@ export function RentCollectPage({
             )}
           </Card>
 
-          <Card title="回库登记">
-            <div role="radiogroup" aria-label="收回方式" className="flex flex-col gap-3 sm:flex-row">
-              <ModeOption
-                active={mode === "物流回运"}
-                icon={Truck}
-                title="物流回运"
-                desc="由出租方安排车辆到使用地点装车回运，到库后清点入库。"
-                onClick={() => setMode("物流回运")}
-              />
-              <ModeOption
-                active={mode === "承租方送回"}
-                icon={Store}
-                title="承租方送回"
-                desc="承租方自行送至指定仓库，现场清点后签收入库。"
-                onClick={() => setMode("承租方送回")}
-              />
-            </div>
+          <Card title="收回确认">
+            <p className="text-xs leading-5 text-muted-foreground">
+              确认收回后订单直接转为「已完成」，回库、清点等仓储作业在出租方内部系统登记，不再作为订单节点。
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <DialogField label="收回日期" required hint="作为计租截止日">
                 <input
@@ -3426,22 +3354,6 @@ export function RentCollectPage({
                   value={returnDate}
                   onChange={(e) => setReturnDate(e.target.value)}
                   className={cn(INPUT_CLS, "tabular-nums")}
-                />
-              </DialogField>
-              <DialogField label="回库仓库" required>
-                <DialogInput
-                  label="回库仓库"
-                  value={warehouse}
-                  onChange={setWarehouse}
-                  placeholder="如：上海青浦仓"
-                />
-              </DialogField>
-              <DialogField label="清点人" required>
-                <DialogInput
-                  label="清点人"
-                  value={checker}
-                  onChange={setChecker}
-                  placeholder="请输入姓名"
                 />
               </DialogField>
               <DialogField label="使用地点">
@@ -3470,7 +3382,6 @@ export function RentCollectPage({
             <InfoGrid
               cols={2}
               rows={[
-                ["收回方式", mode],
                 ["收回日期", returnDate || "—"],
                 ["计租天数", `${days} 天`],
                 ["实收数量", `${qty.toLocaleString()} ${o.goods.unit}`],
@@ -3619,23 +3530,10 @@ export function RentReturnPage({
             )}
           </Card>
 
-          <Card title="归还安排">
-            <div role="radiogroup" aria-label="归还方式" className="flex flex-col gap-3 sm:flex-row">
-              <ModeOption
-                active={pickup}
-                icon={Truck}
-                title="出租方上门回收"
-                desc="出租方安排车辆到使用地点装车回运，请提前整理码放并预留装���场地。"
-                onClick={() => setMode("出租方上门回收")}
-              />
-              <ModeOption
-                active={!pickup}
-                icon={Store}
-                title="自行送回"
-                desc="自行运至出租方指定仓库，到库后由出租方清点签收。"
-                onClick={() => setMode("自行送回")}
-              />
-            </div>
+          <Card title="归还信息">
+            <p className="text-xs leading-5 text-muted-foreground">
+              提交后出租方据此到使用地点回收；出租方确认收回后订单即完成，押金随后退还。
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <DialogField
                 label={pickup ? "预计可装车日期" : "预计送达日期"}
@@ -3693,7 +3591,6 @@ export function RentReturnPage({
             <InfoGrid
               cols={2}
               rows={[
-                ["归还方式", mode],
                 [pickup ? "可装车日期" : "送达日期", date || "—"],
                 ["归还数量", `${o.quantity.toLocaleString()} ${o.goods.unit}`],
                 ["预计租期", `${days} 天`],

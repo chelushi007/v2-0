@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { DocDownloadButton } from "@/components/doc-download";
+import { ShipmentLinesTable, ShipmentOrderInfo } from "@/components/shipment-doc";
 import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid } from "@/components/sale-page-shared";
@@ -24,6 +26,7 @@ import {
   providerGain,
   rentAmount,
   rentDays,
+  rentOrderLines,
   settleAmount,
   taxLabel,
   type DepositState,
@@ -69,14 +72,18 @@ function DocCard({
     warn: "bg-amber-50 text-amber-700 ring-amber-200",
     muted: "bg-muted text-muted-foreground ring-border",
   }[stateTone];
+  const ref = useRef<HTMLElement>(null);
   return (
-    <section className="flex flex-col gap-3 rounded-md border border-border p-4">
+    <section ref={ref} className="flex flex-col gap-3 rounded-md border border-border p-4">
       <header className="flex items-center justify-between gap-3">
         <span className="flex flex-col">
           <span className="text-sm font-medium">{title}</span>
           {no && <span className="font-mono text-xs text-muted-foreground">{no}</span>}
         </span>
-        <Tag className={tone}>{state}</Tag>
+        <span className="flex items-center gap-2">
+          <DocDownloadButton title={title} no={no} targetRef={ref} />
+          <Tag className={tone}>{state}</Tag>
+        </span>
       </header>
       {children}
     </section>
@@ -457,12 +464,20 @@ function PaymentTab({ o }: { o: RentOrder }) {
 function LogisticsTab({ o }: { o: RentOrder }) {
   const shipped = Boolean(o.shipCompany || o.logistics);
   const batches = o.shipments ?? [];
+  const received = !["toShip", "shipped", "negotiating", "toDeposit", "toReconcile", "unpaid", "cancelled"].includes(o.status);
+  const lineRows = rentOrderLines(o).map((l) => ({ line: l }));
   return (
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-medium">进场</h3>
         {batches.length > 0 ? (
-          <>
+          <DocCard
+            title="发货单"
+            no={`FH${o.id.slice(2)}`}
+            state={received ? "已签收" : "运输中"}
+            stateTone={received ? "good" : "warn"}
+          >
+            <ShipmentOrderInfo order={o} />
             <InfoGrid
               cols={2}
               rows={[
@@ -470,24 +485,40 @@ function LogisticsTab({ o }: { o: RentOrder }) {
                 ["约定起租日", o.startDate],
               ]}
             />
+            <div className="flex flex-col gap-2">
+              <h4 className="text-xs font-medium text-muted-foreground">租赁物明细</h4>
+              <ShipmentLinesTable rows={lineRows} priceLabel="日租金单价" />
+            </div>
             <RentShipmentHistory order={o} title={`出场记录（${batches.length} 批）`} />
-          </>
+          </DocCard>
         ) : shipped ? (
-          <InfoGrid
-            cols={2}
-            rows={[
-              ["承运", o.shipCompany ?? "—"],
-              ["车辆 / 单号", o.logistics ?? "—"],
-              ["送达地点", o.address],
-              ["约定起租日", o.startDate],
-            ]}
-          />
+          <DocCard
+            title="发货单"
+            no={`FH${o.id.slice(2)}`}
+            state={received ? "已签收" : "运输中"}
+            stateTone={received ? "good" : "warn"}
+          >
+            <ShipmentOrderInfo order={o} />
+            <InfoGrid
+              cols={2}
+              rows={[
+                ["承运", o.shipCompany ?? "—"],
+                ["车辆 / 单号", o.logistics ?? "—"],
+                ["送达地点", o.address],
+                ["约定起租日", o.startDate],
+              ]}
+            />
+            <div className="flex flex-col gap-2">
+              <h4 className="text-xs font-medium text-muted-foreground">租赁物明细</h4>
+              <ShipmentLinesTable rows={lineRows} priceLabel="日租金单价" />
+            </div>
+          </DocCard>
         ) : (
           <Empty text="租赁物尚未出场" />
         )}
       </section>
       <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-medium">归还与验收</h3>
+        <h3 className="text-sm font-medium">归还</h3>
         {o.returnDate || o.status === "returning" ? (
           <InfoGrid
             cols={2}

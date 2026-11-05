@@ -144,46 +144,10 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
               <ModeOption active={mode === '线上'} icon={FileSignature} title="线上电子签" desc="由平台生成电子合同并发送给买方签署人，双方在线完成电子签章，签署完成后自动归档。" onClick={() => setMode('线上')} />
               <ModeOption active={mode === '线下'} icon={FileText} title="线下纸质签" desc="双方线下签订纸质合同，商家上传盖章扫描件并登记签署日期，买方在线确认后合同生效。" onClick={() => setMode('线下')} />
             </div>
-          </Card>
-
-          <Card title="合同信息">
+            <p className="text-xs leading-5 text-muted-foreground">
+              合同编号 <span className="font-mono text-foreground">{no}</span> 由系统生成，合同模板「{template.name}」按订单履约方式自动匹配，金额、税率、标的均取自订单，无需重复填写。
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <DialogField label="合同编号" required>
-                <DialogInput label="合同编号" value={no} onChange={setNo} />
-              </DialogField>
-              <DialogField label="合同模板" required hint={templateMismatch ? `订单履约方式为「${o.payTerm}」，当前模板条款与之不一致` : '已按订单履约方式自动匹配'}>
-                <select
-                  aria-label="合同模板"
-                  value={templateId}
-                  onChange={(e) => setTemplateId(e.target.value)}
-                  className={cn('h-9 rounded border bg-background px-3 text-sm focus:border-[#1890ff] focus:outline-none', templateMismatch ? 'border-amber-400' : 'border-border')}
-                >
-                  {TEMPLATES.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </DialogField>
-              <DialogField label="履约方式">
-                <ReadonlyField>{o.payTerm}</ReadonlyField>
-              </DialogField>
-              <DialogField label="税率">
-                <ReadonlyField>
-                  {taxText}
-                  {tax > 0 && <span className="ml-2 text-xs text-muted-foreground">税额 {fmtMoney(tax)}</span>}
-                </ReadonlyField>
-              </DialogField>
-              <DialogField label="合同金额（含运费）">
-                <ReadonlyField>{fmtMoney(amount)}</ReadonlyField>
-              </DialogField>
-              <DialogField label="合同标的">
-                <ReadonlyField>
-                  <span className="truncate">
-                    {lines.length} 项商品 · 上架单 {[...new Set(lines.map((l) => l.listingNo).filter(Boolean))].join('、') || '—'}
-                  </span>
-                </ReadonlyField>
-              </DialogField>
               {mode === '线上' ? (
                 <>
                   <DialogField label="甲方签署人" required hint="买方负责签署合同的联系人">

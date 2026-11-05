@@ -122,7 +122,7 @@ export function OpsSettleMonitor() {
           { label: '逾期未付', value: `${fmtMoney(sum.overdueAmount)}（${sum.overdueCount} 张）`, tone: sum.overdueCount ? 'warn' : 'default' },
           { label: '对账争议', value: `${sum.disputedCount} 张 · ${fmtMoney(sum.disputedAmount)}`, tone: sum.disputedCount ? 'warn' : 'default' },
           { label: '押金占用', value: `${fmtMoney(sum.holdingAmount)}${sum.holdingStuck ? `（滞留 ${sum.holdingStuck}）` : ''}`, tone: sum.holdingStuck ? 'warn' : 'default' },
-          { label: `本月已结清（${TODAY.slice(5, 7)} 月）`, value: fmtMoney(sum.settledMonthAmount), tone: 'good' },
+          { label: `本月已完成（${TODAY.slice(5, 7)} 月）`, value: fmtMoney(sum.settledMonthAmount), tone: 'good' },
         ]}
       />
       <OpsFilterPanel
@@ -177,7 +177,7 @@ function flagDetail(r: BillMonitorRow, f: BillFlag) {
         ? `对账单已出具 ${r.idleDays} 天，付款方「${b.payer}」尚未确认`
         : `付款方已提交付款凭证 ${r.idleDays} 天，收款方「${b.payee}」尚未确认到账`
     case 'invoiceLag':
-      return `结算单已结清 ${r.idleDays} 天，发票状态「${invoiceStageMeta[b.invoice.stage].label}」，收款方尚未开具`
+      return `结算单已完成 ${r.idleDays} 天，发票状态「${invoiceStageMeta[b.invoice.stage].label}」，收款方尚未开具`
     case 'depositHold':
       return `租赁物已归还，押金 ${fmtMoney(b.amount)} 仍由收款方占用超过 7 天，未退还也未扣除`
   }

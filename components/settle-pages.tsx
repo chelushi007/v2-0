@@ -230,7 +230,7 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
           { label: "押金占用中", value: fmtMoney(sum.holding) },
           { label: "待我方处理", value: `${sum.mine} 单`, tone: sum.mine > 0 ? "warn" : "default" },
           { label: "可申请开票", value: `${sum.toRequest} 单` },
-          { label: "本月已结清", value: fmtMoney(sum.settledThisMonth), tone: "good" },
+          { label: "本月已完成", value: fmtMoney(sum.settledThisMonth), tone: "good" },
         ]
       : role === "seller"
         ? [
@@ -238,14 +238,14 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
             { label: "逾期未收", value: `${sum.overdue} 单`, tone: sum.overdue > 0 ? "warn" : "default" },
             { label: "待我方处理", value: `${sum.mine} 单`, tone: sum.mine > 0 ? "warn" : "default" },
             { label: "待开票", value: `${sum.toInvoice} 单`, tone: sum.toInvoice > 0 ? "warn" : "default" },
-            { label: "本月已结清", value: fmtMoney(sum.settledThisMonth), tone: "good" },
+            { label: "本月已完成", value: fmtMoney(sum.settledThisMonth), tone: "good" },
           ]
         : [
             { label: "待收（买/租方）", value: fmtMoney(sum.receivable), tone: sum.receivable > 0 ? "warn" : "default" },
             { label: "待付（委托商家）", value: fmtMoney(sum.payable), tone: sum.payable > 0 ? "warn" : "default" },
             { label: "待我方处理", value: `${sum.mine} 单`, tone: sum.mine > 0 ? "warn" : "default" },
             { label: "待开票", value: `${sum.toInvoice} 单`, tone: sum.toInvoice > 0 ? "warn" : "default" },
-            { label: "本月已结清", value: fmtMoney(sum.settledThisMonth), tone: "good" },
+            { label: "本月已完成", value: fmtMoney(sum.settledThisMonth), tone: "good" },
           ];
 
   const columns: Column<Bill>[] = [
