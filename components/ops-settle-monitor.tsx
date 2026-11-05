@@ -8,7 +8,8 @@ import { fmtMoney, TODAY, rentStatusMeta, saleStatusMeta, type RentOrder } from 
 import { billStateMeta, billStateOrder, billTypes, invoiceStageMeta, OPEN_STATES, useSettleVersion } from '@/lib/settle-data'
 import { useOpsVersion } from '@/lib/ops-data'
 import { billFlagMeta, billFlagOrder, billMonitorRows, billMonitorSummary, type BillFlag, type BillMonitorRow } from '@/lib/ops-monitor-data'
-import { Grid, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
+import { ExportButton, Grid, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
+import { exportCsv } from '@/components/export-button'
 
 type Filters = { keyword: string; type: string; collector: string; state: string; pending: string; from: string; to: string; flag: BillFlag | '' }
 const empty: Filters = { keyword: '', type: '', collector: '', state: '', pending: '', from: '', to: '', flag: '' }
@@ -144,6 +145,31 @@ export function OpsSettleMonitor() {
           setDraft(empty)
           setApplied(empty)
         }}
+        action={
+          <ExportButton
+            count={rows.length}
+            onExport={() =>
+              exportCsv(
+                '结算监控',
+                [
+                  { label: '结算单号', value: (r) => r.id },
+                  { label: '类型', value: (r) => r.bill.type },
+                  { label: '订单类型', value: (r) => (r.orderKind === 'rent' ? '租赁' : '销售') },
+                  { label: '收款方', value: (r) => r.bill.payee },
+                  { label: '收款方类型', value: (r) => r.collectorType },
+                  { label: '付款方', value: (r) => r.bill.payer },
+                  { label: '金额', value: (r) => r.bill.amount },
+                  { label: '未结', value: (r) => r.remaining },
+                  { label: '状态', value: (r) => billStateMeta[r.bill.state].label },
+                  { label: '待处理方', value: (r) => r.pending },
+                  { label: '预警', value: (r) => r.flags.map((f) => billFlagMeta[f].label).join(' / ') },
+                  { label: '停留天数', value: (r) => r.idleDays },
+                ],
+                rows,
+              )
+            }
+          />
+        }
       />
       <div className="rounded-md border border-border bg-card">
         <StatusTabs

@@ -9,7 +9,8 @@ import { fmtMoney, TODAY, rentStatusMeta, saleStatusMeta, type RentOrder, type S
 import { contractKinds, contractStateMeta, contractStateOrder, useContractVersion } from '@/lib/contract-data'
 import { useOpsVersion } from '@/lib/ops-data'
 import { contractFlagMeta, contractFlagOrder, contractMonitorRows, contractMonitorSummary, type ContractFlag, type ContractMonitorRow } from '@/lib/ops-monitor-data'
-import { Grid, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
+import { ExportButton, Grid, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
+import { exportCsv } from '@/components/export-button'
 
 type Filters = { keyword: string; kind: string; signMode: string; issuer: string; state: string; from: string; to: string; flag: ContractFlag | '' }
 const empty: Filters = { keyword: '', kind: '', signMode: '', issuer: '', state: '', from: '', to: '', flag: '' }
@@ -164,6 +165,31 @@ export function OpsContractMonitor() {
           setDraft(empty)
           setApplied(empty)
         }}
+        action={
+          <ExportButton
+            count={rows.length}
+            onExport={() =>
+              exportCsv(
+                '合同监控',
+                [
+                  { label: '合同编号', value: (r) => r.id },
+                  { label: '合同类型', value: (r) => r.contract.kind },
+                  { label: '订单类型', value: (r) => (r.orderKind === 'rent' ? '租赁' : '销售') },
+                  { label: '甲方', value: (r) => r.contract.partyA },
+                  { label: '乙方', value: (r) => r.contract.partyB },
+                  { label: '发起方类型', value: (r) => r.issuerType },
+                  { label: '签署方式', value: (r) => r.contract.signMode },
+                  { label: '合同金额', value: (r) => r.contract.amount },
+                  { label: '状态', value: (r) => contractStateMeta[r.contract.state].label },
+                  { label: '待处理方', value: (r) => r.pending },
+                  { label: '预警', value: (r) => r.flags.map((f) => contractFlagMeta[f].label).join(' / ') },
+                  { label: '停留天数', value: (r) => r.idleDays },
+                ],
+                rows,
+              )
+            }
+          />
+        }
       />
       <div className="rounded-md border border-border bg-card">
         <StatusTabs

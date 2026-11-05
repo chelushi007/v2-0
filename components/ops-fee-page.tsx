@@ -6,14 +6,17 @@ import { cn } from '@/lib/utils'
 import { ActionLink, DialogField, DialogInput, Modal, PRIMARY_BTN, Tag } from '@/components/goods-list'
 import { IdCell, KpiStrip, OrderTable, PartyCell, Stamp, StatusTabs, Toast, type Column } from '@/components/orders-shared'
 import { fmtMoney } from '@/lib/orders-data'
-import { confirmFee, feeStateMeta, feeStateOrder, markFeePaid, ops, useOpsVersion, type FeeState, type ServiceFee } from '@/lib/ops-data'
-import { Bars, Grid, LogList, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
+import { confirmFee, feePayerName, feePayerOptions, feePayerRoles, feeStateMeta, feeStateOrder, markFeePaid, ops, orderById, useOpsVersion, type FeePayerRole, type FeeState, type ServiceFee } from '@/lib/ops-data'
+import { Bars, ExportButton, Grid, LogList, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
+import { exportCsv } from '@/components/export-button'
+import { OpsDepositPanel } from '@/components/ops-deposit-panel'
 
-type View = 'confirm' | 'query' | 'stats'
+type View = 'confirm' | 'query' | 'stats' | 'deposit'
 const views: [View, string][] = [
   ['confirm', '服务费确认'],
   ['query', '服务费查询'],
   ['stats', '服务费统计'],
+  ['deposit', '保证金管理'],
 ]
 
 const kindTag = (k: 'rent' | 'sale') => <Tag className={k === 'rent' ? 'bg-sky-50 text-sky-700 ring-sky-200' : 'bg-orange-50 text-orange-700 ring-orange-200'}>{k === 'rent' ? '租赁' : '销售'}</Tag>
@@ -31,17 +34,24 @@ export function OpsFeePage() {
   const toConfirm = fees.filter((f) => f.state === 'toConfirm')
   const toPay = fees.filter((f) => f.state === 'toPay')
   const paid = fees.filter((f) => f.state === 'paid')
+  const deposits = ops.deposits()
+  const depositShort = deposits.filter((d) => d.state === 'short')
+  const depositRefunding = deposits.filter((d) => d.state === 'refunding')
   return (
     <div className="flex flex-col gap-4">
       <KpiStrip
         items={[
-          { label: '待确认', value: `${toConfirm.length} 单 · ${fmtMoney(toConfirm.reduce((s, f) => s + f.fee, 0))}`, tone: toConfirm.length ? 'warn' : 'default' },
-          { label: '待缴纳', value: fmtMoney(toPay.reduce((s, f) => s + amountOf(f), 0)) },
-          { label: '已缴纳', value: fmtMoney(paid.reduce((s, f) => s + amountOf(f), 0)), tone: 'good' },
-          { label: '累计减免', value: fmtMoney(fees.filter((f) => f.state === 'waived').reduce((s, f) => s + f.fee, 0)) },
+          { label: '服务费待确认', value: `${toConfirm.length} 单 · ${fmtMoney(toConfirm.reduce((s, f) => s + f.fee, 0))}`, tone: toConfirm.length ? 'warn' : 'default' },
+          { label: '服务费待缴纳', value: fmtMoney(toPay.reduce((s, f) => s + amountOf(f), 0)) },
+          { label: '服务费已缴纳', value: fmtMoney(paid.reduce((s, f) => s + amountOf(f), 0)), tone: 'good' },
+          {
+            label: '保证金在管',
+            value: `${fmtMoney(deposits.reduce((s, d) => s + d.balance, 0))} · 待补缴 ${depositShort.length} / 待退还 ${depositRefunding.length}`,
+            tone: depositShort.length + depositRefunding.length ? 'warn' : 'default',
+          },
         ]}
       />
-      <div className="flex items-center gap-1 border-b border-border" role="tablist" aria-label="服务费管理视图">
+      <div className="flex items-center gap-1 border-b border-border" role="tablist" aria-label="财务管理视图">
         {views.map(([v, label]) => (
           <button
             key={v}
@@ -53,6 +63,9 @@ export function OpsFeePage() {
           >
             {label}
             {v === 'confirm' && toConfirm.length > 0 && <span className="rounded-full bg-amber-50 px-1.5 text-xs text-amber-700 tabular-nums">{toConfirm.length}</span>}
+            {v === 'deposit' && depositShort.length + depositRefunding.length > 0 && (
+              <span className="rounded-full bg-amber-50 px-1.5 text-xs text-amber-700 tabular-nums">{depositShort.length + depositRefunding.length}</span>
+            )}
             {view === v && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[#1890ff]" aria-hidden />}
           </button>
         ))}
@@ -60,6 +73,7 @@ export function OpsFeePage() {
       {view === 'confirm' && <FeeConfirm fees={toConfirm} onDone={show} />}
       {view === 'query' && <FeeQuery fees={fees} onDone={show} />}
       {view === 'stats' && <FeeStats fees={fees} />}
+      {view === 'deposit' && <OpsDepositPanel deposits={deposits} onDone={show} />}
       <Toast message={toast} />
     </div>
   )
@@ -137,10 +151,14 @@ function FeeConfirm({ fees, onDone }: { fees: ServiceFee[]; onDone: (m: string) 
   )
 }
 
-function ConfirmDialog({ fee: f, onClose, onSubmit }: { fee: ServiceFee; onClose: () => void; onSubmit: (v: { finalFee: number; note: string; waive: boolean }) => void }) {
+function ConfirmDialog({ fee: f, onClose, onSubmit }: { fee: ServiceFee; onClose: () => void; onSubmit: (v: { finalFee: number; note: string; waive: boolean; payerRole: FeePayerRole }) => void }) {
   const [mode, setMode] = useState<'asIs' | 'adjust' | 'waive'>('asIs')
   const [amount, setAmount] = useState(String(f.fee))
   const [note, setNote] = useState('')
+  const [payerRole, setPayerRole] = useState<FeePayerRole>(f.payerType)
+  const order = orderById(f.orderId)
+  const roleOptions = order ? feePayerOptions(order) : [f.payerType]
+  const payerName = (order && feePayerName(order, payerRole)) ?? f.payer
   const n = Number(amount)
   const invalidAmount = mode === 'adjust' && (!Number.isFinite(n) || n < 0 || n > f.fee)
   const needNote = mode !== 'asIs' && !note.trim()
@@ -154,7 +172,7 @@ function ConfirmDialog({ fee: f, onClose, onSubmit }: { fee: ServiceFee; onClose
           <Button variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button className={PRIMARY_BTN} disabled={invalidAmount || needNote} onClick={() => onSubmit({ finalFee: mode === 'adjust' ? n : f.fee, note: note.trim(), waive: mode === 'waive' })}>
+          <Button className={PRIMARY_BTN} disabled={invalidAmount || needNote} onClick={() => onSubmit({ finalFee: mode === 'adjust' ? n : f.fee, note: note.trim(), waive: mode === 'waive', payerRole })}>
             确认
           </Button>
         </>
@@ -166,10 +184,27 @@ function ConfirmDialog({ fee: f, onClose, onSubmit }: { fee: ServiceFee; onClose
           rows={[
             ['服务费单', <span key="id" className="font-mono text-xs">{f.id}</span>],
             ['关联订单', <span key="o" className="font-mono text-xs">{f.orderId}</span>],
-            ['缴费方', `${f.payer}（${f.payerType}）`],
             ['计费', `${fmtMoney(f.base)} × ${f.rate}% = ${fmtMoney(f.fee)}`],
+            ['系统默认缴费方', `${f.payer}（${f.payerType}）`],
           ]}
         />
+        <DialogField label="收费对象" required hint={`将向「${payerName}」收取，可按业务约定改收其他订单角色`}>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="收费对象">
+            {roleOptions.map((r) => (
+              <button
+                key={r}
+                type="button"
+                role="radio"
+                aria-checked={payerRole === r}
+                onClick={() => setPayerRole(r)}
+                className={cn('rounded-md border px-3 py-1.5 text-sm', payerRole === r ? 'border-[#1890ff] bg-[#1890ff]/5 text-[#1890ff]' : 'border-border text-muted-foreground hover:bg-muted/40')}
+              >
+                {r}
+                <span className="ml-1 text-xs opacity-70">{order ? feePayerName(order, r) : f.payer}</span>
+              </button>
+            ))}
+          </div>
+        </DialogField>
         <div className="flex gap-2" role="radiogroup" aria-label="确认方式">
           {(
             [
@@ -273,7 +308,7 @@ function FeeQuery({ fees, onDone }: { fees: ServiceFee[]; onDone: (m: string) =>
         onKeyword={(v) => setDraft({ ...draft, keyword: v })}
         selects={[
           { label: '订单类型', value: draft.kind, options: ['销售', '租赁'], onChange: (v) => setDraft({ ...draft, kind: v }) },
-          { label: '缴费方', value: draft.payerType, options: ['商家', '服务商'], onChange: (v) => setDraft({ ...draft, payerType: v }) },
+          { label: '收费对象', value: draft.payerType, options: [...feePayerRoles], onChange: (v) => setDraft({ ...draft, payerType: v }) },
           { label: '账期', value: draft.period, options: periods, onChange: (v) => setDraft({ ...draft, period: v }) },
         ]}
         onSearch={() => setApplied(draft)}
@@ -282,9 +317,28 @@ function FeeQuery({ fees, onDone }: { fees: ServiceFee[]; onDone: (m: string) =>
           setApplied(emptyFilters)
         }}
         action={
-          <Button variant="outline" size="sm" onClick={() => onDone(`已导出 ${rows.length} 条服务费记录`)}>
-            导出
-          </Button>
+          <ExportButton
+            count={rows.length}
+            onExport={() => {
+              exportCsv('服务费单', [
+                { label: '服务费单', value: (f) => f.id },
+                { label: '关联订单', value: (f) => f.orderId },
+                { label: '类型', value: (f) => (f.kind === 'rent' ? '租赁' : '销售') },
+                { label: '收费对象', value: (f) => f.payerType },
+                { label: '缴费方', value: (f) => f.payer },
+                { label: '店铺', value: (f) => f.shop },
+                { label: '账期', value: (f) => f.period },
+                { label: '计费基数', value: (f) => f.base },
+                { label: '费率%', value: (f) => f.rate },
+                { label: '计算金额', value: (f) => f.fee },
+                { label: '确认金额', value: (f) => f.finalFee },
+                { label: '状态', value: (f) => feeStateMeta[f.state].label },
+                { label: '确认时间', value: (f) => f.confirmedAt },
+                { label: '缴纳时间', value: (f) => f.paidAt },
+              ], rows)
+              onDone(`已导出 ${rows.length} 条服务费记录`)
+            }}
+          />
         }
       />
       <div className="rounded-md border border-border bg-card">
@@ -419,10 +473,7 @@ function FeeStats({ fees }: { fees: ServiceFee[] }) {
     { label: '销售订单', value: sum(effective.filter((f) => f.kind === 'sale')) },
     { label: '租赁订单', value: sum(effective.filter((f) => f.kind === 'rent')) },
   ]
-  const byPayerType = [
-    { label: '商家（自营）', value: sum(effective.filter((f) => f.payerType === '商家')) },
-    { label: '服务商（代理）', value: sum(effective.filter((f) => f.payerType === '服务商')) },
-  ]
+  const byPayerType = feePayerRoles.map((r) => ({ label: r, value: sum(effective.filter((f) => f.payerType === r)) })).filter((x) => x.value > 0)
   const payerMap = new Map<string, { total: number; count: number; paid: number }>()
   effective.forEach((f) => {
     const cur = payerMap.get(f.payer) ?? { total: 0, count: 0, paid: 0 }
@@ -451,7 +502,7 @@ function FeeStats({ fees }: { fees: ServiceFee[] }) {
         <Section title="按订单类型">
           <Bars data={byKind} color="bg-orange-400" />
         </Section>
-        <Section title="按缴费方类型">
+        <Section title="按收费对象">
           <Bars data={byPayerType} color="bg-emerald-500" />
         </Section>
       </div>

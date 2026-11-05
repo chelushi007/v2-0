@@ -48,13 +48,13 @@ export const billStateOrder: BillState[] = [
 
 export const billStateMeta: Record<BillState, { label: string; cls: string }> = {
   toConfirm: { label: "待确认", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
-  disputed: { label: "有异议", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
+  disputed: { label: "待确认", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
   toPay: { label: "待付款", cls: "bg-sky-50 text-sky-700 ring-sky-200" },
   paying: { label: "待确认到账", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
-  partial: { label: "部分到账", cls: "bg-sky-50 text-sky-700 ring-sky-200" },
+  partial: { label: "待付款", cls: "bg-sky-50 text-sky-700 ring-sky-200" },
   holding: { label: "押金占用中", cls: "bg-violet-50 text-violet-700 ring-violet-200" },
   settled: { label: "已完成", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
-  refunded: { label: "已退还", cls: "bg-muted text-muted-foreground ring-border" },
+  refunded: { label: "已完成", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
 };
 
 /** 未结清的状态（计入应收 / 应付） */

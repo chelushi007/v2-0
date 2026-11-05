@@ -71,7 +71,7 @@ function pendingOf(b: Bill): BillPending {
     case "paying":
       return "收款方";
     case "holding":
-      return b.order.kind === "rent" && ["checking", "done"].includes(b.order.status) ? "收款方" : "—";
+      return b.order.kind === "rent" && b.order.status === "done" ? "收款方" : "—";
     default:
       return "—";
   }
@@ -91,7 +91,7 @@ export function billMonitorRows(): BillMonitorRow[] {
         flags.push("invoiceLag");
       if (b.type === "押金" && b.state === "holding" && b.order.kind === "rent") {
         const o = b.order;
-        const returned = o.returnDate ?? (o.status === "done" || o.status === "checking" ? o.updatedAt.slice(0, 10) : undefined);
+        const returned = o.returnDate ?? (o.status === "done" ? o.updatedAt.slice(0, 10) : undefined);
         if (returned && daysBetween(returned, TODAY) > 7) flags.push("depositHold");
       }
       return {

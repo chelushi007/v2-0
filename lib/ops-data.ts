@@ -349,7 +349,7 @@ const shopAuditsSeed: ShopAudit[] = [
     phone: "13100001010",
     region: "上海市 · 闵行区",
     categories: ["塔吊", "钢支撑", "脚手架"],
-    license: { no: "91310112MA1GXXXX3B", name: "中建租赁服务（上海）有限公司", legal: "冯志远", expire: "2034-05-20", scope: "建筑机械设备租赁；周转材料销售" },
+    license: { no: "91310112MA1GXXXX3B", name: "中建租赁服务（上海）有限公司", legal: "��志远", expire: "2034-05-20", scope: "建筑机械设备租赁；周转材料销售" },
     files: ["营业执照.pdf", "法人身份证.jpg", "特种设备租赁备案.pdf"],
     state: "pending",
     submittedAt: "2024-10-24 15:30",
@@ -613,14 +613,50 @@ export const feeStateMeta: Record<FeeState, Meta> = {
   waived: { label: "已减免", cls: violet },
 };
 
+/** 服务费收费对象：按订单角色自定义 */
+export type FeePayerRole = "出租方" | "出售方" | "承租方" | "购买方" | "服务商";
+export const feePayerRoles: FeePayerRole[] = ["出租方", "出售方", "承租方", "购买方", "服务商"];
+
+/** 订单上各角色对应的主体名称；该角色在订单中不存在时返回 undefined */
+export function feePayerName(o: AnyOrder, role: FeePayerRole): string | undefined {
+  switch (role) {
+    case "出租方":
+      return o.kind === "rent" ? o.seller : undefined;
+    case "出售方":
+      return o.kind === "sale" ? o.seller : undefined;
+    case "承租方":
+      return o.kind === "rent" ? o.buyer : undefined;
+    case "购买方":
+      return o.kind === "sale" ? o.buyer : undefined;
+    case "服务商":
+      return o.provider;
+  }
+}
+
+export function orderById(id: string): AnyOrder | undefined {
+  return [...rentOrdersData, ...saleOrdersData].find((o) => o.id === id);
+}
+
+/** 订单可选的收费对象（只列出订单里实际存在的角色） */
+export function feePayerOptions(o: AnyOrder): FeePayerRole[] {
+  return feePayerRoles.filter((r) => feePayerName(o, r));
+}
+
+/** 默认收费对象：代理订单收服务商，自营按业务收出租方 / 出售方 */
+export function defaultFeePayerRole(o: AnyOrder): FeePayerRole {
+  if (o.provider) return "服务商";
+  return o.kind === "rent" ? "出租方" : "出售方";
+}
+
 export type ServiceFee = {
   id: string;
   orderId: string;
   kind: "rent" | "sale";
   shop: string;
-  /** 缴费方：代理订单为服务商，自营为商家 */
+  /** 缴费方主体名称，由收费对象角色解析得到 */
   payer: string;
-  payerType: OwnerType;
+  /** 收费对象角色（可在确认时自定义） */
+  payerType: FeePayerRole;
   goods: string;
   /** 计费基数：订单成交金额 */
   base: number;
@@ -652,8 +688,9 @@ function buildFees(rules: FeeRule[]): ServiceFee[] {
     const fee = rule.cap ? Math.min(raw, rule.cap) : raw;
     const state = FEE_SEED_STATES[i % FEE_SEED_STATES.length];
     const createdAt = o.updatedAt;
-    const payer = o.provider ?? o.seller;
-    const logs: OpsLog[] = [{ at: createdAt, label: "订单进入收款阶段，系统生成服务费单", by: "系统", note: `${fmtMoney(base)} × ${rule.rate}%` }];
+    const payerType = defaultFeePayerRole(o);
+    const payer = feePayerName(o, payerType) ?? o.seller;
+    const logs: OpsLog[] = [{ at: createdAt, label: "订单进入收款阶段，系统生成服务费单", by: "系统", note: `${fmtMoney(base)} × ${rule.rate}% · 收费对象 ${payerType}` }];
     if (state !== "toConfirm") logs.push({ at: createdAt.slice(0, 10) + " 17:30", label: state === "waived" ? "运营确认：首单减免" : "运营确认服务费金额", by: OPS_BY });
     if (state === "paid") logs.push({ at: createdAt.slice(0, 10) + " 18:10", label: "缴费方从结算余额代扣缴纳", by: "系统" });
     return {
@@ -662,7 +699,7 @@ function buildFees(rules: FeeRule[]): ServiceFee[] {
       kind: o.kind,
       shop: o.shop,
       payer,
-      payerType: o.provider ? "服务商" : "商家",
+      payerType,
       goods: `${o.goods.name} × ${o.quantity}${o.goods.unit}`,
       base,
       rate: rule.rate,
@@ -735,6 +772,7 @@ type OpsStore = {
   goods: PlatformGoods[];
   listingAudits: ListingAudit[];
   fees: ServiceFee[];
+  deposits: MerchantDeposit[];
   feeRules: FeeRule[];
   banned: BannedWord[];
   params: SysParam[];
@@ -752,6 +790,7 @@ const store: OpsStore = {
   goods: goodsSeed,
   listingAudits: listingAuditsSeed,
   fees: buildFees(feeRulesSeed),
+  deposits: buildDeposits(shopsSeed),
   feeRules: feeRulesSeed,
   banned: bannedSeed,
   params: paramsSeed,
@@ -764,6 +803,7 @@ export const ops = {
   goods: () => store.goods,
   listingAudits: () => store.listingAudits,
   fees: () => store.fees,
+  deposits: () => store.deposits,
   feeRules: () => store.feeRules,
   banned: () => store.banned,
   params: () => store.params,
@@ -838,28 +878,121 @@ export function restoreGoods(id: string) {
   emit();
 }
 
-export function confirmFee(id: string, v: { finalFee: number; note: string; waive: boolean }) {
+export function confirmFee(id: string, v: { finalFee: number; note: string; waive: boolean; payerRole?: FeePayerRole }) {
   const at = stampNow();
-  store.fees = store.fees.map((f) =>
-    f.id === id
-      ? {
-          ...f,
-          state: v.waive ? "waived" : "toPay",
-          finalFee: v.waive ? 0 : v.finalFee,
-          confirmedAt: at,
+  store.fees = store.fees.map((f) => {
+    if (f.id !== id) return f;
+    const order = [...rentOrdersData, ...saleOrdersData].find((o) => o.id === f.orderId);
+    const role = v.payerRole ?? f.payerType;
+    const payer = (order && feePayerName(order, role)) ?? f.payer;
+    const roleChanged = role !== f.payerType;
+    return {
+      ...f,
+      state: v.waive ? "waived" : "toPay",
+      finalFee: v.waive ? 0 : v.finalFee,
+      payerType: role,
+      payer,
+      confirmedAt: at,
+      note: v.note || undefined,
+      logs: [
+        ...f.logs,
+        ...(roleChanged ? [{ at, label: `运营调整收费对象为${role}（${payer}）`, by: OPS_BY }] : []),
+        {
+          at,
+          label: v.waive ? "运营确认：全额减免" : v.finalFee === f.fee ? "运营确认服务费金额" : `运营确认并调整金额为 ${fmtMoney(v.finalFee)}`,
+          by: OPS_BY,
           note: v.note || undefined,
-          logs: [
-            ...f.logs,
-            {
-              at,
-              label: v.waive ? "运营确认：全额减免" : v.finalFee === f.fee ? "运营确认服务费金额" : `运营确认并调整金额为 ${fmtMoney(v.finalFee)}`,
-              by: OPS_BY,
-              note: v.note || undefined,
-            },
-          ],
-        }
-      : f,
+        },
+      ],
+    };
+  });
+  emit();
+}
+
+/* ---------- 保证金（商家 / 服务商入驻保证金） ---------- */
+
+export type DepositState = "paid" | "short" | "refunding" | "refunded";
+export const depositStateOrder: DepositState[] = ["paid", "short", "refunding", "refunded"];
+export const depositStateMeta: Record<DepositState, Meta> = {
+  paid: { label: "已缴足", cls: green },
+  short: { label: "待补缴", cls: amber },
+  refunding: { label: "退还审核中", cls: blue },
+  refunded: { label: "已退还", cls: "bg-muted text-muted-foreground ring-border" },
+};
+
+export type MerchantDeposit = {
+  id: string;
+  shopId: string;
+  shop: string;
+  owner: string;
+  ownerType: OwnerType;
+  /** 应缴保证金 */
+  required: number;
+  /** 当前余额（扣罚后） */
+  balance: number;
+  state: DepositState;
+  paidAt?: string;
+  /** 累计扣罚 */
+  deducted: number;
+  logs: OpsLog[];
+};
+
+/** 入驻保证金标准（函数形式以便在 store 初始化时可用） */
+export function depositRequired(ownerType: OwnerType) {
+  return ownerType === "服务商" ? 100_000 : 50_000;
+}
+
+function buildDeposits(shops: PlatformShop[]): MerchantDeposit[] {
+  const seedStates: DepositState[] = ["paid", "short", "paid", "refunding", "paid", "refunded", "paid", "short"];
+  return shops.map((s, i) => {
+    const required = depositRequired(s.ownerType);
+    const state = seedStates[i % seedStates.length];
+    const deducted = state === "short" ? 8_000 : 0;
+    const balance = state === "refunded" ? 0 : required - deducted;
+    const paidAt = s.openedAt ?? s.createdAt;
+    const logs: OpsLog[] = [{ at: `${paidAt} 10:00`, label: `入驻缴纳保证金 ${fmtMoney(required)}`, by: s.ownerType }];
+    if (state === "short") logs.push({ at: `${TODAY} 09:20`, label: `售后纠纷判罚，从保证金扣除 ${fmtMoney(deducted)}`, by: OPS_BY, note: "余额低于应缴额，已通知补缴" });
+    if (state === "refunding") logs.push({ at: `${TODAY} 11:05`, label: "店铺申请关闭并退还保证金", by: s.ownerType });
+    if (state === "refunded") logs.push({ at: `${TODAY} 15:40`, label: `审核通过，原路退还 ${fmtMoney(required)}`, by: OPS_BY });
+    return { id: `BZ${s.id.slice(2)}`, shopId: s.id, shop: s.name, owner: s.owner, ownerType: s.ownerType, required, balance, state, paidAt, deducted, logs };
+  });
+}
+
+export function recordDepositTopUp(id: string, amount: number, ref: string) {
+  const at = stampNow();
+  store.deposits = store.deposits.map((d) => {
+    if (d.id !== id) return d;
+    const balance = d.balance + amount;
+    return { ...d, balance, state: balance >= d.required ? "paid" : "short", logs: [...d.logs, { at, label: `运营登记补缴 ${fmtMoney(amount)}`, by: OPS_BY, note: ref || undefined }] };
+  });
+  emit();
+}
+
+export function deductDeposit(id: string, amount: number, reason: string) {
+  const at = stampNow();
+  store.deposits = store.deposits.map((d) => {
+    if (d.id !== id) return d;
+    const balance = Math.max(0, d.balance - amount);
+    return { ...d, balance, deducted: d.deducted + amount, state: balance >= d.required ? "paid" : "short", logs: [...d.logs, { at, label: `运营扣罚保证金 ${fmtMoney(amount)}`, by: OPS_BY, note: reason }] };
+  });
+  emit();
+}
+
+export function reviewDepositRefund(id: string, approve: boolean, note: string) {
+  const at = stampNow();
+  store.deposits = store.deposits.map((d) =>
+    d.id === id
+      ? approve
+        ? { ...d, state: "refunded", balance: 0, logs: [...d.logs, { at, label: `审核通过，原路退还 ${fmtMoney(d.balance)}`, by: OPS_BY, note: note || undefined }] }
+        : { ...d, state: d.balance >= d.required ? "paid" : "short", logs: [...d.logs, { at, label: "退还申请被驳回", by: OPS_BY, note: note || undefined }] }
+      : d,
   );
+  emit();
+}
+
+export function notifyDepositTopUp(id: string) {
+  const at = stampNow();
+  store.deposits = store.deposits.map((d) => (d.id === id ? { ...d, logs: [...d.logs, { at, label: "运营发送补缴通知", by: OPS_BY }] } : d));
   emit();
 }
 

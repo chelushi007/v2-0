@@ -28,7 +28,7 @@ export function OpsOverview({ onNavigate }: { onNavigate: (id: string) => void }
     ['店铺审核', o.shopsPending, 'ops-shop-audit', '入驻 / 变更申请待审'],
     ['上架审核', o.listingsPending, 'ops-goods-audit', '上架单待审'],
     ['服务费确认', o.feeToConfirm, 'ops-fee', '服务费单待确认'],
-    ['异常订单', o.abnormal, 'ops-orders', '逾期 / 停滞 / 纠纷'],
+    ['异常订单', o.abnormal, 'ops-orders-rent', '逾期 / 停滞 / 纠纷'],
     ['异常结算单', billMonitorSummary(billMonitorRows()).abnormal, 'ops-settle', '逾期未付 / 对账争议 / 押金滞留'],
     ['异常合同', contractMonitorSummary(contractMonitorRows()).abnormal, 'ops-contracts', '未发起 / 签署超时 / 到期逾期'],
   ]
@@ -98,7 +98,7 @@ export function OpsOverview({ onNavigate }: { onNavigate: (id: string) => void }
         <Section
           title="异常订单"
           extra={
-            <button type="button" onClick={() => onNavigate('ops-orders')} className="text-xs text-[#1890ff] hover:underline">
+            <button type="button" onClick={() => onNavigate('ops-orders-sale')} className="text-xs text-[#1890ff] hover:underline">
               进入订单监控
             </button>
           }

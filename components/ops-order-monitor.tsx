@@ -6,14 +6,15 @@ import { Button } from '@/components/ui/button'
 import { ActionLink, Modal, Tag } from '@/components/goods-list'
 import { IdCell, KpiStrip, OrderTable, PartyCell, Stamp, StatusTabs, Timeline, Toast, type Column } from '@/components/orders-shared'
 import { fmtMoney, rentDays, TODAY, daysBetween, type RentOrder, type SaleOrder } from '@/lib/orders-data'
-import { monitorRows, orderFlagMeta, useOpsVersion, type AnyOrder, type MonitorRow, type OrderFlag } from '@/lib/ops-data'
+import { feeStateMeta, monitorRows, ops, orderFlagMeta, useOpsVersion, type AnyOrder, type MonitorRow, type OrderFlag } from '@/lib/ops-data'
 import { providerShopById } from '@/lib/provider-shop-store'
-import { Grid, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
+import { ExportButton, Grid, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
+import { exportCsv } from '@/components/export-button'
 
 const flagOrder: OrderFlag[] = ['overdue', 'stalled', 'dispute', 'highValue']
 
-type Filters = { keyword: string; kind: string; source: string; status: string; from: string; to: string; flag: OrderFlag | '' }
-const empty: Filters = { keyword: '', kind: '', source: '', status: '', from: '', to: '', flag: '' }
+type Filters = { keyword: string; source: string; status: string; from: string; to: string; flag: OrderFlag | '' }
+const empty: Filters = { keyword: '', source: '', status: '', from: '', to: '', flag: '' }
 
 const kindTag = (k: 'rent' | 'sale') => <Tag className={k === 'rent' ? 'bg-sky-50 text-sky-700 ring-sky-200' : 'bg-orange-50 text-orange-700 ring-orange-200'}>{k === 'rent' ? '租赁' : '销售'}</Tag>
 
@@ -41,9 +42,11 @@ function SourceShopCell({ order }: { order: AnyOrder }) {
   )
 }
 
-export function OpsOrderMonitor() {
+export function OpsOrderMonitor({ kind }: { kind: 'sale' | 'rent' }) {
   useOpsVersion()
-  const all = monitorRows()
+  const all = monitorRows().filter((r) => r.kind === kind)
+  const feeByOrder = new Map(ops.fees().map((f) => [f.orderId, f]))
+  const kindLabel = kind === 'rent' ? '租赁' : '销售'
   const [draft, setDraft] = useState(empty)
   const [applied, setApplied] = useState(empty)
   const [detail, setDetail] = useState<MonitorRow | null>(null)
@@ -52,7 +55,6 @@ export function OpsOrderMonitor() {
   const statusOptions = Array.from(new Set(all.map((r) => r.statusLabel)))
   const matches = (r: MonitorRow, f: Filters) =>
     (!f.keyword || [r.id, r.order.shop, sourceShopOf(r.order).name, r.order.seller, r.order.buyer, r.order.provider ?? '', r.order.goods.name].some((x) => x.includes(f.keyword))) &&
-    (!f.kind || (f.kind === '租赁' ? r.kind === 'rent' : r.kind === 'sale')) &&
     (!f.source || r.source === f.source) &&
     (!f.status || r.statusLabel === f.status) &&
     (!f.from || r.order.createdAt.slice(0, 10) >= f.from) &&
@@ -62,7 +64,6 @@ export function OpsOrderMonitor() {
 
   const columns: Column<MonitorRow>[] = [
     { key: 'id', label: '订单号', width: '150px', render: (r) => <IdCell id={r.id} sub={r.order.goods.listingNo} /> },
-    { key: 'kind', label: '类型', width: '70px', render: (r) => kindTag(r.kind) },
     { key: 'goods', label: '商品', width: 'minmax(190px,1.4fr)', render: (r) => <PartyCell name={r.order.goods.name} sub={`${r.order.goods.spec} · ${r.order.quantity}${r.order.goods.unit}`} subTone="muted" /> },
     { key: 'shop', label: '来源店铺', width: 'minmax(190px,1.4fr)', render: (r) => <SourceShopCell order={r.order} /> },
     {
@@ -78,6 +79,25 @@ export function OpsOrderMonitor() {
     },
     { key: 'source', label: '来源', width: '90px', render: (r) => <span className="text-xs">{r.source}</span> },
     { key: 'amount', label: '成交金额', width: '120px', align: 'right', render: (r) => <span className="tabular-nums">{fmtMoney(r.amount)}</span> },
+    {
+      key: 'fee',
+      label: '服务费',
+      width: '130px',
+      align: 'right',
+      render: (r) => {
+        const f = feeByOrder.get(r.id)
+        if (!f) return <span className="text-xs text-muted-foreground">未生成</span>
+        return (
+          <span className="flex flex-col items-end tabular-nums">
+            <span className={f.state === 'waived' ? 'text-muted-foreground line-through' : 'font-medium'}>{fmtMoney(f.finalFee ?? f.fee)}</span>
+            <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              {f.payerType}
+              <MetaTag meta={feeStateMeta[f.state]} />
+            </span>
+          </span>
+        )
+      },
+    },
     { key: 'status', label: '订单状态', width: '90px', render: (r) => <Tag className={r.statusCls}>{r.statusLabel}</Tag> },
     {
       key: 'flags',
@@ -101,6 +121,32 @@ export function OpsOrderMonitor() {
 
   const abnormal = all.filter((r) => r.flags.some((f) => f !== 'highValue'))
   const overdue = all.filter((r) => r.flags.includes('overdue'))
+  const fees = all.map((r) => feeByOrder.get(r.id)).filter((f): f is NonNullable<typeof f> => !!f)
+  const feeTotal = fees.filter((f) => f.state !== 'waived').reduce((s, f) => s + (f.finalFee ?? f.fee), 0)
+  const feeToConfirm = fees.filter((f) => f.state === 'toConfirm').length
+  const exportRows = () =>
+    exportCsv(
+      `${kindLabel}订单监控`,
+      [
+        { label: '订单号', value: (r) => r.id },
+        { label: '商品', value: (r) => r.order.goods.name },
+        { label: '规格', value: (r) => r.order.goods.spec },
+        { label: '数量', value: (r) => `${r.order.quantity}${r.order.goods.unit}` },
+        { label: '来源店铺', value: (r) => sourceShopOf(r.order).name },
+        { label: '卖/出租方', value: (r) => r.collector },
+        { label: '买/承租方', value: (r) => r.order.buyer },
+        { label: '来源', value: (r) => r.source },
+        { label: '成交金额', value: (r) => r.amount },
+        { label: '服务费', value: (r) => { const f = feeByOrder.get(r.id); return f ? f.finalFee ?? f.fee : '' } },
+        { label: '收费对象', value: (r) => feeByOrder.get(r.id)?.payerType },
+        { label: '服务费状态', value: (r) => { const f = feeByOrder.get(r.id); return f ? feeStateMeta[f.state].label : '未生成' } },
+        { label: '订单状态', value: (r) => r.statusLabel },
+        { label: '预警', value: (r) => r.flags.map((f) => orderFlagMeta[f].label).join(' / ') },
+        { label: '停留天数', value: (r) => r.idleDays },
+        { label: '最近更新', value: (r) => r.order.updatedAt },
+      ],
+      rows,
+    )
 
   if (detail) {
     return (
@@ -122,10 +168,10 @@ export function OpsOrderMonitor() {
     <div className="flex flex-col gap-4">
       <KpiStrip
         items={[
-          { label: '全平台订单', value: `${all.length} 笔` },
+          { label: `${kindLabel}订单`, value: `${all.length} 笔` },
           { label: '进行中', value: `${all.filter((r) => !['done', 'cancelled'].includes(r.order.status)).length} 笔` },
-          { label: '异常订单', value: `${abnormal.length} 笔（逾期 ${overdue.length}）`, tone: abnormal.length ? 'warn' : 'default' },
-          { label: '异常涉及金额', value: fmtMoney(abnormal.reduce((s, r) => s + r.amount, 0)), tone: abnormal.length ? 'warn' : 'default' },
+          { label: '异常订单', value: kind === 'rent' ? `${abnormal.length} 笔（逾期 ${overdue.length}）` : `${abnormal.length} 笔`, tone: abnormal.length ? 'warn' : 'default' },
+          { label: '应收服务费', value: `${fmtMoney(feeTotal)}${feeToConfirm ? ` · 待确认 ${feeToConfirm} 单` : ''}`, tone: feeToConfirm ? 'warn' : 'good' },
         ]}
       />
       <OpsFilterPanel
@@ -134,7 +180,6 @@ export function OpsOrderMonitor() {
         keywordPlaceholder="订单号 / 来源店铺 / 交易方 / 商品"
         onKeyword={(v) => setDraft({ ...draft, keyword: v })}
         selects={[
-          { label: '订单类型', value: draft.kind, options: ['销售', '租赁'], onChange: (v) => setDraft({ ...draft, kind: v }) },
           { label: '订单来源', value: draft.source, options: ['自营', '服务商代理'], onChange: (v) => setDraft({ ...draft, source: v }) },
           { label: '订单状态', value: draft.status, options: statusOptions, onChange: (v) => setDraft({ ...draft, status: v }) },
         ]}
@@ -146,6 +191,16 @@ export function OpsOrderMonitor() {
           setDraft(empty)
           setApplied(empty)
         }}
+        action={
+          <ExportButton
+            count={rows.length}
+            onExport={() => {
+              exportRows()
+              setToast(`已导出 ${rows.length} 笔${kindLabel}订单`)
+              window.setTimeout(() => setToast(null), 2400)
+            }}
+          />
+        }
       />
       <div className="rounded-md border border-border bg-card">
         <StatusTabs
@@ -160,7 +215,7 @@ export function OpsOrderMonitor() {
           ariaLabel="预警类型"
           right={<span className="text-xs">按预警数量与更新时间排序</span>}
         />
-        <OrderTable columns={columns} rows={rows} minWidth="1560px" emptyText="没有符合条件的订单" footer={<span>共 {rows.length} 笔订单</span>} />
+        <OrderTable columns={columns} rows={rows} minWidth="1560px" emptyText={`没有符合条件的${kindLabel}订单`} footer={<span>共 {rows.length} 笔{kindLabel}订单</span>} />
       </div>
       <Toast message={toast} />
     </div>
