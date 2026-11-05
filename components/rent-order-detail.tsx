@@ -108,11 +108,12 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
   const overdue = overdueDays(o);
   const cols =
     "grid-cols-[minmax(0,2fr)_minmax(72px,0.8fr)_minmax(130px,1.2fr)_56px_minmax(96px,1fr)_minmax(96px,1fr)]";
+  const lines = rentOrderLines(o);
   const rows: Row[] = [
     ["履约方式", rentTermLabel(o.payTerm)],
+    ["对账周期", o.statementCycle ?? "一次性"],
     ["租期", `${o.startDate} ~ ${o.returnDate ?? o.dueDate}（${rentDays(o)} 天）`],
     ["使用地点", o.address],
-    ["进场运费", o.freight ? fmtMoney(o.freight) : "免运费"],
     ["商家（出租方）", `${o.seller} · ${o.shop}`],
     ["承租方", o.buyer],
     ["业务类型", o.provider ? `委托租赁 · 服务商 ${o.provider}` : "自营租赁"],
@@ -130,40 +131,49 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
           <span className="text-right">押金标准</span>
           <span className="text-right">租金小计</span>
         </div>
-        <div className={cn("grid items-center px-4 py-3 text-sm", cols)}>
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate">{o.goods.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{o.goods.spec}</span>
-            <span className="truncate font-mono text-[11px] text-muted-foreground">
-              {o.goods.code}
-              {o.goods.listingNo && ` · 上架单 ${o.goods.listingNo}`}
-            </span>
-          </span>
-          <span className="text-right tabular-nums">
-            {o.quantity.toLocaleString()} {o.goods.unit}
-          </span>
-          <span className="flex flex-col items-end tabular-nums">
-            <span>
-              {fmtRate(o.unitPrice)} / {o.goods.unit} / 天
-            </span>
-            {o.goods.marketRent !== undefined && (
-              <span className="text-[11px] text-muted-foreground">
-                市场 {fmtRate(o.goods.marketRent)} / {o.goods.unit} / 天
+        {lines.map((l, i) => (
+          <div
+            key={l.code}
+            className={cn("grid items-center px-4 py-3 text-sm", cols, i > 0 && "border-t border-border")}
+          >
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate">{l.name}</span>
+              <span className="truncate text-xs text-muted-foreground">{l.spec}</span>
+              <span className="truncate font-mono text-[11px] text-muted-foreground">
+                {l.code}
+                {l.listingNo && ` · 上架单 ${l.listingNo}`}
               </span>
-            )}
-            {role === "provider" && o.basePrice !== undefined && (
-              <span className="text-xs text-muted-foreground">{providerBaseLabel(o, fmtRate)}</span>
-            )}
-          </span>
-          <span className="text-right text-xs text-muted-foreground">{taxLabel(o.goods.taxRate)}</span>
-          <span className="text-right tabular-nums">
-            {fmtRate(o.deposit)} / {o.goods.unit}
-          </span>
-          <span className="text-right font-medium tabular-nums">{fmtMoney(rentAmount(o))}</span>
-        </div>
+            </span>
+            <span className="text-right tabular-nums">
+              {l.quantity.toLocaleString()} {l.unit}
+            </span>
+            <span className="flex flex-col items-end tabular-nums">
+              <span>
+                {fmtRate(l.unitPrice)} / {l.unit} / 天
+              </span>
+              {l.marketRent !== undefined && (
+                <span className="text-[11px] text-muted-foreground">
+                  市场 {fmtRate(l.marketRent)} / {l.unit} / 天
+                </span>
+              )}
+              {i === 0 && role === "provider" && o.basePrice !== undefined && (
+                <span className="text-xs text-muted-foreground">{providerBaseLabel(o, fmtRate)}</span>
+              )}
+            </span>
+            <span className="text-right text-xs text-muted-foreground">{taxLabel(l.taxRate)}</span>
+            <span className="text-right tabular-nums">
+              {fmtRate(l.deposit ?? o.deposit)} / {l.unit}
+            </span>
+            <span className="text-right font-medium tabular-nums">
+              {fmtMoney(l.quantity * l.unitPrice * rentDays(o))}
+            </span>
+          </div>
+        ))}
         <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
           <span>
-            {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.unitPrice)} × {rentDays(o)} 天
+            {lines.length > 1
+              ? `${lines.length} 个规格 · 租金合计 ${fmtMoney(rentAmount(o))} · ${rentDays(o)} 天`
+              : `${o.quantity.toLocaleString()} ${o.goods.unit} × ${fmtRate(o.unitPrice)} × ${rentDays(o)} 天`}
           </span>
           <span>
             押金合计{" "}
@@ -545,7 +555,7 @@ function ProgressCard({ o }: { o: RentOrder }) {
   const deposit = depositStateOf(o);
   const paid = (o.payments ?? []).some((p) => p.state === "已到账");
   const shipped = Boolean(o.shipCompany || o.logistics);
-  const returned = o.status === "done" || o.status === "checking";
+  const returned = o.status === "done";
   const steps: { label: string; value: string; done: boolean }[] = [
     {
       label: "合同",
@@ -585,7 +595,7 @@ function ProgressCard({ o }: { o: RentOrder }) {
       done: paid,
     },
     {
-      label: "归还验收",
+      label: "归还收回",
       value: returned
         ? `${o.returnDate ?? "—"} 归还${o.deduction ? ` · 扣款 ${fmtMoney(o.deduction)}` : ""}`
         : o.status === "returning"
@@ -634,7 +644,7 @@ export function RentDetailPage({
   role: OrderRole;
   onBack: () => void;
   onChange: AfterSaleChange<RentOrder>;
-  /** 从列表操作直达某个页签（如「处理售后」直达售后管理） */
+  /** 从列表操作直���某个页签（如「处理售后」直达售后管理） */
   initialTab?: Tab;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -723,10 +733,6 @@ export function RentDetailPage({
                   {fmtMoney(depositTotal(o))}
                   {deposit && <span className="ml-1">· {deposit}</span>}
                 </dd>
-              </div>
-              <div className="flex items-baseline justify-between text-muted-foreground">
-                <dt className="text-xs">进场运费</dt>
-                <dd className="text-xs tabular-nums">{o.freight ? fmtMoney(o.freight) : "免运费"}</dd>
               </div>
               {o.deduction ? (
                 <div className="flex items-baseline justify-between text-muted-foreground">

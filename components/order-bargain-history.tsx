@@ -110,8 +110,16 @@ export function BargainHistory({
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-medium">{b.by}</span>
                     <Tag className={bargainTone[b.action]}>{b.action}</Tag>
-                    <span className="tabular-nums">{fmt(b.price)}</span>
-                    {prev && diff !== 0 && (
+                    {(b.code || b.target) && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                        {b.code ? `规格 ${b.code}` : "整单"}
+                        {b.target ? ` · ${b.target}` : ""}
+                      </span>
+                    )}
+                    <span className="tabular-nums">
+                      {b.target === "押金" ? `¥ ${b.price.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}` : fmt(b.price)}
+                    </span>
+                    {prev && diff !== 0 && prev.code === b.code && prev.target === b.target && (
                       <span
                         className={cn(
                           "text-xs tabular-nums",
