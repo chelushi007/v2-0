@@ -129,12 +129,17 @@ function orderSnapshot(c: Contract): AnyOrder {
   } as AnyOrder;
 }
 
+const ORDER_KIND_VALUE = { 租赁订单: "rent", 销售订单: "sale" } as const;
+type OrderKindLabel = keyof typeof ORDER_KIND_VALUE;
+const ORDER_KIND_LABELS = Object.keys(ORDER_KIND_VALUE) as OrderKindLabel[];
+
 export function ContractManagePage({ role, initialContractId, onOpenOrder }: Props) {
   const version = useContractVersion();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 本地操作后重新派生
   const all = useMemo(() => contractsFor(role), [role, version]);
   const [draft, setDraft] = useState<BaseFilters>(emptyBaseFilters);
   const [applied, setApplied] = useState<BaseFilters>(emptyBaseFilters);
+  const [orderKind, setOrderKind] = useState<OrderKindLabel | "">("");
   const [kind, setKind] = useState<ContractKind | "">("");
   const [signMode, setSignMode] = useState<SignMode | "">("");
   const [state, setState] = useState<ContractState | "">("");
@@ -242,6 +247,7 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
   const base = all.filter(
     (c) =>
       matchesBase(applied, `${c.id} ${c.order.id} ${c.order.goods.name}`, c.party, c.createdAt) &&
+      (!orderKind || ORDER_KIND_VALUE[orderKind] === c.order.kind) &&
       (!kind || c.kind === kind) &&
       (!signMode || c.signMode === signMode),
   );
@@ -354,6 +360,7 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
         onReset={() => {
           setDraft(emptyBaseFilters);
           setApplied(emptyBaseFilters);
+          setOrderKind("");
           setKind("");
           setSignMode("");
         }}
@@ -364,6 +371,15 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
         dateLabel="发起时间"
         extra={
           <>
+            <FilterRow label="订单类型">
+              <Select
+                label="订单类型"
+                placeholder="全部"
+                value={orderKind}
+                options={ORDER_KIND_LABELS}
+                onChange={(v) => setOrderKind(v as OrderKindLabel | "")}
+              />
+            </FilterRow>
             <FilterRow label="合同类型">
               <Select label="合同类型" placeholder="全部" value={kind} options={contractKinds} onChange={(v) => setKind(v as ContractKind | "")} />
             </FilterRow>
@@ -629,7 +645,7 @@ function ContractDetailPage({
               </div>
             ) : (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {c.signMode === "线上" ? "电子合同将在双方签署完成后自动生成并归档。" : "待出租 / 出卖方上传盖章扫描件。"}
+                {c.signMode === "线上" ? "电子合同将在双方签署完成后自动生成��归档。" : "待出租 / 出卖方上传盖章扫描件。"}
               </p>
             )}
           </Card>
