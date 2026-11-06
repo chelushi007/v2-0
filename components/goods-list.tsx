@@ -119,7 +119,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024030001",
     shop: "华东建设工程有限公司周转材料店",
-    name: "覆膜竹胶板 1220×2440×15mm",
+    name: "覆膜竹胶板",
     spec: "15mm / 整张",
     category: "循环物资",
     subCategory: "模板类",
@@ -170,7 +170,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024030002",
     shop: "杭州分公司脚手架专营店",
-    name: "盘扣式钢管脚手架 Φ48×3.2 立杆 2.0m",
+    name: "盘扣式钢管脚手架",
     spec: "Q355 / 热镀锌",
     category: "循环物资",
     subCategory: "脚手架类",
@@ -223,7 +223,7 @@ const goodsData: Goods[] = [
     description:
       "Φ609×16 钢支撑采用 Q235B 无缝钢管，配套法兰、活络头与预应力千斤顶，可按 9m / 12m 标准节与 6m 调节节自由组合，适用于地铁车站、深基坑内支撑体系。出租含进出场质检，归还按损耗标准结算。",
     shop: "华东建设工程有限公司周转材料店",
-    name: "钢支撑 Φ609×16 基坑内支撑",
+    name: "钢支撑",
     spec: "9m 标准节",
     category: "循环物资",
     subCategory: "支护类",
@@ -268,7 +268,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024040010",
     shop: "华东建设工程有限公司周转材料店",
-    name: "钢支撑 Φ609×16 基坑内支撑",
+    name: "钢支撑",
     spec: "12m 标准节",
     category: "循环物资",
     subCategory: "支护类",
@@ -299,7 +299,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024040011",
     shop: "华东建设工程有限公司周转材料店",
-    name: "钢支撑 Φ609×16 基坑内支撑",
+    name: "钢支撑",
     spec: "6m 调节节",
     category: "循环物资",
     subCategory: "支护类",
@@ -328,7 +328,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024050004",
     shop: "苏州分公司模板租赁店",
-    name: "装配式围挡 2.5m 高 彩钢",
+    name: "装配式围挡",
     spec: "2.5m×2.0m / 片",
     category: "循环物资",
     subCategory: "拼装类",
@@ -357,7 +357,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024060005",
     shop: "华东建设工程有限公司周转材料店",
-    name: "施工轨道 P43 钢轨 12.5m",
+    name: "施工轨道",
     spec: "43kg/m",
     category: "循环物资",
     subCategory: "轨道类",
@@ -388,7 +388,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024070006",
     shop: "杭州分公司脚手架专营店",
-    name: "H 型钢 400×200×8×13",
+    name: "H 型钢",
     spec: "Q235B / 12m",
     category: "循环物资",
     subCategory: "型材类",
@@ -433,7 +433,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024100009",
     shop: "苏州分公司模板租赁店",
-    name: "组合式钢模板 300×1500 平模",
+    name: "组合式钢模板",
     spec: "Q235 / 5mm 面板",
     category: "循环物资",
     subCategory: "模板类",
@@ -462,7 +462,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024080007",
     shop: "华东建设工程有限公司周转材料店",
-    name: "YJV 低压电缆 3×95+1×50",
+    name: "YJV 低压电缆",
     spec: "0.6/1kV / 米",
     category: "循环物资",
     subCategory: "电线电缆",
@@ -494,7 +494,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024090008",
     shop: "苏州分公司模板租赁店",
-    name: "打包箱式活动房 3×6m 标准箱",
+    name: "打包箱式活动房",
     spec: "含门窗 / 不含电",
     category: "循环物资",
     subCategory: "房屋建筑类",
@@ -541,7 +541,7 @@ const goodsData: Goods[] = [
   {
     code: "G2024100009",
     shop: "华东建设工程有限公司周转材料店",
-    name: "铝合金模板 400×2700 标准墙板",
+    name: "铝合金模板",
     spec: "4mm 面板 / 65mm 边框",
     category: "循环物资",
     subCategory: "模板类",
@@ -674,16 +674,9 @@ export function groupSpecs<T extends { name: string }>(
   return groups;
 }
 
-/** 分组后的编码列：单规格直接显示编码，多规格显示首个编码并标注数量 */
+/** 编码列：一个商品只有一个编码（多规格共用） */
 export function GroupCode({ codes }: { codes: string[] }) {
-  return (
-    <span className="flex flex-col font-mono text-xs leading-4 text-muted-foreground">
-      <span>{codes[0]}</span>
-      {codes.length > 1 && (
-        <span className="text-[11px]">等 {codes.length} 个</span>
-      )}
-    </span>
-  );
+  return <span className="font-mono text-xs leading-4 text-muted-foreground">{codes[0]}</span>;
 }
 
 /** 分组行的名称列：名称旁标注规格数量 */
@@ -2513,7 +2506,7 @@ function EditDialog({
         <span className="flex flex-col gap-0.5">
           <span className="text-muted-foreground">商品���码</span>
           <span className="font-mono">
-            {items.length === 1 ? head.code : `${head.code} 等 ${items.length} 个`}
+            {head.code}
           </span>
         </span>
         <span className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
@@ -2609,7 +2602,7 @@ function EditDialog({
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
             style={{ gridTemplateColumns: editLineColumns }}
           >
-            <span>商品编码</span>
+            <span>明细编码</span>
             <span>规格型号</span>
             <span>上架占用</span>
             <span>总库存</span>
@@ -3353,17 +3346,6 @@ function GroupListingTable({
                   {fmtListingPrice(l, g.unit)}
                 </span>
               ))}
-              {(first.taxRate || first.payTerm || first.negotiable) && (
-                <span className="text-[11px] text-muted-foreground">
-                  {[
-                    first.taxRate && `税率 ${first.taxRate}`,
-                    first.payTerm,
-                    first.negotiable && "可议价",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              )}
             </span>
             <span className="flex flex-col text-xs leading-5 tabular-nums">
               <span className="text-sm">
@@ -3543,7 +3525,7 @@ function ListingDetail({
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
           style={{ gridTemplateColumns: batchLineColumns }}
         >
-          <span>商品编码</span>
+          <span>明细编码</span>
           <span>规格型号</span>
           <span>库存</span>
           <span>市场单价</span>
@@ -3672,7 +3654,7 @@ function GoodsDetail({
         subtitle={
           <span className="flex flex-wrap gap-x-3 gap-y-1">
             <span className="font-mono">
-              {single ? head.code : `${head.code} 等 ${items.length} 个编码`}
+              {head.code}
             </span>
             <span>{head.shop}</span>
             <span>
@@ -3799,7 +3781,7 @@ function GoodsDetail({
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
           style={{ gridTemplateColumns: specSummaryColumns }}
         >
-          <span>商品编码</span>
+          <span>明细编码</span>
           <span>规格型号</span>
           <span>总库存</span>
           <span>上架占用</span>
@@ -3865,7 +3847,7 @@ function GoodsDetail({
 
       <DetailSection
         title="上架记录"
-        extra="每次上架生成一张上架单，引用商品明细按规格定价、定量；点击详情查看上架后的完整信息"
+        extra="每次上架生成一张上架单，引用商品明细按规格定价、定量；点击详情��看上架后的完整信息"
         flush
       >
         <div className="p-3">

@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowLeft, Clock, Download, Lock, Paperclip, Plus, Searc
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
-import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, depositStatusMeta, type ShopDeposit } from '@/components/shop-deposit-page'
+import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, type ShopDeposit } from '@/components/shop-deposit-page'
 import {
   CategoryPicker,
   Select,
@@ -310,17 +310,15 @@ function HintTag({ children, title }: { children: React.ReactNode; title?: strin
   )
 }
 
-/** 保证金入口：未缴纳时为操作链接，到账确认中 / 已缴纳时为状态提示 */
+/** 保证金入口：开店审核通过后一次性缴纳，仅未缴纳时显示操作链接 */
 function DepositAction({ shop, onDeposit }: { shop: Shop; onDeposit: () => void }) {
   const d = shop.deposit ?? DEFAULT_SHOP_DEPOSIT
-  if (d.status === 'unpaid') {
-    return (
-      <ActionLink onClick={onDeposit} tone="warn">
-        缴纳保证金
-      </ActionLink>
-    )
-  }
-  return <HintTag title={`保证金 ¥${d.paid.toLocaleString('zh-CN')}${d.paidAt ? ` · ${d.paidAt}` : ''}`}>{depositStatusMeta[d.status].label}</HintTag>
+  if (d.status !== 'unpaid') return null
+  return (
+    <ActionLink onClick={onDeposit} tone="warn">
+      缴纳保证金
+    </ActionLink>
+  )
 }
 
 function RowActions({
@@ -366,7 +364,6 @@ function RowActions({
           {common}
           <ActionLink onClick={onEdit}>编辑</ActionLink>
           <ActionLink onClick={onSubmit}>提交开店审核</ActionLink>
-          {deposit}
           <ActionLink tone="danger">删除</ActionLink>
         </div>
       )
@@ -374,7 +371,6 @@ function RowActions({
       return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {common}
-          {deposit}
           <HintTag title={`审核单 ${shop.ops?.auditNo ?? ''}，运营审核期间不可修改`}>运营审核中</HintTag>
         </div>
       )
@@ -384,7 +380,6 @@ function RowActions({
           {common}
           <ActionLink onClick={onEdit}>修改</ActionLink>
           <ActionLink onClick={onSubmit}>重新提交</ActionLink>
-          {deposit}
         </div>
       )
     case 'frozen':
@@ -509,7 +504,6 @@ function FilterPanel({
             className="size-4 rounded border-border accent-[#1890ff]"
           />
           本级及下级
-          <span className="text-xs text-muted-foreground">（勾选后同时查看三级单位、项目部的店铺）</span>
         </label>
         <Button variant="outline" className="ml-auto" onClick={onCreate}>
           <Plus data-icon="inline-start" />

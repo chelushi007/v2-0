@@ -75,7 +75,7 @@ export type EntrustRecord = EntrustFeeTerms & {
 const seedRecords: EntrustRecord[] = [
   {
     id: "W2024091801",
-    goodsName: "钢支撑 Φ609×16 基坑内支撑",
+    goodsName: "钢支撑",
     shop: "华东建设工程有限公司周转材料店",
     category: "循环物资",
     subCategory: "支护类",
@@ -116,7 +116,7 @@ const seedRecords: EntrustRecord[] = [
   },
   {
     id: "W2024102701",
-    goodsName: "组合式钢模板 300×1500 平模",
+    goodsName: "组合式钢模板",
     shop: "苏州分公司模板租赁店",
     category: "循环物资",
     subCategory: "模板类",

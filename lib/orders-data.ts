@@ -889,7 +889,7 @@ export function ownsOrder(
 const G = {
   support: {
     code: "G2024010001",
-    name: "钢支撑 Φ609×16",
+    name: "钢支撑",
     spec: "Q235B / 6m 标准节",
     unit: "吨",
     listingNo: "S240115001",
@@ -900,7 +900,7 @@ const G = {
   },
   hBeam: {
     code: "G2024020002",
-    name: "H 型钢 400×200",
+    name: "H 型钢",
     spec: "Q355B / 12m",
     unit: "吨",
     listingNo: "S240220003",
@@ -911,7 +911,7 @@ const G = {
   },
   scaffold: {
     code: "G2024040003",
-    name: "盘扣式脚手架 横杆 1.2m",
+    name: "盘扣式脚手架",
     spec: "Q355 / 热镀锌",
     unit: "根",
     listingNo: "S240412002",
@@ -922,7 +922,7 @@ const G = {
   },
   fence: {
     code: "G2024060004",
-    name: "装配式围挡 2.5m",
+    name: "装配式围挡",
     spec: "彩钢板 / 含立柱",
     unit: "片",
     listingNo: "S240608001",
@@ -933,7 +933,7 @@ const G = {
   },
   box: {
     code: "G2024070006",
-    name: "打包箱式活动房 3×6m",
+    name: "打包箱式活动房",
     spec: "标准箱 / 含门窗",
     unit: "个",
     listingNo: "S240703004",
@@ -944,7 +944,7 @@ const G = {
   },
   formwork: {
     code: "G2024080105",
-    name: "组合式钢模板 300×1500 平模",
+    name: "组合式钢模板",
     spec: "Q235 / 5mm 面板",
     unit: "块",
     listingNo: "S240812006",
@@ -955,7 +955,7 @@ const G = {
   },
   hoist: {
     code: "G2024090011",
-    name: "施工升降机 SC200/200",
+    name: "施工升降机",
     spec: "双笼 / 2t×2",
     unit: "台",
     listingNo: "S240905002",

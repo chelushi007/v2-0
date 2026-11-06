@@ -233,7 +233,7 @@ const seed: EntrustedGoods[] = [
     feeMode: "markup",
     shopId: "SPS20240315001",
     code: "G2024040003",
-    name: "钢支撑 Φ609×16 基坑内支撑",
+    name: "钢支撑",
     spec: "9m 标准节",
     subCategory: "支护类",
     unit: "吨",
@@ -277,7 +277,7 @@ const seed: EntrustedGoods[] = [
     feeMode: "markup",
     shopId: "SPS20240608002",
     code: "G2024040010",
-    name: "钢支撑 Φ609×16 基坑内支撑",
+    name: "钢支撑",
     spec: "12m 标准节",
     subCategory: "支护类",
     unit: "吨",
@@ -321,7 +321,7 @@ const seed: EntrustedGoods[] = [
     feeMode: "markup",
     shopId: "SPS20240315001",
     code: "G2024040011",
-    name: "钢支撑 Φ609×16 基坑内支撑",
+    name: "钢支撑",
     spec: "6m 调节节",
     subCategory: "支护类",
     unit: "吨",
@@ -344,7 +344,7 @@ const seed: EntrustedGoods[] = [
     feeMode: "markup",
     shopId: "SPS20240315001",
     code: "G2024080105",
-    name: "组合式钢模板 300×1500 平模",
+    name: "组合式钢模板",
     spec: "Q235 / 5mm 面板",
     subCategory: "模板类",
     unit: "块",
@@ -384,7 +384,7 @@ const seed: EntrustedGoods[] = [
     markupLimit: 10,
     serviceFeeRate: 6,
     code: "G2024070006",
-    name: "H 型钢 400×200×8×13",
+    name: "H 型钢",
     spec: "Q235B / 12m",
     subCategory: "型材类",
     unit: "吨",
@@ -403,7 +403,7 @@ const seed: EntrustedGoods[] = [
     markupLimit: 10,
     serviceFeeRate: 6,
     code: "G2024070006",
-    name: "H 型钢 400×200×8×13",
+    name: "H 型钢",
     spec: "Q235B / 12m",
     subCategory: "型材类",
     unit: "吨",
@@ -424,7 +424,7 @@ const seed: EntrustedGoods[] = [
     feeMode: "serviceFee",
     shopId: "SPS20240608002",
     code: "G2024090101",
-    name: "盘扣式脚手架 横杆 1.2m",
+    name: "盘扣式脚手架",
     spec: "Q355 / 热镀锌",
     subCategory: "脚手架类",
     unit: "根",
@@ -446,7 +446,7 @@ const seed: EntrustedGoods[] = [
     feeMode: "markup",
     shopId: "SPS20240315001",
     code: "G2024060201",
-    name: "装配式围挡 2.5m 高 彩钢",
+    name: "装配式围挡",
     spec: "2.5m×2.0m / 片",
     subCategory: "拼装类",
     unit: "片",
@@ -486,7 +486,7 @@ const seed: EntrustedGoods[] = [
     feeModes: ["markup"],
     markupLimit: 12,
     code: "G2024050301",
-    name: "打包箱式活动房 3×6m 标准箱",
+    name: "打包箱式活动房",
     spec: "含门窗 / 不含电",
     subCategory: "房屋建筑类",
     unit: "个",
@@ -506,7 +506,7 @@ const seed: EntrustedGoods[] = [
     markupLimit: 15,
     serviceFeeRate: 10,
     code: "G2024050301",
-    name: "打包箱式活动房 3×6m 标准箱",
+    name: "打包箱式活动房",
     spec: "含门窗 / 不含电",
     subCategory: "房屋建筑类",
     unit: "个",
@@ -2136,7 +2136,7 @@ function EntrustDetail({
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
             style={{ gridTemplateColumns: specSummaryColumns }}
           >
-            <span>商品编码</span>
+            <span>明细编码</span>
             <span>规格型号</span>
             <span>方式</span>
             <span>委托价</span>

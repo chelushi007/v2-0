@@ -444,7 +444,7 @@ export const portalFloors: PortalFloor[] = [
       { id: "F-SH-05", name: "钢支撑", sub: "钢支撑", biz: "sale", shop: "武汉钢材型材供应店", price: 7.5, unit: "吨", image: "/images/goods-steel-strut.png" },
       { id: "F-SH-06", name: "钢围檩", sub: "钢围檩", biz: "sale", shop: "武汉钢材型材供应店", price: 1.2, unit: "米", image: "/images/floor-steel-waler.png" },
       { id: "F-SH-11", name: "U型钢板桩（租）", sub: "钢板桩", biz: "rent", shop: "中建三局华东物资租赁店", price: 0.65, unit: "米/天", image: "/images/floor-sheet-pile.png" },
-      { id: "F-SH-12", name: "Φ609 钢支撑", sub: "钢支撑", biz: "rent", shop: "中建三局华东物资租赁店", price: 0.08, unit: "根/天", image: "/images/goods-steel-strut.png" },
+      { id: "F-SH-12", name: "钢支撑", sub: "钢支撑", biz: "rent", shop: "中建三局华东物资租赁店", price: 0.08, unit: "根/天", image: "/images/goods-steel-strut.png" },
       { id: "F-SH-13", name: "格构柱（租）", sub: "格构柱", biz: "rent", shop: "苏州分公司模板租赁店", price: 0.12, unit: "吨/天", image: "/images/floor-lattice-column.png" },
       { id: "F-SH-14", name: "贝雷支架（租）", sub: "边支梁", biz: "rent", shop: "南京周转材料处置店", price: 1.8, unit: "片/天", image: "/images/floor-bailey-frame.png" },
       { id: "F-SH-15", name: "钢围檩（租）", sub: "钢围檩", biz: "rent", shop: "中建三局华东物资租赁店", price: 0.06, unit: "米/天", image: "/images/floor-steel-waler.png" },
