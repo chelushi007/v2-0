@@ -45,8 +45,10 @@ export type EntrustLine = {
   salePrice?: number;
   /** 出租委托价（按单位 / 天计） */
   rentPrice?: number;
-  /** 出租押金（按单位计） */
+  /** 出租押金（按单位计，= 单件原值 × 押金比例） */
   rentDeposit?: number;
+  /** 出租业务单件原值，自商品上架设置带出 */
+  originalValue?: number;
 };
 
 /** 委托单：以整个商品（含全部规格）为单位，委托给一家服务商 */
@@ -60,6 +62,12 @@ export type EntrustRecord = EntrustFeeTerms & {
   provider: string;
   types: EntrustBizType[];
   lines: EntrustLine[];
+  /** 出租押金比例（%），自商品上架设置带出，各规格共用 */
+  depositRatio?: number;
+  /** 区域禁售：自商品设置带出，服务商受理 / 上架需遵守 */
+  banAreas?: string[];
+  /** 运费方式：自商品设置带出 */
+  freight?: string;
   status: EntrustStatus;
   statusNote?: string;
   createdAt: string;
@@ -85,12 +93,16 @@ const seedRecords: EntrustRecord[] = [
     feeModes: ["markup"],
     markupLimit: 20,
     acceptedFeeMode: "markup",
+    depositRatio: 30,
+    banAreas: ["西藏自治区", "新疆维吾尔自治区"],
+    freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
     lines: [
       {
         code: "G2024040003",
         spec: "9m 标准节",
         quantity: 120,
         rentPrice: 10,
+        originalValue: 10000,
         rentDeposit: 3000,
       },
       {
@@ -98,6 +110,7 @@ const seedRecords: EntrustRecord[] = [
         spec: "12m 标准节",
         quantity: 60,
         rentPrice: 7,
+        originalValue: 6667,
         rentDeposit: 2000,
       },
       {
@@ -105,6 +118,7 @@ const seedRecords: EntrustRecord[] = [
         spec: "6m 调节节",
         quantity: 40,
         rentPrice: 4,
+        originalValue: 3333,
         rentDeposit: 1000,
       },
     ],
@@ -126,6 +140,9 @@ const seedRecords: EntrustRecord[] = [
     feeModes: ["markup", "serviceFee"],
     markupLimit: 15,
     serviceFeeRate: 8,
+    depositRatio: 60,
+    banAreas: ["海南省"],
+    freight: "按件计费：首 200 块 ¥ 600，每续 100 块加收 ¥ 200；订单满 ¥ 50,000 包邮",
     lines: [
       {
         code: "G2024100009",
@@ -133,6 +150,7 @@ const seedRecords: EntrustRecord[] = [
         quantity: 800,
         salePrice: 175,
         rentPrice: 0.35,
+        originalValue: 250,
         rentDeposit: 150,
       },
     ],

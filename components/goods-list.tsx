@@ -497,7 +497,7 @@ const goodsData: Goods[] = [
     name: "打包箱式活动房",
     spec: "含门窗 / 不含电",
     category: "循环物资",
-    subCategory: "房屋建筑类",
+    subCategory: "房屋��筑类",
     unit: "个",
     stock: 64,
     status: "active",
@@ -1453,6 +1453,11 @@ function EntrustDialog({
   };
   const setLine = (code: string, patch: Partial<EntrustDraftLine>) =>
     setLines((m) => ({ ...m, [code]: { ...m[code], ...patch } }));
+  /** 商品出租上架设置中的单件原值与押金比例，委托时原样带出 */
+  const originalValueOf = (g: Goods) => defaultPrice(g, "rent")?.originalValue;
+  const depositRatio = items
+    .map((g) => defaultPrice(g, "rent")?.depositRatio)
+    .find((r) => r !== undefined);
 
   const k = Math.max(providers.length, 1);
   const allOn = items.every((g) => lines[g.code].on);
@@ -1503,6 +1508,7 @@ function EntrustDialog({
         salePrice: types.includes("sale") ? Number(d.salePrice) : undefined,
         rentPrice: types.includes("rent") ? Number(d.rentPrice) : undefined,
         rentDeposit: types.includes("rent") ? Number(d.rentDeposit) : undefined,
+        originalValue: types.includes("rent") ? originalValueOf(g) : undefined,
       }));
     onConfirm(
       PROVIDERS.filter((p) => providers.includes(p)).map((provider) => ({
@@ -1520,13 +1526,27 @@ function EntrustDialog({
         markupLimit: allowMarkup ? Number(markupLimit) : undefined,
         serviceFeeRate: allowFee ? Number(serviceFeeRate) : undefined,
         lines: recordLines,
+        depositRatio: types.includes("rent") ? depositRatio : undefined,
+        banAreas: head.banAreas,
+        freight: head.freight,
         status: "pending",
         createdAt,
       })),
     );
   };
 
-  const cols = `24px minmax(130px,1fr) 80px 120px${types.includes("sale") ? " 100px 120px" : ""}${types.includes("rent") ? " 100px 130px 110px" : ""}`;
+  const isRent = types.includes("rent");
+  const rentTotals = lineState
+    .filter((x) => x.included && isRent)
+    .reduce(
+      (s, { g, d, qty }) => ({
+        originalValue: s.originalValue + (originalValueOf(g) ?? 0) * qty,
+        deposit: s.deposit + (Number(d.rentDeposit) || 0) * qty,
+      }),
+      { originalValue: 0, deposit: 0 },
+    );
+
+  const cols = `24px minmax(130px,1fr) 80px 120px${types.includes("sale") ? " 100px 120px" : ""}${isRent ? " 100px 130px 110px 110px" : ""}`;
 
   return (
     <Modal
@@ -1711,11 +1731,12 @@ function EntrustDialog({
                 <span>出售委托价</span>
               </>
             )}
-            {types.includes("rent") && (
+            {isRent && (
               <>
                 <span>原价</span>
                 <span>出租委托价</span>
-                <span>押金</span>
+                <span>单件原值</span>
+                <span>押金{depositRatio !== undefined ? `（${depositRatio}%）` : ""}</span>
               </>
             )}
           </div>
@@ -1792,6 +1813,10 @@ function EntrustDialog({
                     suffix={`/ ${g.unit} / 天`}
                     invalid={included && !rentOk && Number(d.rentPrice) <= 0}
                   />
+                  <OriginalPrice
+                    value={originalValueOf(g) ?? null}
+                    suffix={`/ ${g.unit}`}
+                  />
                   <DialogInput
                     label={`${g.spec} 押金`}
                     disabled={!d.on}
@@ -1806,8 +1831,49 @@ function EntrustDialog({
               )}
             </div>
           ))}
+          {isRent && (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-3 py-2 text-xs">
+              <span className="text-muted-foreground">出租汇总</span>
+              <span>
+                <span className="text-muted-foreground">押金比例 </span>
+                <span className="tabular-nums">{depositRatio !== undefined ? `${depositRatio}%` : "—"}</span>
+              </span>
+              <span>
+                <span className="text-muted-foreground">原值合计 </span>
+                <span className="tabular-nums">¥ {fmtPrice(rentTotals.originalValue)}</span>
+              </span>
+              <span>
+                <span className="text-muted-foreground">押金合计 </span>
+                <span className="tabular-nums">¥ {fmtPrice(rentTotals.deposit)}</span>
+              </span>
+              <span className="text-muted-foreground">
+                共 {totalQty.toLocaleString()} {head.unit}；原值与押金比例取自商品出租上架设置，服务商受理时同步显示
+              </span>
+            </div>
+          )}
         </div>
       </DialogField>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <DialogField label="区域禁售" hint="自商品设置带出，服务商受理后上架同样受限">
+          <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded border border-dashed border-border px-3 py-2 text-xs">
+            {head.banAreas && head.banAreas.length > 0 ? (
+              head.banAreas.map((a) => (
+                <span key={a} className="rounded bg-muted px-1.5 py-0.5">
+                  {a}
+                </span>
+              ))
+            ) : (
+              <span className="text-muted-foreground">无禁售区域，全国可售 / 可租</span>
+            )}
+          </div>
+        </DialogField>
+        <DialogField label="运费方式" hint="自商品设置带出，受理方按此约定发货">
+          <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
+            {head.freight ? head.freight : <span className="text-muted-foreground">未设置运费方式</span>}
+          </div>
+        </DialogField>
+      </div>
     </Modal>
   );
 }
@@ -2416,7 +2482,7 @@ const SELECT_CLS =
 
 const editLineColumns = "118px minmax(160px,1fr) 110px 140px";
 
-/** 编辑商品：基于商品详情以整个商品为单位编辑，名称 / 品类 / 单位 / 所在地共用，商品明细按规格修改规格型号与库存；编码、店铺与上架记录不可改 */
+/** 编辑商品：基于商品详情以整个商品为单位编辑，名称 / 品类 / 单位 / ���在地共用，商品明细按规格修改规格型号与库存；编码、店铺与上架记录不可改 */
 function EditDialog({
   items,
   onClose,
@@ -2646,7 +2712,7 @@ function EditDialog({
 
       {head.statusNote && (
         <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          {statusMeta.label}说明：{head.statusNote}
+          {statusMeta.label}说明��{head.statusNote}
         </div>
       )}
     </Modal>
@@ -3317,7 +3383,7 @@ function GroupListingTable({
         <span>上架数量</span>
         <span>{listingUsedHeader(rows)}</span>
         <span>状态</span>
-        <span>操作</span>
+        <span>��作</span>
       </div>
       {batches.map((b) => {
         const meta = bizMeta[b.type];

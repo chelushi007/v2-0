@@ -115,6 +115,14 @@ type EntrustedGoods = {
   basePrice: number;
   /** 出租押金（仅出租） */
   deposit?: number;
+  /** 出租单件原值（仅出租，自商家商品设置带出） */
+  originalValue?: number;
+  /** 出租押金比例（%，仅出租，自商家商品设置带出） */
+  depositRatio?: number;
+  /** 商家商品的区域禁售设置 */
+  banAreas?: string[];
+  /** 商家商品的运费方式 */
+  freight?: string;
   /** 商家发起委托的时间 */
   entrustedAt: string;
   /** 服务商受理的时间，未受理 / 已退回时为空 */
@@ -156,6 +164,10 @@ function rowsFromRecord(r: EntrustRecord): EntrustedGoods[] {
       quantity: l.quantity,
       basePrice: (type === "sale" ? l.salePrice : l.rentPrice) ?? 0,
       deposit: type === "rent" ? l.rentDeposit : undefined,
+      originalValue: type === "rent" ? l.originalValue : undefined,
+      depositRatio: type === "rent" ? r.depositRatio : undefined,
+      banAreas: r.banAreas,
+      freight: r.freight,
       entrustedAt: `${r.createdAt} 00:00`,
       acceptedAt: r.acceptedAt,
       feeModes: r.feeModes,
@@ -186,6 +198,10 @@ function mergeRows(local: EntrustedGoods[], records: EntrustRecord[]) {
       quantity: d.quantity,
       basePrice: d.basePrice,
       deposit: d.deposit,
+      originalValue: d.originalValue,
+      depositRatio: d.depositRatio,
+      banAreas: d.banAreas,
+      freight: d.freight,
       feeModes: d.feeModes,
       markupLimit: d.markupLimit,
       serviceFeeRate: d.serviceFeeRate,
@@ -392,6 +408,8 @@ const seed: EntrustedGoods[] = [
     type: "sale",
     quantity: 80,
     basePrice: 4100,
+    banAreas: ["西藏自治区", "青海省"],
+    freight: "按吨计费：¥ 280 / 吨，起运 5 吨；订单满 ¥ 100,000 包邮",
     entrustedAt: "2024-10-26",
     status: "pending",
     listings: [],
@@ -412,6 +430,10 @@ const seed: EntrustedGoods[] = [
     quantity: 80,
     basePrice: 8.5,
     deposit: 2500,
+    originalValue: 5000,
+    depositRatio: 50,
+    banAreas: ["西藏自治区", "青海省"],
+    freight: "按吨计费：¥ 280 / 吨，起运 5 吨；订单满 ¥ 100,000 包邮",
     entrustedAt: "2024-10-26",
     status: "pending",
     listings: [],
@@ -706,7 +728,131 @@ function BasePriceRow({ goods }: { goods: EntrustedGoods }) {
   );
 }
 
-/** 受理：确认接受商家委托 */
+/** 委托明细：同一委托单下的各规格数量、委托价；出租时同步显示商家商品设置中的原值、押金比例与汇总 */
+function EntrustLinesPanel({
+  goods,
+  siblings,
+}: {
+  goods: EntrustedGoods;
+  siblings: EntrustedGoods[];
+}) {
+  const rows = siblings.length > 0 ? siblings : [goods];
+  const isRent = goods.type === "rent";
+  const depositRatio = rows.map((r) => r.depositRatio).find((r) => r !== undefined);
+  const totals = rows.reduce(
+    (s, r) => ({
+      qty: s.qty + r.quantity,
+      originalValue: s.originalValue + (r.originalValue ?? 0) * r.quantity,
+      deposit: s.deposit + (r.deposit ?? 0) * r.quantity,
+    }),
+    { qty: 0, originalValue: 0, deposit: 0 },
+  );
+  const cols = isRent
+    ? "minmax(140px,1fr) 90px 120px 110px 110px"
+    : "minmax(140px,1fr) 90px 120px";
+  return (
+    <DialogField
+      label="委托明细"
+      hint={
+        isRent
+          ? "原值与押金比例由委托方商品的出租上架设置带出，上架时押金按此约定执行"
+          : "委托方给出的各规格委托数量与委托价"
+      }
+    >
+      <div className="overflow-x-auto rounded border border-border">
+        <div
+          className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
+          style={{ gridTemplateColumns: cols }}
+        >
+          <span>规格型号</span>
+          <span>受托数量</span>
+          <span>{isRent ? "出租委托价" : "出售委托价"}</span>
+          {isRent && (
+            <>
+              <span>单件原值</span>
+              <span>押金{depositRatio !== undefined ? `（${depositRatio}%）` : ""}</span>
+            </>
+          )}
+        </div>
+        {rows.map((r) => (
+          <div
+            key={r.id}
+            className="grid items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
+            style={{ gridTemplateColumns: cols }}
+          >
+            <span className="flex min-w-0 flex-col leading-4">
+              <span className="truncate font-medium" title={r.spec}>
+                {r.spec}
+              </span>
+              <span className="font-mono text-[11px] text-muted-foreground">{r.code}</span>
+            </span>
+            <span className="text-xs tabular-nums">
+              {r.quantity.toLocaleString()} {r.unit}
+            </span>
+            <span className="text-xs tabular-nums">
+              ¥ {fmtPrice(r.basePrice)} {priceSuffix(r)}
+            </span>
+            {isRent && (
+              <>
+                <span className="text-xs tabular-nums">
+                  {r.originalValue !== undefined ? `¥ ${fmtPrice(r.originalValue)}` : "—"}
+                </span>
+                <span className="text-xs tabular-nums">¥ {fmtPrice(r.deposit ?? 0)}</span>
+              </>
+            )}
+          </div>
+        ))}
+        {isRent && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-3 py-2 text-xs">
+            <span className="text-muted-foreground">出租汇总</span>
+            <span>
+              <span className="text-muted-foreground">押金比例 </span>
+              <span className="tabular-nums">{depositRatio !== undefined ? `${depositRatio}%` : "—"}</span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">原值合计 </span>
+              <span className="tabular-nums">¥ {fmtPrice(totals.originalValue)}</span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">押金合计 </span>
+              <span className="tabular-nums">¥ {fmtPrice(totals.deposit)}</span>
+            </span>
+            <span className="text-muted-foreground">
+              共 {totals.qty.toLocaleString()} {goods.unit}
+            </span>
+          </div>
+        )}
+      </div>
+    </DialogField>
+  );
+}
+
+/** 委托方商品的区域禁售与运费方式：受理时同步显示，服务商上架需遵守 */
+function GoodsRulesPanel({ goods }: { goods: EntrustedGoods }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <DialogField label="区域禁售" hint="委托方商品设置，受理后上架同样受限">
+        <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded border border-dashed border-border px-3 py-2 text-xs">
+          {goods.banAreas && goods.banAreas.length > 0 ? (
+            goods.banAreas.map((a) => (
+              <span key={a} className="rounded bg-muted px-1.5 py-0.5">
+                {a}
+              </span>
+            ))
+          ) : (
+            <span className="text-muted-foreground">无禁售区域，全国可售 / 可租</span>
+          )}
+        </div>
+      </DialogField>
+      <DialogField label="运费方式" hint="委托方商品设置，按此约定发货">
+        <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
+          {goods.freight ? goods.freight : <span className="text-muted-foreground">委托方未设置运费方式</span>}
+        </div>
+      </DialogField>
+    </div>
+  );
+}
+
 /** 受理店铺标签：列表、详情、上架弹窗共用 */
 function ShopChip({ shopId, muted }: { shopId?: string; muted?: boolean }) {
   if (!shopId) return <span className="text-xs text-muted-foreground">—</span>;
@@ -816,12 +962,15 @@ function ShopPicker({
 /** 受理：以页面形式在商品管理内打开，选择受理店铺与收益方式 */
 function AcceptDialog({
   goods,
+  siblings,
   shops,
   backLabel,
   onClose,
   onConfirm,
 }: {
   goods: EntrustedGoods;
+  /** 同一委托单下的全部规格行，用于展示明细与出租汇总 */
+  siblings: EntrustedGoods[];
   shops: ProviderShop[];
   backLabel?: string;
   onClose: () => void;
@@ -867,6 +1016,8 @@ function AcceptDialog({
     >
       <GoodsSummary goods={goods} />
       <BasePriceRow goods={goods} />
+      <EntrustLinesPanel goods={goods} siblings={siblings} />
+      <GoodsRulesPanel goods={goods} />
       <DialogField
         label="受理店铺"
         required
@@ -2393,6 +2544,7 @@ export function ProviderGoods({
         <AcceptDialog
           key={orderKey(dialogGoods)}
           goods={dialogGoods}
+          siblings={goods.filter((g) => orderKey(g) === orderKey(dialogGoods))}
           shops={providerShops}
           backLabel={detailGroup ? "返回委托详情" : "返回商品列表"}
           onClose={() => setDialog(null)}
