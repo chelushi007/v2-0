@@ -17,7 +17,6 @@ import {
 } from "@/components/provider-settle-page";
 import { cn } from "@/lib/utils";
 import { ExportButton } from "@/components/export-button";
-import { OrderLinesPanel } from "@/components/order-lines-panel";
 import {
   RentConfirmPayPage,
   RentContractConfirmPage,
@@ -824,7 +823,7 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
         ),
       );
     if (role === "buyer") {
-      if (latest?.state === "待确认") list.push(page("reconcile", "确认对账", "对账"));
+      if (latest?.state === "待确认") list.push(page("reconcile", "确��对账", "对账"));
       if (s === "toReconcile" && !latest)
         list.push(page("payDirect", "直接付款", "支付"));
     }
@@ -2000,13 +1999,6 @@ function RentOrders({
           rows={visible}
           minWidth="1480px"
           emptyText="没有符合条件的租赁订单"
-          expand={(o) => (
-            <OrderLinesPanel
-              order={o}
-              role={role}
-              onChange={(next, message) => commit(next as RentOrder, message)}
-            />
-          )}
         />
       </div>
 
@@ -3258,13 +3250,6 @@ function SaleOrders({
           rows={visible}
           minWidth="1360px"
           emptyText="没有符合条件的销售订单"
-          expand={(o) => (
-            <OrderLinesPanel
-              order={o}
-              role={role}
-              onChange={(next, message) => commit(next as SaleOrder, message)}
-            />
-          )}
         />
       </div>
 
