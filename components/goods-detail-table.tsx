@@ -43,7 +43,7 @@ export function GoodsDetailTable({ lines, onChange, onAdd }: { lines: GoodsLine[
           <thead className="bg-muted/60 text-xs text-muted-foreground">
             <tr>
               <Th>序号</Th>
-              <Th>物料编码</Th>
+              <Th>规格编码</Th>
               <Th required>物料分类</Th>
               <Th required>物料名称</Th>
               <Th required>规格型号</Th>

@@ -239,7 +239,7 @@ export function OrderLinesPanel({ order, role, onChange }: { order: AnyOrder; ro
       </div>
       <div className="overflow-x-auto rounded border border-border bg-card">
         <div className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground" style={{ gridTemplateColumns: cols }}>
-          <span>规格 / 编码</span>
+          <span>规格型号 / 规格编码</span>
           <span className="text-right">数量</span>
           <span className="text-right">{isRent ? '租金单价' : '成交单价'}</span>
           {isRent && <span className="text-right">押金单价</span>}

@@ -461,7 +461,8 @@ export function GoodsCell({
   extraCount,
 }: {
   name: string
-  spec: string
+  /** 规格型号；订单列表中仅显示商品名称时不传 */
+  spec?: string
   qty: number
   unit: string
   /** 商品编码 */
@@ -473,12 +474,13 @@ export function GoodsCell({
 }) {
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="truncate font-medium">
+      <span className="truncate font-medium" title={name}>
         {name}
         {extraCount ? <span className="ml-1 text-xs font-normal text-[#1890ff]">等 {extraCount + 1} 项</span> : null}
       </span>
       <span className="truncate text-xs text-muted-foreground">
-        {spec} · {qty.toLocaleString()} {unit}
+        {spec ? `${spec} · ` : ''}
+        {qty.toLocaleString()} {unit}
       </span>
       {(code || listingNo) && (
         <span className="truncate font-mono text-[11px] text-muted-foreground" title={listingNo ? `上架单 ${listingNo}` : undefined}>

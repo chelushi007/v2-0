@@ -30,7 +30,6 @@ import {
   RentSellerSettlePage,
   RentShipPage,
   RentStatementConfirmPage,
-  RentStatementTag,
   rentShipmentsOf,
 } from "@/components/rent-pages";
 import {
@@ -79,6 +78,7 @@ import {
   fmtMoney,
   fullyShipped,
   goodsTax,
+  isServiceFeeOrder,
   overdueDays,
   ownsOrder,
   payTermOptions,
@@ -86,12 +86,12 @@ import {
   rentReceivedQty,
   rentShippedQty,
   pendingPayment,
-  providerBaseLabel,
   providerGain,
   providerSettleView,
   rentAmount,
   rentDays,
   rentOrdersData,
+  rentOriginalValue,
   rentStatusMeta,
   rentStatusOrder,
   saleAmount,
@@ -100,8 +100,6 @@ import {
   saleStatusOrder,
   sellerGoodsAmount,
   sellerPayable,
-  taxLabel,
-  taxRatesOf,
   settleAmount,
   type SellerSettlement,
   type Bargain,
@@ -245,7 +243,14 @@ function counterpart(
   return role === "buyer" ? (o.provider ?? o.seller) : o.buyer;
 }
 
-function SettleCell({ o }: { o: RentOrder | SaleOrder }) {
+/** 履约方式：默认同时显示对账进度；termOnly 时仅显示先款后货 / 货到付款 */
+function SettleCell({
+  o,
+  termOnly,
+}: {
+  o: RentOrder | SaleOrder;
+  termOnly?: boolean;
+}) {
   const statements = o.kind === "sale" ? (o.statements ?? []) : [];
   const confirmed = statements.filter((s) => s.state === "已确认").length;
   const pending = statements.some((s) => s.state === "待确认");
@@ -253,6 +258,7 @@ function SettleCell({ o }: { o: RentOrder | SaleOrder }) {
     statements.length > 0
       ? `${o.reconcile ?? "对账中"} · ${confirmed}/${statements.length} 期${pending ? " 待确认" : ""}`
       : (o.reconcile ?? "—");
+  if (termOnly) return <span className="text-xs">{o.payTerm}</span>;
   return (
     <span className="flex flex-col text-xs">
       <span>{o.payTerm}</span>
@@ -266,44 +272,6 @@ function SettleCell({ o }: { o: RentOrder | SaleOrder }) {
       >
         {reconcileText}
       </span>
-    </span>
-  );
-}
-
-const SIDE_TONE_CLS = {
-  default: "text-muted-foreground",
-  warn: "text-amber-700",
-  good: "text-emerald-700",
-  info: "text-sky-700",
-} as const;
-
-/** 服务商视角：买方侧对账收款 + 商家侧结算，两行展示 */
-function DualSettleCell({ o }: { o: SaleOrder }) {
-  const v = providerSettleView(o);
-  const Row = ({
-    who,
-    side,
-  }: {
-    who: string;
-    side: { label: string; tone: keyof typeof SIDE_TONE_CLS; sub?: string };
-  }) => (
-    <span
-      className="flex items-baseline gap-1.5 whitespace-nowrap"
-      title={[who, side.label, side.sub].filter(Boolean).join(" · ")}
-    >
-      <span className="w-7 shrink-0 text-muted-foreground">{who}</span>
-      <span className={cn("font-medium", SIDE_TONE_CLS[side.tone])}>
-        {side.label}
-      </span>
-      {side.sub && (
-        <span className="truncate text-muted-foreground">{side.sub}</span>
-      )}
-    </span>
-  );
-  return (
-    <span className="flex flex-col gap-0.5 text-xs">
-      <Row who="买方" side={v.buyer} />
-      <Row who="商家" side={v.seller} />
     </span>
   );
 }
@@ -1181,18 +1149,18 @@ function RentOrders({
       key: "id",
       label: "订单号",
       width: "132px",
-      render: (o) => <IdCell id={o.id} sub={o.contractNo} />,
+      render: (o) => <IdCell id={o.id} />,
     },
     {
       key: "goods",
-      label: "租赁商品",
-      width: "minmax(180px,1.3fr)",
+      label: "商品名称",
+      width: "minmax(170px,1.3fr)",
       render: (o) => (
         <GoodsCell
           name={o.goods.name}
-          spec={o.goods.spec}
           qty={o.quantity}
           unit={o.goods.unit}
+          extraCount={o.lines && o.lines.length > 1 ? o.lines.length - 1 : 0}
         />
       ),
     },
@@ -1201,13 +1169,7 @@ function RentOrders({
       label: "承租方",
       width: "minmax(150px,1fr)",
       roles: ["seller"],
-      render: (o) => (
-        <PartyCell
-          name={o.buyer}
-          sub={o.provider ? `代理：${o.provider}` : "自营"}
-          subTone={o.provider ? "primary" : "muted"}
-        />
-      ),
+      render: (o) => <PartyCell name={o.buyer} />,
     },
     {
       key: "lessor",
@@ -1244,25 +1206,64 @@ function RentOrders({
     },
     {
       key: "price",
-      label: "租金 / 押金",
-      width: "128px",
+      label: "租金",
+      width: "120px",
       roles: ["seller", "buyer"],
       render: (o) => (
         <MoneyCell
           main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}/${o.goods.unit}/天`}
-          sub={`押金 ¥ ${o.deposit.toLocaleString()}/${o.goods.unit}`}
         />
       ),
     },
     {
-      key: "spread",
-      label: "对外 / 底价·费率",
-      width: "128px",
+      key: "deposit",
+      label: "押金",
+      width: "100px",
+      align: "right",
+      roles: ["seller", "buyer"],
+      render: (o) => <MoneyCell main={fmtMoney(depositTotal(o))} />,
+    },
+    {
+      key: "originalValue",
+      label: "原值",
+      width: "110px",
+      align: "right",
+      roles: ["seller", "buyer"],
+      render: (o) => <MoneyCell main={fmtMoney(rentOriginalValue(o))} />,
+    },
+    {
+      key: "dealPrice",
+      label: "成交价",
+      width: "120px",
       roles: ["provider"],
       render: (o) => (
         <MoneyCell
           main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}/${o.goods.unit}/天`}
-          sub={providerBaseLabel(o, (n) => `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}`)}
+        />
+      ),
+    },
+    {
+      key: "basePrice",
+      label: "底价",
+      width: "110px",
+      roles: ["provider"],
+      render: (o) => (
+        <MoneyCell
+          main={`¥ ${(o.basePrice ?? o.unitPrice).toLocaleString("zh-CN", { maximumFractionDigits: 3 })}/${o.goods.unit}/天`}
+          sub={isServiceFeeOrder(o) ? "原价上架" : undefined}
+        />
+      ),
+    },
+    {
+      key: "serviceFeeRate",
+      label: "服务费率",
+      width: "84px",
+      align: "right",
+      roles: ["provider"],
+      render: (o) => (
+        <MoneyCell
+          main={isServiceFeeOrder(o) ? `${o.serviceFeeRate ?? 0}%` : "—"}
+          sub={isServiceFeeOrder(o) ? undefined : "加价模式"}
         />
       ),
     },
@@ -1307,11 +1308,7 @@ function RentOrders({
         ) : (
           <MoneyCell
             main={fmtMoney(rentAmount(o))}
-            sub={
-              o.deduction
-                ? `扣损耗 ${fmtMoney(o.deduction)}`
-                : `押金 ${fmtMoney(depositTotal(o))}`
-            }
+            sub={o.deduction ? `扣损耗 ${fmtMoney(o.deduction)}` : undefined}
           />
         ),
     },
@@ -1319,52 +1316,7 @@ function RentOrders({
       key: "settle",
       label: "履约方式",
       width: "84px",
-      render: (o) => <SettleCell o={o} />,
-    },
-    {
-      key: "progress",
-      label: "合同 / 对账 / 付款",
-      width: "150px",
-      render: (o) => {
-        const latest = o.statements?.[o.statements.length - 1];
-        const pending = pendingPayment(o);
-        const paid = (o.payments ?? []).filter((p) => p.state === "已到账").length;
-        return (
-          <span className="flex flex-col gap-0.5 text-xs">
-            <span
-              className={cn(
-                o.contractState === "已签署"
-                  ? "text-muted-foreground"
-                  : o.contractState === "待签署"
-                    ? "text-amber-700"
-                    : "text-red-600",
-              )}
-            >
-              {o.contractState
-                ? `合同${o.contractState}`
-                : o.status === "cancelled"
-                  ? "合同 —"
-                  : "待发起合同"}
-            </span>
-            <span className="flex items-center gap-1 text-muted-foreground">
-              {latest ? (
-                <>
-                  第 {latest.seq} 期 <RentStatementTag state={latest.state} />
-                </>
-              ) : (
-                (o.reconcile ?? "未对账")
-              )}
-            </span>
-            <span className={cn(pending ? "text-amber-700" : "text-muted-foreground")}>
-              {pending
-                ? `付款待确认 ${fmtMoney(pending.amount)}`
-                : paid
-                  ? `已收款 ${paid} 笔`
-                  : "未付款"}
-            </span>
-          </span>
-        );
-      },
+      render: (o) => <SettleCell o={o} termOnly />,
     },
     {
       key: "status",
@@ -2556,20 +2508,17 @@ function SaleOrders({
       key: "id",
       label: "订单号",
       width: "132px",
-      render: (o) => <IdCell id={o.id} sub={o.contractNo} />,
+      render: (o) => <IdCell id={o.id} />,
     },
     {
       key: "goods",
-      label: "商品 / 上架单",
-      width: "minmax(200px,1.4fr)",
+      label: "商品名称",
+      width: "minmax(180px,1.4fr)",
       render: (o) => (
         <GoodsCell
           name={o.goods.name}
-          spec={o.goods.spec}
           qty={o.quantity}
           unit={o.goods.unit}
-          code={o.goods.code}
-          listingNo={o.goods.listingNo}
           extraCount={o.lines && o.lines.length > 1 ? o.lines.length - 1 : 0}
         />
       ),
@@ -2579,20 +2528,7 @@ function SaleOrders({
       label: "买方",
       width: "minmax(150px,1fr)",
       roles: ["seller"],
-      render: (o) => (
-        <PartyCell
-          name={o.buyer}
-          sub={o.provider ? `代理：${o.provider}` : "自营"}
-          subTone={o.provider ? "primary" : "muted"}
-        />
-      ),
-    },
-    {
-      key: "shop",
-      label: "所属店铺",
-      width: "minmax(130px,1fr)",
-      roles: ["seller"],
-      render: (o) => <PartyCell name={o.shop} />,
+      render: (o) => <PartyCell name={o.buyer} />,
     },
     {
       key: "sellerParty",
@@ -2628,21 +2564,45 @@ function SaleOrders({
       render: (o) => <PartyCell name={o.buyer} />,
     },
     {
-      key: "price",
-      label: "成交价 / 底价·费率",
-      width: "120px",
+      key: "dealPrice",
+      label: "成交价",
+      width: "110px",
       roles: ["provider"],
       render: (o) => (
         <MoneyCell
           main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}/${o.goods.unit}`}
-          sub={providerBaseLabel(o, (n) => `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`)}
+        />
+      ),
+    },
+    {
+      key: "basePrice",
+      label: "底价",
+      width: "110px",
+      roles: ["provider"],
+      render: (o) => (
+        <MoneyCell
+          main={`¥ ${(o.basePrice ?? o.unitPrice).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}/${o.goods.unit}`}
+          sub={isServiceFeeOrder(o) ? "原价上架" : undefined}
+        />
+      ),
+    },
+    {
+      key: "serviceFeeRate",
+      label: "服务费率",
+      width: "84px",
+      align: "right",
+      roles: ["provider"],
+      render: (o) => (
+        <MoneyCell
+          main={isServiceFeeOrder(o) ? `${o.serviceFeeRate ?? 0}%` : "—"}
+          sub={isServiceFeeOrder(o) ? undefined : "加价模式"}
         />
       ),
     },
     {
       key: "amount",
       label: role === "provider" ? "服务收益" : "订单金额",
-      width: "150px",
+      width: role === "provider" ? "130px" : "110px",
       align: "right",
       render: (o) =>
         role === "provider" ? (
@@ -2652,25 +2612,14 @@ function SaleOrders({
             tone="good"
           />
         ) : (
-          <MoneyCell
-            main={fmtMoney(saleAmount(o))}
-            sub={[
-              taxRatesOf(o).map(taxLabel).join(" / "),
-              o.freight ? `运费 ${fmtMoney(o.freight)}` : "免运费",
-            ].join(" · ")}
-          />
+          <MoneyCell main={fmtMoney(saleAmount(o))} />
         ),
     },
     {
       key: "settle",
-      label: role === "provider" ? "买方对账 / 商家结算" : "履约 / 对账",
-      width: role === "provider" ? "150px" : "96px",
-      render: (o) =>
-        role === "provider" ? (
-          <DualSettleCell o={o} />
-        ) : (
-          <SettleCell o={o} />
-        ),
+      label: "履约方式",
+      width: role === "provider" ? "84px" : "96px",
+      render: (o) => <SettleCell o={o} termOnly={role === "provider"} />,
     },
     {
       key: "status",
@@ -3227,7 +3176,7 @@ function SaleOrders({
                 rows={visible}
                 columns={[
                   { label: "订单号", value: (o) => o.id },
-                  { label: "状态", value: (o) => saleStatusMeta[o.status].label },
+                  { label: "状��", value: (o) => saleStatusMeta[o.status].label },
                   { label: "商品", value: (o) => o.goods.name },
                   { label: "规格数", value: (o) => orderLines(o).length },
                   { label: "数量", value: (o) => o.quantity },

@@ -14,10 +14,19 @@ type View = 'portal' | 'entry' | 'workbench'
 // 「工作台入口选择」页暂不对外展示，仅保留 EntryPage 组件与 view 类型以便后续恢复
 const views: { id: View; label: string }[] = [{ id: 'portal', label: '门户首页' }]
 
+/** 用户工作台的「订单管理」「结算管理」本级暂不展示内容，进入时直接落到第一个下级菜单 */
+const REDIRECT_TO_FIRST_CHILD = /^(seller|buyer|provider)-(orders|settle)$/
+
+function resolveMenuTarget(id: string) {
+  if (!REDIRECT_TO_FIRST_CHILD.test(id)) return id
+  const node = findPath(menuTree, id)?.at(-1)
+  return node?.children?.[0]?.id ?? id
+}
+
 export function PrototypeShell() {
   const [view, setView] = useState<View>('workbench')
   const [role, setRole] = useState<RoleId>('seller')
-  const [activeId, setActiveId] = useState('seller-settle')
+  const [activeId, setActiveId] = useState('seller-settle-bill')
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['seller-settle']))
   const [collapsed, setCollapsed] = useState(false)
 
@@ -33,7 +42,8 @@ export function PrototypeShell() {
       return next
     })
 
-  const navigate = (id: string) => {
+  const navigate = (rawId: string) => {
+    const id = resolveMenuTarget(rawId)
     setActiveId(id)
     const trail = findPath(menuTree, id)
     if (trail) {

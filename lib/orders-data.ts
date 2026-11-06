@@ -41,6 +41,8 @@ export type OrderGoods = {
   marketPrice?: number;
   /** 上架时登记的市场参考日租金（出租，含税） */
   marketRent?: number;
+  /** 出租上架设置中的单件原值（押金 = 原值 × 押金比例） */
+  originalValue?: number;
 };
 
 /** 税率字符串转小数，不含税 / 未设置返回 0 */
@@ -636,6 +638,14 @@ export function depositTotal(o: RentOrder) {
   return o.deposit * o.quantity;
 }
 
+/** 租赁订单全部商品明细的原值合计：单件原值 × 数量，未登记原值时按市场参考单价估算 */
+export function rentOriginalValue(o: RentOrder) {
+  return rentOrderLines(o).reduce(
+    (s, l) => s + (l.originalValue ?? l.marketPrice ?? 0) * l.quantity,
+    0,
+  );
+}
+
 /** 逾期天数：租赁中 / 归还中且已过约定到期日 */
 export function overdueDays(o: RentOrder) {
   if (o.status !== "renting" && o.status !== "returning") return 0;
@@ -897,6 +907,7 @@ const G = {
     minOrder: 5,
     marketPrice: 4650,
     marketRent: 11.8,
+    originalValue: 4200,
   },
   hBeam: {
     code: "G2024020002",
@@ -908,6 +919,7 @@ const G = {
     minOrder: 10,
     marketPrice: 4350,
     marketRent: 9.6,
+    originalValue: 3900,
   },
   scaffold: {
     code: "G2024040003",
@@ -919,6 +931,7 @@ const G = {
     minOrder: 500,
     marketPrice: 25,
     marketRent: 0.03,
+    originalValue: 22,
   },
   fence: {
     code: "G2024060004",
@@ -930,6 +943,7 @@ const G = {
     minOrder: 50,
     marketPrice: 350,
     marketRent: 0.9,
+    originalValue: 320,
   },
   box: {
     code: "G2024070006",
@@ -941,6 +955,7 @@ const G = {
     minOrder: 2,
     marketPrice: 15200,
     marketRent: 34,
+    originalValue: 14000,
   },
   formwork: {
     code: "G2024080105",
@@ -952,6 +967,7 @@ const G = {
     minOrder: 200,
     marketPrice: 180,
     marketRent: 0.4,
+    originalValue: 160,
   },
   hoist: {
     code: "G2024090011",
@@ -963,6 +979,7 @@ const G = {
     minOrder: 1,
     marketPrice: 275000,
     marketRent: 860,
+    originalValue: 250000,
   },
 } satisfies Record<string, OrderGoods>;
 

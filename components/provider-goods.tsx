@@ -539,7 +539,7 @@ const seed: EntrustedGoods[] = [
     deposit: 5000,
     entrustedAt: "2024-07-15",
     status: "returned",
-    statusNote: "商家底价高于市场价，暂无法代理",
+    statusNote: "商家底价高于市场价，暂���法代理",
     listings: [],
     updatedAt: "2024-07-16 15:40",
   },
@@ -751,14 +751,7 @@ function EntrustLinesPanel({
     ? "minmax(140px,1fr) 90px 120px 110px 110px"
     : "minmax(140px,1fr) 90px 120px";
   return (
-    <DialogField
-      label="委托明细"
-      hint={
-        isRent
-          ? "原值与押金比例由委托方商品的出租上架设置带出，上架时押金按此约定执行"
-          : "委托方给出的各规格委托数量与委托价"
-      }
-    >
+    <DialogField label="委托明细">
       <div className="overflow-x-auto rounded border border-border">
         <div
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
@@ -831,7 +824,7 @@ function EntrustLinesPanel({
 function GoodsRulesPanel({ goods }: { goods: EntrustedGoods }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <DialogField label="区域禁售" hint="委托方商品设置，受理后上架同样受限">
+      <DialogField label="区域禁售">
         <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded border border-dashed border-border px-3 py-2 text-xs">
           {goods.banAreas && goods.banAreas.length > 0 ? (
             goods.banAreas.map((a) => (
@@ -844,7 +837,7 @@ function GoodsRulesPanel({ goods }: { goods: EntrustedGoods }) {
           )}
         </div>
       </DialogField>
-      <DialogField label="运费方式" hint="委托方商品设置，按此约定发货">
+      <DialogField label="运费方式">
         <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
           {goods.freight ? goods.freight : <span className="text-muted-foreground">委托方未设置运费方式</span>}
         </div>
@@ -1018,22 +1011,10 @@ function AcceptDialog({
       <BasePriceRow goods={goods} />
       <EntrustLinesPanel goods={goods} siblings={siblings} />
       <GoodsRulesPanel goods={goods} />
-      <DialogField
-        label="受理店铺"
-        required
-        hint="受托商品归属该店铺，上架、订单与结算均按店铺归集；受理后不可更换"
-      >
+      <DialogField label="受理店铺" required>
         <ShopPicker goods={goods} shops={shops} value={shopId} onChange={setShopId} />
       </DialogField>
-      <DialogField
-        label="收益方式"
-        required
-        hint={
-          goods.feeModes.length > 1
-            ? "委托方允许两种方式，请选择其一；受理后不可更换"
-            : "委托方仅允许该方式"
-        }
-      >
+      <DialogField label="收益方式" required>
         <div role="radiogroup" aria-label="收益方式" className="grid gap-2 sm:grid-cols-2">
           {goods.feeModes.map((m) => {
             const active = feeMode === m;
@@ -1064,13 +1045,6 @@ function AcceptDialog({
           })}
         </div>
       </DialogField>
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        受理后该商品进入「待上架」，
-        {feeMode === "markup"
-          ? `可在委托价基础上加价（不超过 ${goods.markupLimit ?? 0}%）上架${bizMeta[goods.type].label}，加价差额为您的服务收益，委托价部分结算给委托方。`
-          : `按委托价原价上架${bizMeta[goods.type].label}，成交后按成交金额 × ${goods.serviceFeeRate ?? 0}% 向委托方收取服务费，其余货款结算给委托方。`}
-        上架数量合计不得超过受托数量 {goods.quantity.toLocaleString()} {goods.unit}。
-      </p>
     </Modal>
   );
 }
@@ -2287,7 +2261,7 @@ function EntrustDetail({
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
             style={{ gridTemplateColumns: specSummaryColumns }}
           >
-            <span>明细编码</span>
+            <span>规格编码</span>
             <span>规格型号</span>
             <span>方式</span>
             <span>委托价</span>
@@ -2354,7 +2328,7 @@ function EntrustDetail({
 
       <DetailSection
         title="上架记录"
-        extra="加价模式在委托价基础上加价上架、差额为服务收益；服务费模式按委托价原价上架、按成交额收取服务费。提交后待平台审批，审批通过前可在列表的上架记录中编辑"
+        extra="加价模式在委托价基础上加价上架、差额为服务收益；服��费模式按委托价原价上架、按成交额收取服务费。提交后待平台审批，审批通过前可在列表的上架记录中编辑"
         flush
       >
         <div className="p-3">

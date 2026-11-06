@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   ImageIcon,
   Plus,
   Search,
@@ -1594,11 +1593,7 @@ function EntrustDialog({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <DialogField
-          label="委托方式"
-          required
-          hint="每张委托单对应一种租售方式；服务商按下方约定的收益方式受理并上架"
-        >
+        <DialogField label="委托方式" required>
           <div
             role="radiogroup"
             aria-label="委托方式"
@@ -1627,15 +1622,7 @@ function EntrustDialog({
             })}
           </div>
         </DialogField>
-        <DialogField
-          label="服务商"
-          required
-          hint={
-            providers.length > 1
-              ? `已选 ${providers.length} 家，每家各生成一张委托单，委托数量按家数占用库存`
-              : "可选择一家或多家服务商"
-          }
-        >
+        <DialogField label="服务商" required>
           <ProviderCombobox value={providers} onChange={setProviders} />
         </DialogField>
       </div>
@@ -1643,13 +1630,7 @@ function EntrustDialog({
       <DialogField
         label="服务商收益方式"
         required
-        hint={
-          feeModes.length === 0
-            ? "请至少允许一种收益方式"
-            : feeModes.length === 2
-              ? "两种方式均允许，由服务商受理时二选一；平台将按您设定的幅度与费率校验服务商的上架价"
-              : feeModeMeta[feeModes[0]].desc
-        }
+        hint={feeModes.length === 0 ? "请至少允许一种收益方式" : undefined}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           {(["markup", "serviceFee"] as EntrustFeeMode[]).map((m) => {
@@ -1705,11 +1686,7 @@ function EntrustDialog({
         </div>
       </DialogField>
 
-      <DialogField
-        label="委托明细"
-        required
-        hint={`勾选需要委托的规格，可全部委托或部分委托；委托价默认取该规格的发布价，可按规格修改。已选 ${lineState.filter((x) => x.included).length} / ${items.length} 个规格`}
-      >
+      <DialogField label="委托明细" required>
         <div className="overflow-x-auto rounded border border-border">
           <div
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
@@ -1855,7 +1832,7 @@ function EntrustDialog({
       </DialogField>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <DialogField label="区域禁售" hint="自商品设置带出，服务商受理后上架同样受限">
+        <DialogField label="区域禁售">
           <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded border border-dashed border-border px-3 py-2 text-xs">
             {head.banAreas && head.banAreas.length > 0 ? (
               head.banAreas.map((a) => (
@@ -1868,7 +1845,7 @@ function EntrustDialog({
             )}
           </div>
         </DialogField>
-        <DialogField label="运费方式" hint="自商品设置带出，受理方按此约定发货">
+        <DialogField label="运费方式">
           <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
             {head.freight ? head.freight : <span className="text-muted-foreground">未设置运费方式</span>}
           </div>
@@ -2092,7 +2069,7 @@ function ListDialog({
       <div className="flex items-start gap-2 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>
-          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；审核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时撤回。
+          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；��核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时撤回。
         </span>
       </div>
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
@@ -2668,7 +2645,7 @@ function EditDialog({
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
             style={{ gridTemplateColumns: editLineColumns }}
           >
-            <span>明细编码</span>
+            <span>规格编码</span>
             <span>规格型号</span>
             <span>上架占用</span>
             <span>总库存</span>
@@ -3091,7 +3068,7 @@ function matches(g: Goods, f: Filters, records: EntrustRecord[]) {
 }
 
 const columns =
-  "48px 118px minmax(170px,1.5fr) minmax(130px,1fr) 120px 90px minmax(100px,0.8fr) 80px 92px minmax(150px,1fr)";
+  "118px minmax(170px,1.5fr) minmax(130px,1fr) 120px 90px minmax(100px,0.8fr) 80px 92px minmax(150px,1fr)";
 const listingColumns =
   "116px 92px 72px minmax(170px,1.2fr) 110px 110px 84px 120px";
 const specSummaryColumns =
@@ -3591,7 +3568,7 @@ function ListingDetail({
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
           style={{ gridTemplateColumns: batchLineColumns }}
         >
-          <span>明细编码</span>
+          <span>规格编码</span>
           <span>规格型号</span>
           <span>库存</span>
           <span>市场单价</span>
@@ -3847,7 +3824,7 @@ function GoodsDetail({
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
           style={{ gridTemplateColumns: specSummaryColumns }}
         >
-          <span>明细编码</span>
+          <span>规格编码</span>
           <span>规格型号</span>
           <span>总库存</span>
           <span>上架占用</span>
@@ -3955,7 +3932,6 @@ export function GoodsList({
   const [goods, setGoods] = useState<Goods[]>(goodsData);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [applied, setApplied] = useState<Filters>(emptyFilters);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<{
     action: Exclude<GoodsAction, "detail">;
     code: string;
@@ -4084,9 +4060,6 @@ export function GoodsList({
     setDraft((d) => ({ ...d, status: s }));
     setApplied((a) => ({ ...a, status: s }));
   };
-
-  const toggle = (name: string) =>
-    setExpanded((e) => ({ ...e, [name]: !e[name] }));
 
   const groups = groupSpecs(visible);
   const detailGroup = detailName
@@ -4244,7 +4217,7 @@ export function GoodsList({
               })}
               <span className="ml-auto pr-2 text-muted-foreground">
                 {isFiltered ? `筛选结果 ${visible.length} 条 · ` : ""}
-                同一商品的多个规格归为一行，点击编码前的角标展开查看上架记录
+                同一商品的多个规格归为一行，上架 / 委托记录在商品详情中查看
               </span>
             </div>
 
@@ -4254,7 +4227,6 @@ export function GoodsList({
                   className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground"
                   style={{ gridTemplateColumns: columns }}
                 >
-                  <span className="text-center">展开</span>
                   <span>商品编码</span>
                   <span>商品名称</span>
                   <span>所属店铺</span>
@@ -4275,11 +4247,6 @@ export function GoodsList({
                 {groups.map((grp) => {
                   const items = grp.items;
                   const head = items[0];
-                  const open = expanded[grp.name] ?? false;
-                  const listingCount = items.reduce(
-                    (n, g) => n + g.listings.length,
-                    0,
-                  );
                   const entrusts = entrustsOf(grp.name, records);
                   const activeEntrusts = entrusts.filter(
                     (e) => e.status !== "returned",
@@ -4289,43 +4256,11 @@ export function GoodsList({
                   return (
                     <Fragment key={grp.name}>
                       <div
-                        className={cn(
-                          "grid items-center gap-3 border-b border-border px-4 py-3 text-sm hover:bg-muted/30",
-                          open && "bg-muted/20",
-                        )}
+                        className="grid items-center gap-3 border-b border-border px-4 py-3 text-sm hover:bg-muted/30"
                         style={{ gridTemplateColumns: columns }}
                       >
-                        <span className="flex justify-center">
-                          <button
-                            type="button"
-                            onClick={() => toggle(grp.name)}
-                            aria-expanded={open}
-                            aria-controls={`listings-${head.code}`}
-                            aria-label={
-                              open
-                                ? `收起 ${grp.name} 上架 / 委托记录`
-                                : `展开 ${grp.name} 上架 / 委托记录`
-                            }
-                            className="relative flex size-6 items-center justify-center rounded border border-border bg-background text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]"
-                          >
-                            <ChevronRight
-                              className={cn(
-                                "size-3.5 transition-transform",
-                                open && "rotate-90",
-                              )}
-                              aria-hidden
-                            />
-                            <span className="absolute -right-1 -top-1 flex size-3.5 items-center justify-center rounded-full bg-[#1890ff] text-[9px] leading-none text-white">
-                              {listingCount + entrusts.length}
-                            </span>
-                          </button>
-                        </span>
                         <GroupCode codes={items.map((g) => g.code)} />
-                        <GroupName
-                          name={grp.name}
-                          size={items.length}
-                          sub={single ? head.spec : undefined}
-                        />
+                        <GroupName name={grp.name} size={items.length} />
                         <span className="truncate text-xs" title={head.shop}>
                           {head.shop}
                         </span>
@@ -4385,27 +4320,6 @@ export function GoodsList({
                           onAction={(a) => handleAction(head, a)}
                         />
                       </div>
-                      {open && (
-                        <div
-                          id={`listings-${head.code}`}
-                          className="flex flex-col gap-3 border-b border-border bg-muted/20 px-4 py-3 pl-[84px]"
-                        >
-                          <GroupListingTable
-                            items={items}
-                            onDetail={setDetailBatch}
-                            onOff={offBatch}
-                            onRelist={() => handleAction(head, "list")}
-                            onWithdraw={withdrawBatch}
-                          />
-                          {entrusts.length > 0 && (
-                            <EntrustTable
-                              records={entrusts}
-                              unit={head.unit}
-                              onCancel={cancelEntrust}
-                            />
-                          )}
-                        </div>
-                      )}
                     </Fragment>
                   );
                 })}
