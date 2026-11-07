@@ -32,7 +32,6 @@ import {
   orderLines,
   reconciledQty,
   saleAmount,
-  statementCycles,
   taxLabel,
   taxOf,
   type OrderLine,
@@ -147,13 +146,6 @@ function periodLabel(cycle: StatementCycle, r: PeriodRange) {
   if (cycle === "自定义") return `${r.start} ~ ${r.end}`;
   return `${TODAY} 一次性对账`;
 }
-
-const cycleHint: Record<StatementCycle, string> = {
-  一次性: "一次性对账：按订单全部未对账数量一次对账，不分期",
-  按月: "按月分期：默认带入本月未对账数量，可按实际到货调整",
-  按季度: "按季度分期：每季度对账一次，选择所属季度后自动带出起止日期",
-  自定义: "自定义周期：自行设定起止日期，可多次对账，各期首尾相接",
-};
 
 /** 按季度：季度选择器 + 已对账季度时间轴 */
 function QuarterPicker({
@@ -876,8 +868,6 @@ export function SaleReconcilePage({
   const oneOff = cycle === "一次性";
   const quarterly = cycle === "按季度";
   const custom = cycle === "自定义";
-  /** 已发出过分期对账单后，对账方式随首期固定，不可再切换 */
-  const cycleLocked = history.length > 0 && !!latest?.cycle;
   /** 按月沿用可编辑文本，其余方式由起止日期推导 */
   const period = cycle === "按月" ? periodText : periodLabel(cycle, range);
   const minCustomStart = latest?.periodEnd
@@ -932,15 +922,6 @@ export function SaleReconcilePage({
     setCycle(c);
     setRange(r);
     setPeriodText(periodLabel(c, r));
-  };
-
-  const changeCycle = (c: StatementCycle) => {
-    if (cycleLocked) return;
-    applyCycle(c);
-    if (c === "一次性") {
-      fillRemain();
-      setFreightIncluded(o.freight > 0);
-    }
   };
 
   const resetForm = () => {
@@ -1048,51 +1029,11 @@ export function SaleReconcilePage({
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <DialogField
-                  label="对账方式"
-                  required
-                  hint={
-                    cycleLocked
-                      ? `首期已按「${cycle}」对账，后续各期沿用该方式`
-                      : cycleHint[cycle]
-                  }
-                >
-                  <div
-                    role="radiogroup"
-                    aria-label="对账方式"
-                    className="grid grid-cols-4 gap-2"
-                  >
-                    {statementCycles.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        role="radio"
-                        aria-checked={cycle === c}
-                        disabled={cycleLocked && cycle !== c}
-                        onClick={() => changeCycle(c)}
-                        className={cn(
-                          "h-9 rounded border text-sm transition-colors",
-                          cycle === c
-                            ? "border-[#1890ff] bg-[#1890ff]/5 font-medium text-[#1890ff]"
-                            : "border-border bg-background text-muted-foreground hover:border-[#1890ff]/50 hover:text-foreground",
-                          cycleLocked &&
-                            cycle !== c &&
-                            "cursor-not-allowed opacity-50 hover:border-border hover:text-muted-foreground",
-                        )}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-                </DialogField>
                 {oneOff && (
-                  <DialogField
-                    label="对账范围"
-                    hint="一次性对账覆盖订单全部商品数量，无需分期"
-                  >
+                  <DialogField label="对账范围">
                     <div className="flex h-9 items-center justify-between rounded border border-border bg-muted/40 px-3 text-sm">
                       <span className="text-xs text-muted-foreground">
-                        全部未对账数量
+                        一次性对账 · 全部未对账数量
                       </span>
                       <span className="tabular-nums">{period}</span>
                     </div>

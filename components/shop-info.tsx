@@ -107,7 +107,15 @@ const shops: Shop[] = [
     categories: ['模板类', '支护类', '脚手架类'],
     region: { province: '上海市', city: '上海市', district: '浦东新区' },
     detailAddress: '张江路 100 号 3 号楼',
-    intro: '建筑模板、支护、脚手架等循环物资的租赁与销售，支持整体方案配置。',
+    intro: [
+      '<h3>华东建设工程有限公司周转材料店</h3>',
+      '<p>专注<strong>建筑模板、支护体系、脚手架</strong>等循环物资的租赁与销售，为长三角地区房建、市政与地铁项目提供整体周转材料方案配置。</p>',
+      '<figure class="rt-figure"><img src="/images/shop-materials-warehouse.png" alt="周转材料仓储基地" /><figcaption>苏州吴江周转材料仓储基地（占地 120 亩）</figcaption></figure>',
+      '<p>主营品类：</p>',
+      '<ul><li>钢支撑、钢围檩等基坑支护体系，含进出场质检</li><li>盘扣式、碗扣式脚手架及配套扣件</li><li>组合钢模板、铝合金模板及竹胶板</li></ul>',
+      '<figure class="rt-figure"><img src="/images/shop-steel-depot.png" alt="钢支撑堆场" /><figcaption>钢支撑标准节堆场，支持 9m / 12m 标准节与 6m 调节节组合</figcaption></figure>',
+      '<p>服务保障：自有车队 50km 内次日达，租赁物归还按损耗标准结算，支持自提与第三方质检。</p>',
+    ].join(''),
     businessHours: '周一至周六 09:00 - 18:00',
     hasLogo: true,
     createdAt: '2024-02-26 15:02',
@@ -923,7 +931,7 @@ function ShopForm({
           <Field label="联系人电话" required>
             <Input type="tel" placeholder="请输入手机号" value={phone} onChange={setPhone} maxLength={11} />
           </Field>
-          <Field label="联系邮箱" hint="用于接收订单、对账等通知">
+          <Field label="联系邮箱" hint="用于��收订单、对账等通知">
             <Input type="email" placeholder="请输入联系邮箱（选填）" value={email} onChange={setEmail} />
           </Field>
         </div>

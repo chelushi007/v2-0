@@ -8,7 +8,7 @@ import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid } from "@/components/sale-page-shared";
 import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-tab";
-import { BargainHistory } from "@/components/order-bargain-history";
+import { BargainPanel, canBargain } from "@/components/order-bargain-panel";
 import { AttachmentGallery, VoucherPreview } from "@/components/payment-voucher";
 import {
   RentPageBar,
@@ -17,16 +17,21 @@ import {
   rentTermLabel,
 } from "@/components/rent-pages";
 import {
+  baseGoodsAmount,
   collectorName,
+  dealGoodsAmount,
   depositStateOf,
   depositTotal,
   fmtMoney,
+  isServiceFeeOrder,
   overdueDays,
   providerBaseLabel,
+  providerFeeRate,
   providerGain,
   rentAmount,
   rentDays,
   rentOrderLines,
+  rentOriginalValue,
   settleAmount,
   taxLabel,
   type DepositState,
@@ -117,7 +122,21 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
     ["商家（出租方）", `${o.seller} · ${o.shop}`],
     ["承租方", o.buyer],
     ["业务类型", o.provider ? `委托租赁 · 服务商 ${o.provider}` : "自营租赁"],
+    ...(o.provider
+      ? ([["受理店铺", providerShopName(o.providerShopId)]] as Row[])
+      : []),
     ["收款方", `${collectorName(o)}（${o.provider ? "服务商" : "商家"}）`],
+    ["总租金", fmtMoney(rentAmount(o))],
+    ["总押金", fmtMoney(depositTotal(o))],
+    ["原值", fmtMoney(rentOriginalValue(o))],
+    ...(role === "provider"
+      ? ([
+          ["成交价", fmtMoney(dealGoodsAmount(o))],
+          ["底价", fmtMoney(baseGoodsAmount(o))],
+          ["服务费率", `${providerFeeRate(o)}%（${isServiceFeeOrder(o) ? "服务费" : "加价"}）`],
+          ["服务收益", fmtMoney(providerGain(o))],
+        ] as Row[])
+      : []),
     ["订单备注", o.remark ?? "—"],
   ];
   return (
@@ -198,16 +217,20 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
 
 /* ---------- 议价记录 ---------- */
 
-function BargainTab({ o }: { o: RentOrder }) {
-  const unit = o.goods.unit;
+function BargainTab({
+  o,
+  role,
+  onChange,
+}: {
+  o: RentOrder;
+  role: OrderRole;
+  onChange: AfterSaleChange<RentOrder>;
+}) {
   return (
-    <BargainHistory
-      list={o.bargains ?? []}
-      listPrice={o.unitPrice}
-      bidPrice={o.bidPrice}
-      negotiating={o.status === "negotiating"}
-      fmt={(n) => `${fmtRate(n)} / ${unit} / 天`}
-      buyerLabel="承租方"
+    <BargainPanel
+      order={o}
+      role={role}
+      onChange={(next, message) => onChange(next as RentOrder, message)}
     />
   );
 }
@@ -639,19 +662,24 @@ export function RentDetailPage({
   onBack,
   onChange,
   initialTab = "租赁信息",
+  actions,
 }: {
   order: RentOrder;
   role: OrderRole;
   onBack: () => void;
   onChange: AfterSaleChange<RentOrder>;
-  /** 从列表操作直���某个页签（如「处理售后」直达售后管理） */
+  /** 从列表操作直达某个页签（如「处理售后」直达售后管理） */
   initialTab?: Tab;
+  /** 页头操作区：发起 / 确认合同、对账、发货、支付、收款等，与列表操作一致 */
+  actions?: React.ReactNode;
 }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(
+    initialTab === "租赁信息" && o.status === "negotiating" ? "议价记录" : initialTab,
+  );
   const deposit = depositStateOf(o);
   const ready: Record<Tab, boolean> = {
     租赁信息: true,
-    议价记录: Boolean(o.bargains?.length),
+    议价记录: Boolean(o.bargains?.length) || canBargain(o),
     租赁合同: Boolean(o.contractNo),
     押金: deposit === "已收讫" || deposit === "已退还" || deposit === "待确认",
     对账单: Boolean(o.statements?.length),
@@ -670,15 +698,18 @@ export function RentDetailPage({
         order={o}
         onBack={onBack}
         extra={
-          <span className="flex items-center gap-3 text-xs text-muted-foreground">
-            {o.closed && (
-              <Tag className="bg-muted text-muted-foreground ring-border">已结束</Tag>
-            )}
-            {o.afterSale && (o.afterSale.state === "待受理" || o.afterSale.state === "处理中") && (
-              <Tag className="bg-rose-50 text-rose-700 ring-rose-200">退租{o.afterSale.state}</Tag>
-            )}
-            <span>下单 {o.createdAt}</span>
-            <span>更新 {o.updatedAt}</span>
+          <span className="flex items-center gap-4">
+            <span className="flex items-center gap-3 text-xs text-muted-foreground">
+              {o.closed && (
+                <Tag className="bg-muted text-muted-foreground ring-border">已结束</Tag>
+              )}
+              {o.afterSale && (o.afterSale.state === "待受理" || o.afterSale.state === "处理中") && (
+                <Tag className="bg-rose-50 text-rose-700 ring-rose-200">退租{o.afterSale.state}</Tag>
+              )}
+              <span>下单 {o.createdAt}</span>
+              <span>更新 {o.updatedAt}</span>
+            </span>
+            {actions}
           </span>
         }
       />
@@ -708,7 +739,7 @@ export function RentDetailPage({
           </div>
           <div role="tabpanel" className="min-h-[320px] p-5">
             {tab === "租赁信息" && <GoodsTab o={o} role={role} />}
-            {tab === "议价记录" && <BargainTab o={o} />}
+            {tab === "议价记录" && <BargainTab o={o} role={role} onChange={onChange} />}
             {tab === "租赁合同" && <ContractTab o={o} />}
             {tab === "押金" && <DepositTab o={o} />}
             {tab === "对账单" && <StatementTab o={o} />}

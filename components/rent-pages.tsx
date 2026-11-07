@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/shop-form-fields";
 import {
   DialogField,
   DialogInput,
@@ -57,6 +58,7 @@ import {
   rentInTransitShipments,
   rentReceivedQty,
   rentReceivedShipments,
+  rentOrderLines,
   rentRemainingQty,
   rentShippedQty,
   rentStatusMeta,
@@ -70,6 +72,10 @@ import {
   type RentOrder,
   type RentShipment,
   type ShipMode,
+  FREIGHT_TYPES,
+  shipmentFreightType,
+  shipmentFreightLabel,
+  type FreightType,
   type Statement,
   type StatementCycle,
   type StatementState,
@@ -175,38 +181,44 @@ export function RentOrderInfoCard({
           <span className="text-right">租期</span>
           <span className="text-right">租金小计</span>
         </div>
-        <div className={cn("grid items-center px-4 py-3 text-sm", cols)}>
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate">{o.goods.name}</span>
-            <span className="truncate text-xs text-muted-foreground">
-              {o.goods.spec}
+        {rentOrderLines(o).map((l) => (
+          <div
+            key={l.code}
+            className={cn("grid items-center border-b border-border px-4 py-3 text-sm last:border-0", cols)}
+          >
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate">{l.name}</span>
+              <span className="truncate text-xs text-muted-foreground">{l.spec}</span>
+              <span className="truncate font-mono text-[11px] text-muted-foreground">
+                {l.code}
+                {l.listingNo && ` · 上架单 ${l.listingNo}`}
+              </span>
             </span>
-            <span className="truncate font-mono text-[11px] text-muted-foreground">
-              {o.goods.code}
-              {o.goods.listingNo && ` · 上架单 ${o.goods.listingNo}`}
+            <span className="text-right tabular-nums">
+              {l.quantity.toLocaleString()} {l.unit}
             </span>
-          </span>
-          <span className="text-right tabular-nums">
-            {o.quantity.toLocaleString()} {o.goods.unit}
-          </span>
-          <span className="text-right tabular-nums">
-            {fmtRate(o.unitPrice)} / {o.goods.unit} / 天
-          </span>
-          <span className="text-right tabular-nums">
-            {fmtRate(o.deposit)} / {o.goods.unit}
-          </span>
-          <span className="flex flex-col items-end tabular-nums">
-            <span className="font-mono text-xs">
-              {o.startDate} ~ {o.returnDate ?? o.dueDate}
+            <span className="text-right tabular-nums">
+              {fmtRate(l.unitPrice)} / {l.unit} / 天
             </span>
-            <span className="text-[11px] text-muted-foreground">
-              {days} 天{o.returnDate ? " · 已归还" : ""}
+            <span className="text-right tabular-nums">
+              {fmtRate(l.deposit ?? o.deposit)} / {l.unit}
             </span>
-          </span>
-          <span className="text-right tabular-nums">{fmtMoney(rent)}</span>
-        </div>
+            <span className="flex flex-col items-end tabular-nums">
+              <span className="font-mono text-xs">
+                {o.startDate} ~ {o.returnDate ?? o.dueDate}
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {days} 天{o.returnDate ? " · 已归还" : ""}
+              </span>
+            </span>
+            <span className="text-right tabular-nums">
+              {fmtMoney(l.unitPrice * l.quantity * days)}
+            </span>
+          </div>
+        ))}
         <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-          <span>押金合计 {fmtMoney(deposit)}</span>
+          <span>总租金 {fmtMoney(rent)}</span>
+          <span>总押金 {fmtMoney(deposit)}</span>
           <span>进场运费 {o.freight ? fmtMoney(o.freight) : "免运费"}</span>
           {o.deduction ? <span>损耗扣款 −{fmtMoney(o.deduction)}</span> : null}
           <span>
@@ -280,7 +292,7 @@ const RENT_TEMPLATES: RentContractTemplate[] = [
     clauses: [
       "承租方在首期对账单确认后 3 个工作日内付清首期租金、押金及进场运费",
       "出租方收到款项后 5 个工作日内发货，材料到场经承租方签收之日起计租",
-      "后续租金按对账周期预付，逾期 7 天未付出租方有权暂停供货并按日加收 0.05% 违约金",
+      "后续租金按对账周期预付，逾��� 7 天未付出租方��权暂停供货并按日加收 0.05% 违约金",
     ],
   },
   {
@@ -1555,7 +1567,7 @@ export function RentSellerSettlePage({
 }
 
 /* =====================================================================
- * 支付（承租方）
+ * 支付（承租��）
  * ===================================================================== */
 
 export type RentPaySubmit = {
@@ -1564,7 +1576,7 @@ export type RentPaySubmit = {
   channel?: string;
   payer: string;
   ref: string;
-  /** 线下支付凭证（线下支付必填） */
+  /** 线下支付凭证（��下支付必填） */
   voucher?: PaymentVoucher;
   note: string;
 };
@@ -2031,6 +2043,8 @@ export type RentShipSubmit = {
   no: string;
   seq: number;
   mode: ShipMode;
+  freightType: FreightType;
+  freightAmount?: number;
   company: string;
   logisticsNo: string;
   shippedAt: string;
@@ -2115,7 +2129,12 @@ export function RentShipmentHistory({
                 >
                   <span className="tabular-nums">第 {s.seq} 批</span>
                   <span className="truncate font-mono text-xs">{s.no}</span>
-                  <span className="text-xs">{s.mode === "买方自提" ? "承租方自提" : s.mode}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-xs">{s.mode === "买方自提" ? "承租方自提" : s.mode}</span>
+                    <span className="truncate text-[11px] text-muted-foreground">
+                      {shipmentFreightLabel(s, o)}
+                    </span>
+                  </span>
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate text-xs">{s.company}</span>
                     <span className="truncate font-mono text-[11px] text-muted-foreground">
@@ -2206,6 +2225,12 @@ export function RentShipPage({
 
   const [no, setNo] = useState(`FH${o.id.slice(2)}-${String(seq).padStart(2, "0")}`);
   const [mode, setMode] = useState<ShipMode>(last?.mode ?? "物流配送");
+  const [freightType, setFreightType] = useState<FreightType>(() =>
+    shipmentFreightType({ mode: last?.mode ?? "物流配送", freightType: last?.freightType }, o),
+  );
+  const [freightAmount, setFreightAmount] = useState(() =>
+    seq === 1 && o.freight > 0 ? String(o.freight) : "",
+  );
   const [company, setCompany] = useState(last?.company ?? o.shipCompany ?? "");
   const [logisticsNo, setLogisticsNo] = useState("");
   const [shippedAt, setShippedAt] = useState(TODAY);
@@ -2227,6 +2252,7 @@ export function RentShipPage({
   const completes = qtyValid && qty === remaining;
 
   const isPickup = mode === "买方自提";
+  const freightHasAmount = !isPickup && freightType !== "包邮" && freightType !== "到付";
   const lateStart = seq === 1 && arriveAt > o.startDate;
   const valid =
     no.trim().length > 0 &&
@@ -2397,7 +2423,30 @@ export function RentShipPage({
                   className={cn(INPUT_CLS, "tabular-nums")}
                 />
               </DialogField>
-              <DialogField label="发货联系人" hint="随车 / 仓库联系人">
+              {!isPickup && (
+                <DialogField label="运费类型" required>
+                  <Select
+                    label="运费类型"
+                    placeholder="选择运费类型"
+                    options={FREIGHT_TYPES}
+                    value={freightType}
+                    onChange={(v) => setFreightType(v as FreightType)}
+                  />
+                </DialogField>
+              )}
+              {freightHasAmount && (
+                <DialogField label="本批运费">
+                  <DialogInput
+                    label="本批运费"
+                    type="number"
+                    value={freightAmount}
+                    onChange={setFreightAmount}
+                    placeholder="0.00"
+                    prefix="¥"
+                  />
+                </DialogField>
+              )}
+              <DialogField label="发货联系人">
                 <DialogInput
                   label="发货联系人"
                   value={contact}
@@ -2441,6 +2490,14 @@ export function RentShipPage({
               rows={[
                 ["发货单号", <span key="no" className="font-mono">{no || "—"}</span>],
                 ["发货方式", isPickup ? "承租方自提" : "物流配送"],
+                [
+                  "运费",
+                  isPickup
+                    ? "自提 · 无运费"
+                    : freightHasAmount && freightAmount
+                      ? `${freightType} · ¥ ${Number(freightAmount).toLocaleString("zh-CN")}`
+                      : freightType,
+                ],
                 ["发货日期", shippedAt || "—"],
                 ["预计到场", arriveAt || "—"],
                 [isPickup ? "提货仓库" : "物流公司", company || "—"],
@@ -2466,11 +2523,6 @@ export function RentShipPage({
                 <span className="text-lg font-semibold tabular-nums">{fmtMoney(rentAmount(o))}</span>
               </div>
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {completes
-                ? "本批发出后租赁物全部出场，订单状态变为「已发货」，承租方确认收货后开始计租。"
-                : "本批发出后订单保持「待发货」，可在列表中点击「继续发货」登记下一批；全部出场后转为「已发货」。"}
-            </p>
             <div className="flex flex-col gap-2">
               <Button
                 className={PRIMARY_BTN}
@@ -2480,6 +2532,9 @@ export function RentShipPage({
                     no: no.trim(),
                     seq,
                     mode,
+                    freightType: isPickup ? "包邮" : freightType,
+                    freightAmount:
+                      freightHasAmount && Number(freightAmount) > 0 ? Number(freightAmount) : undefined,
                     company: company.trim(),
                     logisticsNo: logisticsNo.trim(),
                     shippedAt,
@@ -2655,6 +2710,7 @@ export function RentReceivePage({
                   <InfoGrid
                     rows={[
                       ["发货方式", pickup ? "承租方自提" : s.mode],
+                      ["运费类型", shipmentFreightLabel(s, o)],
                       [pickup ? "提货仓库" : "物流公司 / 车辆", s.company],
                       [
                         pickup ? "提货单号" : "物流单号",
@@ -2841,7 +2897,7 @@ export function RentReceivePage({
               <p className="text-xs text-muted-foreground">
                 {completesAll
                   ? "本次签收后租赁物全部到场，订单转为「租赁中」并开始计租"
-                  : `本次签收 ${chosen.length} 批，其余批次到场后可再次确认收货；订单在全部签收后开始计租`}
+                  : `本次签��� ${chosen.length} 批，其余批次到场后可再次确认收货；订单在全部签收后开始计租`}
               </p>
             ) : null}
           </Card>
@@ -3023,7 +3079,7 @@ export function RentDepositSettlePage({
   const [reason, setReason] = useState(o.deductionNote ?? "");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [refundVia, setRefundVia] = useState(
-    p?.method === "在线支付" ? "原路退回（在线支付账户）" : "对公转账至承租方收款账户",
+    p?.method === "在线支付" ? "原路退���（在线支付账户）" : "对公转账至承租方收款账户",
   );
 
   const deducting = kind === "扣除后退还";
@@ -3402,7 +3458,7 @@ export function RentCollectPage({
             <p className="text-xs leading-relaxed text-muted-foreground">
               {prepay
                 ? "确认后订单完结，押金原路退还承租方。"
-                : "确认后订单进入「待对账」，按实际计租天数向承租方出具尾款结算单。"}
+                : "确认后订单进入「待对账」���按实际计租天数向承租方出具尾款结算单。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button

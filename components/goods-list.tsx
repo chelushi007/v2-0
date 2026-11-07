@@ -158,6 +158,8 @@ const goodsData: Goods[] = [
         price: 0.6,
         period: "天",
         deposit: 60,
+        originalValue: 200,
+        depositRatio: 30,
         minDays: 30,
         quantity: 1800,
         used: 1260,
@@ -189,6 +191,8 @@ const goodsData: Goods[] = [
         price: 0.045,
         period: "天",
         deposit: 85,
+        originalValue: 283,
+        depositRatio: 30,
         minDays: 90,
         quantity: 12000,
         used: 9800,
@@ -205,6 +209,8 @@ const goodsData: Goods[] = [
         price: 0.05,
         period: "天",
         deposit: 85,
+        originalValue: 283,
+        depositRatio: 30,
         minDays: 90,
         quantity: 8000,
         used: 8000,
@@ -256,6 +262,8 @@ const goodsData: Goods[] = [
         price: 12,
         period: "天",
         deposit: 3000,
+        originalValue: 10000,
+        depositRatio: 30,
         minDays: 180,
         quantity: 420,
         used: 410,
@@ -287,6 +295,8 @@ const goodsData: Goods[] = [
         price: 12,
         period: "天",
         deposit: 3000,
+        originalValue: 10000,
+        depositRatio: 30,
         minDays: 180,
         quantity: 260,
         used: 180,
@@ -376,6 +386,8 @@ const goodsData: Goods[] = [
         price: 280,
         period: "月",
         deposit: 6000,
+        originalValue: 20000,
+        depositRatio: 30,
         minDays: 90,
         quantity: 60,
         used: 18,
@@ -421,6 +433,8 @@ const goodsData: Goods[] = [
         price: 9.5,
         period: "天",
         deposit: 2500,
+        originalValue: 8333,
+        depositRatio: 30,
         minDays: 60,
         quantity: 300,
         used: 120,
@@ -482,6 +496,8 @@ const goodsData: Goods[] = [
         price: 0.35,
         period: "天",
         deposit: 45,
+        originalValue: 150,
+        depositRatio: 30,
         minDays: 30,
         quantity: 8000,
         used: 7900,
@@ -529,6 +545,8 @@ const goodsData: Goods[] = [
         price: 980,
         period: "月",
         deposit: 5000,
+        originalValue: 16667,
+        depositRatio: 30,
         minDays: 180,
         quantity: 40,
         used: 33,
@@ -552,7 +570,7 @@ const goodsData: Goods[] = [
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
     freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
     description:
-      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞，配套方案可按图纸深化。",
+      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞，配套方案可按图��深化。",
     listings: [
       {
         id: "L241028001",
@@ -582,6 +600,8 @@ const goodsData: Goods[] = [
         price: 1.8,
         period: "天",
         deposit: 300,
+        originalValue: 1000,
+        depositRatio: 30,
         minDays: 60,
         quantity: 2700,
         used: 0,
@@ -1824,7 +1844,7 @@ function EntrustDialog({
                 <span className="tabular-nums">¥ {fmtPrice(rentTotals.deposit)}</span>
               </span>
               <span className="text-muted-foreground">
-                共 {totalQty.toLocaleString()} {head.unit}；原值与押金比例取自商品出租上架设置，服务商受理时同步显示
+                共 {totalQty.toLocaleString()} {head.unit}
               </span>
             </div>
           )}
@@ -2049,8 +2069,8 @@ function ListDialog({
         <>
           <span className="mr-auto text-xs text-muted-foreground">
             {included.length > 0
-              ? `将生成 1 张上架单提交平台审核：${bizMeta[type].label} ${included.length} 个规格，共 ${totalQty.toLocaleString()} ${head.unit}`
-              : "上架以整个商品为单位，按规格分别定价、定量；提交后需平台审核"}
+              ? `${bizMeta[type].label} ${included.length} 个规格，共 ${totalQty.toLocaleString()} ${head.unit}`
+              : ""}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -2066,12 +2086,6 @@ function ListDialog({
         </>
       }
     >
-      <div className="flex items-start gap-2 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800">
-        <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        <span>
-          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；��核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时撤回。
-        </span>
-      </div>
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
         <span className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
           <span className="text-muted-foreground">商品</span>
@@ -2089,11 +2103,7 @@ function ListDialog({
         </span>
       </div>
 
-      <DialogField
-        label="租售方式"
-        required
-        hint="每张上架单对应一种租售方式；同一商品可多次上架"
-      >
+      <DialogField label="租售方式" required>
         <div
           role="radiogroup"
           aria-label="租售方式"
@@ -2109,34 +2119,20 @@ function ListDialog({
                 aria-checked={active}
                 onClick={() => setType(t)}
                 className={cn(
-                  "flex h-12 flex-col items-center justify-center rounded border text-sm transition-colors",
+                  "flex h-10 items-center justify-center rounded border text-sm font-medium transition-colors",
                   active
                     ? "border-[#1890ff] bg-[#1890ff]/5 text-[#1890ff]"
                     : "border-border hover:border-[#1890ff]/50",
                 )}
               >
-                <span className="font-medium">{bizMeta[t].label}</span>
-                <span
-                  className={cn(
-                    "text-[11px]",
-                    active ? "text-[#1890ff]/80" : "text-muted-foreground",
-                  )}
-                >
-                  {t === "sale"
-                    ? "按单价一次性售出，库存随成交扣减"
-                    : "按天或按月计租，归还后库存回收"}
-                </span>
+                {bizMeta[t].label}
               </button>
             );
           })}
         </div>
       </DialogField>
 
-      <DialogField
-        label="上架明细"
-        required
-        hint={`引用商品明细，勾选需要上架的规格并分别填写价格与数量；价格默认取该规格最近一次${bizMeta[type].label}的发布价。已选 ${included.length} / ${items.length} 个规格`}
-      >
+      <DialogField label="上架明细" required>
         <div className="overflow-x-auto rounded border border-border">
           <div
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
@@ -2192,7 +2188,6 @@ function ListDialog({
                 title={available <= 0 ? "库存已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
               >
                 {available.toLocaleString()} {g.unit}
-                {available <= 0 && <span className="text-[11px]">已被上架单占用</span>}
               </span>
               <DialogInput
                 label={`${g.spec} 市场单价`}
@@ -2258,11 +2253,7 @@ function ListDialog({
         </div>
         {type === "rent" && (
           <div className="mt-2 grid gap-3 rounded border border-border bg-muted/30 px-3 py-2 text-xs sm:grid-cols-3">
-            <DialogField
-              label="押金比例"
-              required
-              hint="按所有上架商品原值之和的比例收取押金"
-            >
+            <DialogField label="押金比例" required>
               <DialogInput
                 label="押金比例"
                 type="number"
@@ -3474,7 +3465,7 @@ function ListingDetail({
             <span>{group.name}</span>
             <span>{head.shop}</span>
             <span>上架时间：{batch.createdAt ?? "—"}</span>
-            <span>计量单位：{head.unit}</span>
+            <span>计量���位：{head.unit}</span>
           </span>
         }
         actions={

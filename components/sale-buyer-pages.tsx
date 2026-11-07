@@ -51,6 +51,7 @@ import {
   type Shipment,
   type ShipmentLine,
   type Statement,
+  shipmentFreightLabel,
 } from "@/lib/orders-data";
 
 /* ---------- 通用 ---------- */
@@ -482,6 +483,7 @@ export function SaleReceivePage({
                   <InfoGrid
                     rows={[
                       ["发货方式", s.mode],
+                      ["运费类型", shipmentFreightLabel(s, o)],
                       [pickup ? "提货仓库" : "物流公司 / 车辆", s.company],
                       [
                         pickup ? "提货单号" : "物流单号",

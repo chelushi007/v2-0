@@ -887,12 +887,12 @@ export function ListingRulesSections({
               <label className="flex items-center gap-2 text-sm">
                 <Switch checked={banEnabled} onChange={setBanEnabled} label="启用区域禁售" />
                 启用区域禁售
-                <span className="text-xs text-muted-foreground">（关闭时全国范围均可下单）</span>
+                
               </label>
 
               {banEnabled && (
                 <>
-                  <Field label="引用模板" hint="引用后会替换当前禁售地区，可继续自定义增减；修改不影响模板本身">
+                  <Field label="引用模板">
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="flex w-64">
                         <Select
@@ -1007,7 +1007,7 @@ export function ListingRulesSections({
             }
           >
             <div className="flex flex-col gap-4">
-              <Field label="选择模板" hint="选择后可在下方微调，修改不影响模板本身">
+              <Field label="选择模板">
                 <TemplatePicker
                   label="运费模板"
                   templates={FREIGHT_TEMPLATES}

@@ -9,11 +9,15 @@ import { Tag } from "@/components/goods-list";
 import { Timeline } from "@/components/orders-shared";
 import { Card, InfoGrid, PageBar } from "@/components/sale-page-shared";
 import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-tab";
-import { BargainHistory } from "@/components/order-bargain-history";
+import { BargainPanel, canBargain } from "@/components/order-bargain-panel";
 import { AttachmentGallery, VoucherPreview } from "@/components/payment-voucher";
 import { fmtSettleDue } from "@/components/sale-reconcile-page";
 import {
+  baseGoodsAmount,
   belowMinOrderLines,
+  dealGoodsAmount,
+  providerFeeRate,
+  shipmentFreightLabel,
   fmtMoney,
   fullyShipped,
   shippedQty,
@@ -218,7 +222,7 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
       <InfoGrid
         rows={[
           ["履约方式", o.payTerm],
-          ["支付方式", o.payMethod],
+          ["支���方式", o.payMethod],
           ["所属店铺", o.shop],
           ["买方", o.buyer],
           ["卖方", o.seller],
@@ -237,9 +241,15 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
               ] as Row[])
             : []),
           ...(role === "provider"
-            ? isServiceFeeOrder(o)
-              ? ([["收益方式", `按委托价原价上架 · 服务费率 ${o.serviceFeeRate ?? 0}%`]] as Row[])
-              : ([["商家底价", unitPrice(o.basePrice ?? 0, o.goods.unit)]] as Row[])
+            ? ([
+                ["成交价", fmtMoney(dealGoodsAmount(o))],
+                ["底价", fmtMoney(baseGoodsAmount(o))],
+                [
+                  "服务费率",
+                  `${providerFeeRate(o)}%（${isServiceFeeOrder(o) ? "服务费" : "加价"}）`,
+                ],
+                ["服务收益", fmtMoney(providerGain(o))],
+              ] as Row[])
             : []),
           ["收货地址", o.address],
           ...(o.remark ? ([["备注", o.remark]] as Row[]) : []),
@@ -529,6 +539,7 @@ function ShipmentTab({ o }: { o: SaleOrder }) {
                 rows={[
                   ["发货日期", s.shippedAt],
                   ["发货方式", s.mode],
+                  ["运费类型", shipmentFreightLabel(s, o)],
                   [isPickup ? "提货仓库" : "物流公司 / 车辆", s.company],
                   [
                     isPickup ? "提货单号" : "物流单号",
@@ -810,16 +821,20 @@ function PaymentInvoiceTab({ o }: { o: SaleOrder }) {
 
 /* ---------- 议价记录 ---------- */
 
-function BargainTab({ o }: { o: SaleOrder }) {
-  const unit = o.goods.unit;
+function BargainTab({
+  o,
+  role,
+  onChange,
+}: {
+  o: SaleOrder;
+  role: OrderRole;
+  onChange: AfterSaleChange<SaleOrder>;
+}) {
   return (
-    <BargainHistory
-      list={o.bargains ?? []}
-      listPrice={o.lines?.[0]?.unitPrice ?? o.unitPrice}
-      bidPrice={o.bidPrice}
-      negotiating={o.status === "negotiating"}
-      fmt={(n) => unitPrice(n, unit)}
-      buyerLabel="买方"
+    <BargainPanel
+      order={o}
+      role={role}
+      onChange={(next, message) => onChange(next as SaleOrder, message)}
     />
   );
 }
@@ -905,6 +920,7 @@ export function SaleDetailPage({
   onBack,
   onChange,
   initialTab = "订单商品",
+  actions,
 }: {
   order: SaleOrder;
   role: OrderRole;
@@ -912,11 +928,15 @@ export function SaleDetailPage({
   onChange: AfterSaleChange<SaleOrder>;
   /** 从列表操作直达某个页签（如「处理售后」直达售后管理） */
   initialTab?: Tab;
+  /** 页头操作区：发起 / 确认合同、对账、发货、支付、收款等，与列表操作一致 */
+  actions?: React.ReactNode;
 }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(
+    initialTab === "订单商品" && o.status === "negotiating" ? "议价记录" : initialTab,
+  );
   const ready: Record<Tab, boolean> = {
     订单商品: true,
-    议价记录: Boolean(o.bargains?.length),
+    议价记录: Boolean(o.bargains?.length) || canBargain(o),
     订单合同: Boolean(o.contractNo),
     对账单: Boolean(o.statements?.length || o.statementAmount || o.reconcile),
     发货单: Boolean(o.logistics || o.pickupNo),
@@ -932,12 +952,15 @@ export function SaleDetailPage({
         order={o}
         onBack={onBack}
         extra={
-          <span className="flex items-center gap-3 text-xs text-muted-foreground">
-            {o.closed && (
-              <Tag className="bg-muted text-muted-foreground ring-border">已结束</Tag>
-            )}
-            <span>下单 {o.createdAt}</span>
-            <span>更新 {o.updatedAt}</span>
+          <span className="flex items-center gap-4">
+            <span className="flex items-center gap-3 text-xs text-muted-foreground">
+              {o.closed && (
+                <Tag className="bg-muted text-muted-foreground ring-border">已结束</Tag>
+              )}
+              <span>下单 {o.createdAt}</span>
+              <span>更新 {o.updatedAt}</span>
+            </span>
+            {actions}
           </span>
         }
       />
@@ -971,7 +994,7 @@ export function SaleDetailPage({
           </div>
           <div role="tabpanel" className="min-h-[320px] p-5">
             {tab === "订单商品" && <GoodsTab o={o} role={role} />}
-            {tab === "议价记录" && <BargainTab o={o} />}
+            {tab === "议价记录" && <BargainTab o={o} role={role} onChange={onChange} />}
             {tab === "订单合同" && <ContractTab o={o} />}
             {tab === "对账单" && <StatementTab o={o} />}
             {tab === "发货单" && <ShipmentTab o={o} />}
