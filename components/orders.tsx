@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { ActionLink, bizMeta } from "@/components/goods-list";
 import { Select } from "@/components/shop-form-fields";
-import { SaleDetailPage, type SaleDetailTab } from "@/components/sale-order-detail";
-import { RentDetailPage, type RentDetailTab } from "@/components/rent-order-detail";
+import { SaleDetailPage, SALE_TAB_ACTION_IDS, type SaleDetailTab } from "@/components/sale-order-detail";
+import { RentDetailPage, RENT_TAB_ACTION_IDS, type RentDetailTab } from "@/components/rent-order-detail";
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
@@ -1219,9 +1219,11 @@ function RentOrders({
           initialTab={detailTab}
           onBack={() => setDetailId(null)}
           onChange={commit}
+          actionDefs={rentActions(detailRow, role)}
+          onAction={(a) => dispatch(detailRow, a)}
           actions={
             <DetailActions
-              actions={rentActions(detailRow, role).filter((a) => a.id !== "bargain")}
+              actions={rentActions(detailRow, role).filter((a) => !RENT_TAB_ACTION_IDS.has(a.id))}
               onAction={(a) => dispatch(detailRow, a)}
             />
           }
@@ -2425,9 +2427,11 @@ function SaleOrders({
           initialTab={detailTab}
           onBack={() => setDetailId(null)}
           onChange={commit}
+          actionDefs={saleActions(detailRow, role)}
+          onAction={(a) => dispatch(detailRow, a)}
           actions={
             <DetailActions
-              actions={saleActions(detailRow, role).filter((a) => a.id !== "bargain")}
+              actions={saleActions(detailRow, role).filter((a) => !SALE_TAB_ACTION_IDS.has(a.id))}
               onAction={(a) => dispatch(detailRow, a)}
             />
           }
