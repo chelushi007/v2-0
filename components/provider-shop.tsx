@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { CategoryPicker, LogoUploader, RegionCascader, regionTree, type Region } from '@/components/shop-form-fields'
 import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
-import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage } from '@/components/shop-deposit-page'
+import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, ShopDepositSummary } from '@/components/shop-deposit-page'
 import { KpiStrip, OrderTable, StatusTabs, Toast, type Column } from '@/components/orders-shared'
 import { Tag, PRIMARY_BTN } from '@/components/goods-list'
 import { useEntrusts } from '@/lib/entrust-store'
@@ -197,56 +197,22 @@ function ShopList({
     },
     {
       key: 'service',
-      label: '服务方式 / 受理类目',
-      width: 'minmax(180px,1.2fr)',
+      label: '服务方式',
+      width: '120px',
+      render: (s) => <ServiceTags services={s.services} />,
+    },
+    {
+      key: 'categories',
+      label: '受理类目',
+      width: 'minmax(150px,1.2fr)',
       render: (s) => (
-        <span className="flex flex-col gap-1">
-          <ServiceTags services={s.services} />
-          <span className="truncate text-xs text-muted-foreground" title={s.categories.join('、')}>
-            {s.categories.length ? s.categories.join('、') : '不限类目'}
-          </span>
+        <span className="truncate text-xs" title={s.categories.join('、')}>
+          {s.categories.length ? s.categories.join('、') : <span className="text-muted-foreground">不限类目</span>}
         </span>
       ),
     },
-    {
-      key: 'area',
-      label: '服务区域',
-      width: 'minmax(130px,1fr)',
-      render: (s) => (
-        <span className="flex flex-col text-xs">
-          <span>{s.serviceAreas.join('、')}</span>
-          <span className="text-muted-foreground">{fmtRegion(s)}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'contact',
-      label: '联系人',
-      width: '130px',
-      render: (s) => (
-        <span className="flex flex-col text-xs">
-          <span>{s.contact}</span>
-          <span className="text-muted-foreground tabular-nums">{s.phone}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'goods',
-      label: '受托 / 在架',
-      width: '110px',
-      align: 'right',
-      render: (s) => {
-        const st = statsOf(s.id)
-        return (
-          <span className="flex flex-col items-end tabular-nums">
-            <span>
-              {st.accepted} / {st.listed}
-            </span>
-            {st.pending > 0 && <span className="text-xs text-amber-700">待受理 {st.pending}</span>}
-          </span>
-        )
-      },
-    },
+    { key: 'contact', label: '联系人', width: '90px', render: (s) => <span className="text-xs">{s.contact}</span> },
+    { key: 'phone', label: '电话', width: '120px', render: (s) => <span className="text-xs tabular-nums">{s.phone}</span> },
     { key: 'opened', label: '开通时间', width: '110px', render: (s) => <span className="text-xs tabular-nums text-muted-foreground">{s.openedAt ? s.openedAt.slice(0, 10) : '—'}</span> },
     { key: 'status', label: '状态', width: '90px', render: (s) => <StatusBadge status={s.status} /> },
     {
@@ -635,6 +601,8 @@ function ShopDetail({
           <Field label="店铺简介" value={<RichTextView html={shop.intro} empty="—" />} full />
         </div>
       </div>
+
+      <ShopDepositSummary deposit={shop.deposit} />
 
       <div className="rounded-md border border-border bg-card px-5 py-4">
         <h3 className="mb-3 text-sm font-medium">状态记录</h3>

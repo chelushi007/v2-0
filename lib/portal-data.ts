@@ -269,6 +269,8 @@ export type PortalShop = {
   phone: string;
   /** 开店时间 */
   since: string;
+  /** 已缴纳的店铺保证金（元），未缴纳 / 未公示时为空 */
+  deposit?: number;
   intro: string;
   /** 服务承诺 */
   promises: string[];
@@ -288,6 +290,7 @@ export const portalShops: PortalShop[] = [
     contact: "王建国",
     phone: "021-6688 1234",
     since: "2021-03",
+    deposit: 50000,
     intro: "依托集团华东区域项目周转物资池，提供铝合金模板、钢支撑、爬架等周转材料的租赁与回收服务，库存集中在上海、苏州、嘉兴三个物资基地，支持区域内 48 小时到场。",
     promises: ["平台托管押金", "48 小时到场", "退场免费清点", "在线签约"],
   },
@@ -304,6 +307,7 @@ export const portalShops: PortalShop[] = [
     contact: "李敏",
     phone: "0573-8266 5588",
     since: "2020-11",
+    deposit: 50000,
     intro: "专注建筑模板与安全防护用品直销，厂家直供、批量议价，为施工单位提供一站式耗材配送。",
     promises: ["厂家直供", "批量议价", "含税开票", "次日发货"],
   },
@@ -320,6 +324,7 @@ export const portalShops: PortalShop[] = [
     contact: "张磊",
     phone: "0512-6523 7788",
     since: "2022-06",
+    deposit: 100000,
     intro: "分公司退场周转材料委托平台代运营，盘扣脚手架与木模板现货充足，支持按吨 / 按套灵活起租。",
     promises: ["平台代运营", "现货充足", "灵活起租"],
   },
@@ -336,6 +341,7 @@ export const portalShops: PortalShop[] = [
     contact: "赵婷",
     phone: "025-8466 9900",
     since: "2023-02",
+    deposit: 100000,
     intro: "项目退场周转材料集中处置，钢管、扣件、方木等按批次打包出售，支持现场看货。",
     promises: ["现场看货", "按批次出售", "价格透明"],
   },
@@ -368,6 +374,7 @@ export const portalShops: PortalShop[] = [
     contact: "周海",
     phone: "0551-6288 1177",
     since: "2022-10",
+    deposit: 100000,
     intro: "箱式房、岗亭、围挡等临建设施租赁，含运输、吊装与安装，适配各类项目驻地建设需求。",
     promises: ["含运输吊装", "安装到位", "按月计租"],
   },

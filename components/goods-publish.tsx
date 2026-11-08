@@ -798,6 +798,24 @@ export function listingRulesSummary(r: ListingRules) {
   return `${ban} · ${freight}`
 }
 
+/** 区域禁售与运费的完整文字说明：商品详情、上架单明细等只读场景使用 */
+export function listingRulesDetail(r: ListingRules): { ban: string; freight: string } {
+  const ban = r.banEnabled && r.banAreas.length > 0 ? r.banAreas.map(banAreaLabel).join('、') : '无禁售区域，全国可售 / 可租'
+  const f = r.freight
+  const unit = (v: string) => (v ? ` ¥ ${fmt(v)}` : '')
+  const freight =
+    f.mode === '包邮'
+      ? '全国包邮，运费由上架方承担'
+      : f.mode === '到付'
+        ? '运费到付，由买方 / 租方承担'
+        : f.mode === '固定运费'
+          ? `固定运费${unit(f.base)} / 单${f.freeOver ? `，订单满 ¥ ${fmt(f.freeOver)} 免运费` : ''}`
+          : f.mode === '按数量计费'
+            ? `按数量计费：首 ${f.firstQty || 0} 件${unit(f.base)}，每增加 ${f.addQty || 0} 件加收${unit(f.addFee)}`
+            : `按距离计费：起步${unit(f.base)}，超出部分每公里${unit(f.perKm)}${f.freeOver ? `，订单满 ¥ ${fmt(f.freeOver)} 免运费` : ''}`
+  return { ban, freight }
+}
+
 export function ListingRulesSections({
   value,
   onChange,

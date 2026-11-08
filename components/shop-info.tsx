@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowLeft, Clock, Download, Lock, Paperclip, Plus, Searc
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
-import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, type ShopDeposit } from '@/components/shop-deposit-page'
+import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, ShopDepositSummary, type ShopDeposit } from '@/components/shop-deposit-page'
 import {
   CategoryPicker,
   Select,
@@ -1188,6 +1188,8 @@ function ShopDetail({
           </div>
         ))}
       </div>
+
+      <ShopDepositSummary deposit={shop.deposit} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">

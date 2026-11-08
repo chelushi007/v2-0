@@ -774,6 +774,7 @@ type OpsStore = {
   fees: ServiceFee[];
   deposits: MerchantDeposit[];
   feeRules: FeeRule[];
+  depositRules: DepositRule[];
   banned: BannedWord[];
   params: SysParam[];
   notices: Notice[];
@@ -784,6 +785,53 @@ const feeRulesSeed: FeeRule[] = [
   { biz: "出租", rate: 2.0, min: 50, cap: 20_000 },
 ];
 
+/** 保证金配置：按主体类型设置入驻保证金标准、补缴与退还规则 */
+export type DepositRule = {
+  ownerType: OwnerType;
+  /** 入驻应缴保证金（元） */
+  amount: number;
+  /** 余额低于应缴额的该比例时触发补缴通知（%） */
+  warnRatio: number;
+  /** 补缴期限（天），逾期店铺冻结 */
+  topUpDays: number;
+  /** 关店后退还审核时限（工作日） */
+  refundDays: number;
+  /** 允许的缴纳方式 */
+  methods: ("对公转账" | "在线支付")[];
+  /** 单次最高扣罚金额（元），留空不限 */
+  maxDeduct?: number;
+  updatedAt: string;
+  updatedBy: string;
+  logs: OpsLog[];
+};
+
+const depositRulesSeed: DepositRule[] = [
+  {
+    ownerType: "商家",
+    amount: depositRequired("商家"),
+    warnRatio: 80,
+    topUpDays: 7,
+    refundDays: 15,
+    methods: ["对公转账", "在线支付"],
+    maxDeduct: 20_000,
+    updatedAt: "2024-01-05 10:00",
+    updatedBy: OPS_BY,
+    logs: [{ at: "2024-01-05 10:00", label: "平台上线初始化商家保证金标准 ¥50,000.00", by: OPS_BY }],
+  },
+  {
+    ownerType: "服务商",
+    amount: depositRequired("服务商"),
+    warnRatio: 80,
+    topUpDays: 7,
+    refundDays: 15,
+    methods: ["对公转账"],
+    maxDeduct: 50_000,
+    updatedAt: "2024-01-05 10:00",
+    updatedBy: OPS_BY,
+    logs: [{ at: "2024-01-05 10:00", label: "平台上线初始化服务商保证金标准 ¥100,000.00", by: OPS_BY }],
+  },
+];
+
 const store: OpsStore = {
   shops: shopsSeed,
   shopAudits: shopAuditsSeed,
@@ -792,6 +840,7 @@ const store: OpsStore = {
   fees: buildFees(feeRulesSeed),
   deposits: buildDeposits(shopsSeed),
   feeRules: feeRulesSeed,
+  depositRules: depositRulesSeed,
   banned: bannedSeed,
   params: paramsSeed,
   notices: noticesSeed,
@@ -805,6 +854,7 @@ export const ops = {
   fees: () => store.fees,
   deposits: () => store.deposits,
   feeRules: () => store.feeRules,
+  depositRules: () => store.depositRules,
   banned: () => store.banned,
   params: () => store.params,
   notices: () => store.notices,
@@ -1004,6 +1054,27 @@ export function markFeePaid(id: string, ref: string) {
 
 export function updateFeeRule(biz: FeeRule["biz"], patch: Partial<FeeRule>) {
   store.feeRules = store.feeRules.map((r) => (r.biz === biz ? { ...r, ...patch } : r));
+  emit();
+}
+
+/** 修改保证金配置：金额变更仅对变更后新入驻的店铺生效，已缴纳店铺的应缴额同步调整并按差额生成补缴 / 退还 */
+export function updateDepositRule(ownerType: OwnerType, patch: Partial<Omit<DepositRule, "ownerType" | "logs" | "updatedAt" | "updatedBy">>, note: string) {
+  const at = stampNow();
+  store.depositRules = store.depositRules.map((r) => {
+    if (r.ownerType !== ownerType) return r;
+    const amountChanged = patch.amount !== undefined && patch.amount !== r.amount;
+    const label = amountChanged ? `调整${ownerType}保证金标准 ${fmtMoney(r.amount)} → ${fmtMoney(patch.amount!)}` : `修改${ownerType}保证金规则`;
+    return { ...r, ...patch, updatedAt: at, updatedBy: OPS_BY, logs: [{ at, label, by: OPS_BY, note }, ...r.logs] };
+  });
+  if (patch.amount !== undefined) {
+    const required = patch.amount;
+    store.deposits = store.deposits.map((d) => {
+      if (d.ownerType !== ownerType || d.state === "refunded" || d.state === "refunding") return d;
+      if (d.required === required) return d;
+      const state: DepositState = d.balance >= required ? "paid" : "short";
+      return { ...d, required, state, logs: [...d.logs, { at, label: `平台调整应缴保证金为 ${fmtMoney(required)}`, by: OPS_BY, note: state === "short" ? "余额低于新标准，已通知补缴" : undefined }] };
+    });
+  }
   emit();
 }
 

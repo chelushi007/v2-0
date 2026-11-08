@@ -13,19 +13,22 @@ import {
   publishNotice,
   removeBannedWord,
   toggleBannedWord,
+  updateDepositRule,
   updateFeeRule,
   updateParam,
   useOpsVersion,
   type BannedWord,
+  type DepositRule,
   type FeeRule,
   type SysParam,
 } from '@/lib/ops-data'
 import { OPS_INPUT, Section } from '@/components/ops-shared'
 
-type View = 'banned' | 'fee' | 'params' | 'dict' | 'notice'
+type View = 'banned' | 'fee' | 'deposit' | 'params' | 'dict' | 'notice'
 const views: [View, string, string][] = [
   ['banned', '违禁词管理', '商品标题 / 描述、议价与售后留言中的敏感词拦截与提示'],
   ['fee', '服务费率', '平台服务费按业务类型设置费率、最低与封顶金额'],
+  ['deposit', '保证金配置', '商家 / 服务商入驻保证金标准、补缴预警、扣罚上限与退还时限'],
   ['params', '业务参数', '订单超时、审核时限、通知等平台运行参数'],
   ['dict', '数据字典', '类目、单位、支付方式等基础枚举'],
   ['notice', '系统公告', '面向商家 / 服务商 / 买租方的公告发布'],
@@ -59,6 +62,7 @@ export function OpsSystemPage() {
         <p className="text-sm text-muted-foreground">{current[2]}</p>
         {view === 'banned' && <BannedWords onDone={show} />}
         {view === 'fee' && <FeeRules onDone={show} />}
+        {view === 'deposit' && <DepositRules onDone={show} />}
         {view === 'params' && <Params onDone={show} />}
         {view === 'dict' && <Dicts />}
         {view === 'notice' && <Notices onDone={show} />}
@@ -337,6 +341,203 @@ function FeeRuleDialog({ rule, onClose, onSubmit }: { rule: FeeRule; onClose: ()
           <DialogInput label="单笔封顶" type="number" value={cap} onChange={setCap} prefix="¥" placeholder="不封顶" />
         </DialogField>
       </div>
+    </Modal>
+  )
+}
+
+/* ---------- 保证金配置 ---------- */
+
+const money = (n: number) => `¥ ${n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+function DepositRules({ onDone }: { onDone: (m: string) => void }) {
+  const rules = ops.depositRules()
+  const deposits = ops.deposits()
+  const [editing, setEditing] = useState<DepositRule | null>(null)
+  return (
+    <Section title="保证金配置">
+      <div className="grid gap-4 md:grid-cols-2">
+        {rules.map((r) => {
+          const mine = deposits.filter((d) => d.ownerType === r.ownerType)
+          const paid = mine.filter((d) => d.state === 'paid').length
+          const short = mine.filter((d) => d.state === 'short').length
+          return (
+            <div key={r.ownerType} className="flex flex-col gap-3 rounded-md border border-border p-4">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  {r.ownerType}保证金
+                  <Tag className="bg-muted text-muted-foreground ring-border">{r.methods.join(' / ')}</Tag>
+                </span>
+                <ActionLink onClick={() => setEditing(r)}>修改</ActionLink>
+              </div>
+              <dl className="grid grid-cols-3 gap-3 text-sm">
+                <div className="flex flex-col">
+                  <dt className="text-xs text-muted-foreground">入驻应缴</dt>
+                  <dd className="whitespace-nowrap text-lg font-semibold tabular-nums">{money(r.amount)}</dd>
+                </div>
+                <div className="flex flex-col">
+                  <dt className="text-xs text-muted-foreground">补缴预警线</dt>
+                  <dd className="tabular-nums">
+                    {r.warnRatio}% <span className="text-xs text-muted-foreground">（{money((r.amount * r.warnRatio) / 100)}）</span>
+                  </dd>
+                </div>
+                <div className="flex flex-col">
+                  <dt className="text-xs text-muted-foreground">补缴期限</dt>
+                  <dd className="tabular-nums">{r.topUpDays} 天</dd>
+                </div>
+                <div className="flex flex-col">
+                  <dt className="text-xs text-muted-foreground">单次扣罚上限</dt>
+                  <dd className="tabular-nums">{r.maxDeduct ? money(r.maxDeduct) : '不限'}</dd>
+                </div>
+                <div className="flex flex-col">
+                  <dt className="text-xs text-muted-foreground">退还审核时限</dt>
+                  <dd className="tabular-nums">{r.refundDays} 个工作日</dd>
+                </div>
+                <div className="flex flex-col">
+                  <dt className="text-xs text-muted-foreground">当前店铺</dt>
+                  <dd className="tabular-nums">
+                    已缴足 {paid}
+                    {short > 0 && <span className="text-amber-600"> · 待补缴 {short}</span>}
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {r.ownerType === '服务商'
+                  ? '服务商受托商品的仓储、交付与售后责任由其承担，保证金标准高于商家；纠纷判罚优先从保证金扣除。'
+                  : '商家开店审核通过后一次性缴纳，缴纳前店铺不可上架商品；关店申请通过后原路退还余额。'}
+              </p>
+              <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+                <span>最近更新 {r.updatedAt} · {r.updatedBy}</span>
+                <span title={r.logs[0]?.note}>{r.logs[0]?.label}</span>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <p className="mt-4 text-xs text-muted-foreground">
+        保证金标准变更后：新入驻店铺按新标准缴纳；已缴纳店铺的应缴额同步调整，余额低于新标准的自动转为「待补缴」并发送补缴通知，高于新标准的差额在店铺申请时退还。
+      </p>
+      {editing && (
+        <DepositRuleDialog
+          rule={editing}
+          onClose={() => setEditing(null)}
+          onSubmit={(patch, note) => {
+            updateDepositRule(editing.ownerType, patch, note)
+            onDone(`${editing.ownerType}保证金配置已更新`)
+            setEditing(null)
+          }}
+        />
+      )}
+    </Section>
+  )
+}
+
+function DepositRuleDialog({
+  rule,
+  onClose,
+  onSubmit,
+}: {
+  rule: DepositRule
+  onClose: () => void
+  onSubmit: (p: Partial<Omit<DepositRule, 'ownerType' | 'logs' | 'updatedAt' | 'updatedBy'>>, note: string) => void
+}) {
+  const [amount, setAmount] = useState(String(rule.amount))
+  const [warnRatio, setWarnRatio] = useState(String(rule.warnRatio))
+  const [topUpDays, setTopUpDays] = useState(String(rule.topUpDays))
+  const [refundDays, setRefundDays] = useState(String(rule.refundDays))
+  const [maxDeduct, setMaxDeduct] = useState(rule.maxDeduct ? String(rule.maxDeduct) : '')
+  const [methods, setMethods] = useState<DepositRule['methods']>(rule.methods)
+  const [note, setNote] = useState('')
+  const a = Number(amount)
+  const w = Number(warnRatio)
+  const t = Number(topUpDays)
+  const rf = Number(refundDays)
+  const md = maxDeduct ? Number(maxDeduct) : undefined
+  const amountChanged = a !== rule.amount
+  const invalid =
+    !Number.isFinite(a) ||
+    a <= 0 ||
+    !Number.isFinite(w) ||
+    w < 0 ||
+    w > 100 ||
+    !Number.isInteger(t) ||
+    t <= 0 ||
+    !Number.isInteger(rf) ||
+    rf <= 0 ||
+    (md !== undefined && (!Number.isFinite(md) || md <= 0 || md > a)) ||
+    methods.length === 0 ||
+    (amountChanged && !note.trim())
+  const toggleMethod = (m: DepositRule['methods'][number]) =>
+    setMethods((list) => (list.includes(m) ? list.filter((x) => x !== m) : [...list, m]))
+  return (
+    <Modal
+      title={`修改${rule.ownerType}保证金配置`}
+      titleId="ops-deposit-rule"
+      width="max-w-[640px]"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button
+            className={PRIMARY_BTN}
+            disabled={invalid}
+            onClick={() => onSubmit({ amount: a, warnRatio: w, topUpDays: t, refundDays: rf, maxDeduct: md, methods }, note.trim())}
+          >
+            保存
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <DialogField label="入驻应缴保证金" required hint={amountChanged ? `当前 ${money(rule.amount)}，变更将同步调整已缴纳店铺的应缴额` : '店铺开店审核通过后一次性缴纳'}>
+          <DialogInput label="入驻应缴保证金" type="number" value={amount} onChange={setAmount} prefix="¥" />
+        </DialogField>
+        <DialogField label="补缴预警线" required hint="余额低于应缴额 × 预警比例时发送补缴通知">
+          <DialogInput label="补缴预警线" type="number" value={warnRatio} onChange={setWarnRatio} suffix="%" />
+        </DialogField>
+        <DialogField label="补缴期限" required hint="通知后逾期未补缴的店铺将被冻结">
+          <DialogInput label="补缴期限" type="number" value={topUpDays} onChange={setTopUpDays} suffix="天" />
+        </DialogField>
+        <DialogField label="退还审核时限" required hint="店铺关闭并申请退还后的审核承诺时限">
+          <DialogInput label="退还审核时限" type="number" value={refundDays} onChange={setRefundDays} suffix="个工作日" />
+        </DialogField>
+        <DialogField label="单次扣罚上限" hint="留空表示不限；不得超过应缴保证金">
+          <DialogInput label="单次扣罚上限" type="number" value={maxDeduct} onChange={setMaxDeduct} prefix="¥" placeholder="不限" />
+        </DialogField>
+        <DialogField label="允许的缴纳方式" required>
+          <div className="flex h-9 items-center gap-4 text-sm" role="group" aria-label="允许的缴纳方式">
+            {(['对公转账', '在线支付'] as const).map((m) => (
+              <label key={m} className="flex items-center gap-1.5">
+                <input type="checkbox" checked={methods.includes(m)} onChange={() => toggleMethod(m)} className="accent-[#1890ff]" />
+                {m}
+              </label>
+            ))}
+          </div>
+        </DialogField>
+      </div>
+      <DialogField label="变更说明" required={amountChanged} hint={amountChanged ? '调整保证金标准必须填写说明，将记入配置变更记录' : '可选，记入配置变更记录'}>
+        <textarea
+          aria-label="变更说明"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          rows={2}
+          placeholder="如：根据 2026 年度平台风控评估调整"
+          className={cn(OPS_INPUT, 'h-auto resize-none py-2')}
+        />
+      </DialogField>
+      {rule.logs.length > 0 && (
+        <div className="flex flex-col gap-1 rounded bg-muted/40 px-3 py-2 text-xs">
+          <span className="font-medium">变更记录</span>
+          {rule.logs.slice(0, 3).map((l) => (
+            <span key={`${l.at}-${l.label}`} className="flex flex-wrap gap-x-2 text-muted-foreground">
+              <span className="tabular-nums">{l.at}</span>
+              <span className="text-foreground">{l.label}</span>
+              {l.note && <span>· {l.note}</span>}
+            </span>
+          ))}
+        </div>
+      )}
     </Modal>
   )
 }

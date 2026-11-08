@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import {
   BadgeCheck,
+  ShieldCheck,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -955,6 +956,12 @@ function ShopDetail({ shop: s, onBack, onOpenGoods }: { shop: PortalShop; onBack
                   <BadgeCheck className="size-3.5 text-[#52c41a]" aria-hidden />
                   平台认证
                 </span>
+                {s.deposit !== undefined && (
+                  <span className="flex items-center gap-1 rounded bg-background/15 px-1.5 text-xs ring-1 ring-inset ring-background/30" title="该店铺已向平台缴纳保证金，交易纠纷可按规则从保证金先行赔付">
+                    <ShieldCheck className="size-3.5 text-[#52c41a]" aria-hidden />
+                    已缴保证金 ¥ {s.deposit.toLocaleString('zh-CN')}
+                  </span>
+                )}
               </div>
               <p className="mt-1 text-xs opacity-90">{s.company}</p>
             </div>
