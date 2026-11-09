@@ -18,10 +18,10 @@ import {
 
 /**
  * 与运营端店铺管理对齐：
- * pending 未开通（草稿）→ reviewing 运营审核中 → open 运营中；
+ * draft 草稿（仅保存基础信息，可继续编辑 / 删除）→ pending 未开通 → reviewing 运营审核中 → open 运营中；
  * rejected 运营驳回（可修改后重新提交）；frozen 运营冻结（商家不可操作）；closed 商家主动关闭。
  */
-type ShopStatus = 'open' | 'pending' | 'reviewing' | 'rejected' | 'frozen' | 'closed'
+type ShopStatus = 'open' | 'draft' | 'pending' | 'reviewing' | 'rejected' | 'frozen' | 'closed'
 
 type AuditType = '入驻开店' | '资质变更' | '店铺信息变更'
 
@@ -83,6 +83,7 @@ function fullAddress(shop: Pick<Shop, 'region' | 'detailAddress'>) {
 
 const statusMeta: Record<ShopStatus, { label: string; className: string }> = {
   open: { label: '运营中', className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+  draft: { label: '草稿', className: 'bg-muted text-muted-foreground ring-border' },
   pending: { label: '未开通', className: 'bg-amber-50 text-amber-700 ring-amber-200' },
   reviewing: { label: '审核中', className: 'bg-[#1890ff]/10 text-[#1890ff] ring-[#1890ff]/30' },
   rejected: { label: '已驳回', className: 'bg-red-50 text-red-700 ring-red-200' },
@@ -181,7 +182,7 @@ const shops: Shop[] = [
     categories: ['电线电缆', '其他材料'],
     region: { province: '上海市', city: '上海市', district: '徐汇区' },
     detailAddress: '漕河泾开发区 88 号',
-    intro: '临电电缆、配电箱等周转物资租赁与二手销售。',
+    intro: '临电电缆、配电��等周转物资租赁与二手销售。',
     businessHours: '周一至周五 09:30 - 18:30',
     hasLogo: false,
     createdAt: '2024-06-20 09:12',
@@ -287,6 +288,24 @@ const shops: Shop[] = [
     createdAt: '2024-11-01 10:05',
     updatedAt: '2024-11-01 10:05',
   },
+  {
+    id: 'SP20241106009',
+    name: '松江周转材料仓储店',
+    status: 'draft',
+    openedAt: null,
+    contact: '刘晨',
+    phone: '137 0188 2255',
+    unit: [CURRENT_UNIT],
+    orgLevel: 'self',
+    categories: ['模板类'],
+    region: { province: '上海市', city: '上海市', district: '松江区' },
+    detailAddress: '',
+    intro: '',
+    businessHours: '',
+    hasLogo: false,
+    createdAt: '2024-11-06 14:20',
+    updatedAt: '2024-11-06 14:20',
+  },
 ]
 
 function StatusBadge({ status }: { status: ShopStatus }) {
@@ -356,6 +375,7 @@ function RowActions({
   onClose,
   onSubmit,
   onDeposit,
+  onDelete,
 }: {
   shop: Shop
   onDetail: () => void
@@ -363,6 +383,7 @@ function RowActions({
   onClose: () => void
   onSubmit: () => void
   onDeposit: () => void
+  onDelete: () => void
 }) {
   const common = <ActionLink onClick={onDetail}>详情</ActionLink>
   const deposit = <DepositAction shop={shop} onDeposit={onDeposit} />
@@ -386,13 +407,26 @@ function RowActions({
           </ActionLink>
         </div>
       )
+    case 'draft':
+      return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {common}
+          <ActionLink onClick={onEdit}>继续编辑</ActionLink>
+          <ActionLink onClick={onSubmit}>提交开店审核</ActionLink>
+          <ActionLink tone="danger" onClick={onDelete}>
+            删除
+          </ActionLink>
+        </div>
+      )
     case 'pending':
       return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {common}
           <ActionLink onClick={onEdit}>编辑</ActionLink>
           <ActionLink onClick={onSubmit}>提交开店审核</ActionLink>
-          <ActionLink tone="danger">删除</ActionLink>
+          <ActionLink tone="danger" onClick={onDelete}>
+            删除
+          </ActionLink>
         </div>
       )
     case 'reviewing':
@@ -431,7 +465,7 @@ type Filters = { id: string; name: string; status: ShopStatus | ''; category: st
 
 const emptyFilters: Filters = { id: '', name: '', status: '', category: '', includeSub: false }
 
-const statusOrder: ShopStatus[] = ['open', 'reviewing', 'rejected', 'pending', 'frozen', 'closed']
+const statusOrder: ShopStatus[] = ['open', 'reviewing', 'rejected', 'pending', 'draft', 'frozen', 'closed']
 const statusOptions: { label: string; value: ShopStatus }[] = statusOrder.map((value) => ({ label: statusMeta[value].label, value }))
 
 const allCategories = categoryTree.flatMap((g) => g.children)
@@ -587,6 +621,42 @@ function ConfirmCloseDialog({ shop, onCancel, onConfirm }: { shop: Shop; onCance
   )
 }
 
+function ConfirmDeleteDialog({ shop, onCancel, onConfirm }: { shop: Shop; onCancel: () => void; onConfirm: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-shop-title"
+        aria-describedby="delete-shop-desc"
+        className="w-full max-w-[420px] rounded-md bg-card p-6 shadow-xl"
+      >
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+            <AlertTriangle className="size-4" aria-hidden />
+          </span>
+          <div className="flex flex-col gap-2">
+            <h3 id="delete-shop-title" className="text-base font-semibold">
+              确认删除店铺？
+            </h3>
+            <p id="delete-shop-desc" className="text-sm leading-relaxed text-muted-foreground">
+              「{shop.name}」尚未提交开店审核，删除后已填写的店铺资料将一并清除且不可恢复。
+            </p>
+          </div>
+        </div>
+        <div className="mt-6 flex items-center justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={onCancel}>
+            取消
+          </Button>
+          <Button size="sm" className="bg-red-600 text-white hover:bg-red-600/90" onClick={onConfirm}>
+            确认删除
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const columns = '125px minmax(160px,1.4fr) minmax(150px,1fr) 80px 135px 60px 115px minmax(170px,1fr)'
 
 function OrgCell({ shop }: { shop: Shop }) {
@@ -614,6 +684,7 @@ function ShopList({
   onClose,
   onSubmit,
   onDeposit,
+  onDelete,
 }: {
   shops: Shop[]
   onDetail: (shop: Shop) => void
@@ -622,6 +693,7 @@ function ShopList({
   onClose: (shop: Shop) => void
   onSubmit: (shop: Shop) => void
   onDeposit: (shop: Shop) => void
+  onDelete: (shop: Shop) => void
 }) {
   const [draft, setDraft] = useState<Filters>(emptyFilters)
   const [applied, setApplied] = useState<Filters>(emptyFilters)
@@ -737,6 +809,7 @@ function ShopList({
                   onClose={() => onClose(shop)}
                   onSubmit={() => onSubmit(shop)}
                   onDeposit={() => onDeposit(shop)}
+                  onDelete={() => onDelete(shop)}
                 />
               </div>
             ))}
@@ -1008,6 +1081,17 @@ function DetailActions({ shop, onEdit, onClose, onSubmit }: { shop: Shop; onEdit
           </Button>
         </>
       )
+    case 'draft':
+      return (
+        <>
+          <Button variant="outline" size="sm" onClick={onEdit}>
+            继续编辑
+          </Button>
+          <Button size="sm" className="bg-[#1890ff] hover:bg-[#1890ff]/90" onClick={onSubmit}>
+            提交开店审核
+          </Button>
+        </>
+      )
     case 'pending':
       return (
         <>
@@ -1057,6 +1141,10 @@ const timeline: Record<ShopStatus, [string, string][]> = {
   open: [
     ['店铺开通', '平台运营审核通过，店铺上线运营'],
     ['提交开店审核', '完善店铺信息并提交平台运营'],
+    ['创建店铺', '保存基础信息'],
+  ],
+  draft: [
+    ['草稿', '仅保存了基础信息，店铺资料待完善'],
     ['创建店铺', '保存基础信息'],
   ],
   pending: [
@@ -1307,6 +1395,15 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
     if (mode.type === 'detail' && mode.shop.id === updated.id) setMode({ type: 'detail', shop: updated })
   }
 
+  const [deleting, setDeleting] = useState<Shop | null>(null)
+  const confirmDelete = () => {
+    if (!deleting) return
+    setShopList((list) => list.filter((s) => s.id !== deleting.id))
+    setToast(`已删除店铺「${deleting.name}」`)
+    window.setTimeout(() => setToast(null), 3200)
+    setDeleting(null)
+  }
+
   const confirmClose = () => {
     if (!closing) return
     const today = new Date().toISOString().slice(0, 10)
@@ -1335,6 +1432,7 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
   const dialog = (
     <>
       {closing && <ConfirmCloseDialog shop={closing} onCancel={() => setClosing(null)} onConfirm={confirmClose} />}
+      {deleting && <ConfirmDeleteDialog shop={deleting} onCancel={() => setDeleting(null)} onConfirm={confirmDelete} />}
       {toast && (
         <div role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-foreground px-4 py-2 text-sm text-background shadow-lg">
           {toast}
@@ -1370,6 +1468,7 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
             onClose={setClosing}
             onSubmit={submitForAudit}
             onDeposit={(shop) => go({ type: 'deposit', shop })}
+            onDelete={setDeleting}
           />
           {dialog}
         </>

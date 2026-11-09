@@ -650,17 +650,37 @@ function TemplatePicker({
 
 /* ---------- 页面 ---------- */
 
-export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSubmitted?: () => void }) {
-  const [name, setName] = useState('')
-  const [shop, setShop] = useState(SHOPS[0])
-  const [images, setImages] = useState(0)
-  const [region, setRegion] = useState<Region>(EMPTY_REGION)
-  const [address, setAddress] = useState('')
+/** 草稿「继续编辑」时预填的商品信息 */
+export type GoodsPublishDraft = {
+  code: string
+  name: string
+  shop: string
+  images: number
+  region: Region
+  address: string
+  lines: GoodsLine[]
+  description: string
+}
 
-  const [lines, setLines] = useState<GoodsLine[]>([])
+export function GoodsPublish({
+  onBack,
+  onSubmitted,
+  draft,
+}: {
+  onBack: () => void
+  onSubmitted?: () => void
+  draft?: GoodsPublishDraft
+}) {
+  const [name, setName] = useState(draft?.name ?? '')
+  const [shop, setShop] = useState(draft?.shop ?? SHOPS[0])
+  const [images, setImages] = useState(draft?.images ?? 0)
+  const [region, setRegion] = useState<Region>(draft?.region ?? EMPTY_REGION)
+  const [address, setAddress] = useState(draft?.address ?? '')
+
+  const [lines, setLines] = useState<GoodsLine[]>(draft?.lines ?? [])
   const [pickerOpen, setPickerOpen] = useState(false)
 
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(draft?.description ?? '')
   const [files, setFiles] = useState<Attachment[]>([])
 
   const addMaterials = (list: Material[]) => {
@@ -693,7 +713,13 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
           返回商品列表
         </Button>
         <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground ring-1 ring-inset ring-border">
-          商品编码：保存后系统自动生成
+          {draft ? (
+            <>
+              草稿 · 商品编码 <span className="font-mono">{draft.code}</span>
+            </>
+          ) : (
+            '商品编码：保存后系统自动生成'
+          )}
         </span>
       </div>
 

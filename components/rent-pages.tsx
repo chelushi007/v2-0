@@ -238,7 +238,7 @@ function StatementHistory({ list }: { list: Statement[] }) {
   if (!list.length)
     return (
       <p className="text-xs text-muted-foreground">
-        尚未发送过对账单，本次为第 1 期。
+        尚未发送过对账单，本次为首期。
       </p>
     );
   return (
@@ -471,30 +471,6 @@ export function RentContractPage({
               </div>
             </div>
           </Card>
-
-          <Card
-            title="主要条款预览"
-            extra={
-              <span className="text-xs text-muted-foreground">
-                {template.name}
-              </span>
-            }
-          >
-            <p className="text-xs text-muted-foreground">{template.desc}</p>
-            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed">
-              {template.clauses.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-              <li>
-                租金按「数量 × 日租金 × 实际租期天数」计算，自承租方签收之日起至出租方确认收回之日止；约定租期 {days}{" "}
-                天，到期未归还按同等日租金续计并视为逾期。
-              </li>
-              <li>
-                押金 {fmtMoney(deposit)} 于归还验收后 3 个工作日内无息退还，丢失、损坏按合同约定折价赔偿并从押金中扣除
-                {o.freight ? `；进出场运费 ${fmtMoney(o.freight)} 由承租方承担` : ""}。
-              </li>
-            </ol>
-          </Card>
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
@@ -614,17 +590,8 @@ export function RentContractConfirmPage({
             <p className="text-xs leading-5 text-muted-foreground">
               {offline ? "线下纸质签" : "线上电子签"} · 模板「{template.name}」按订单履约方式自动匹配，出租方 {o.provider ?? o.seller}、承租方 {o.buyer}，租期 {o.startDate} ~ {o.dueDate}（{days} 天），合同总额 {fmtMoney(total)}
               {offline && customNo ? `，纸质合同编号 ${customNo}` : ""}
-              。以上信息均取自订单，请重点核对下方条款。
+              。以上信息均取自订单，请核对后签署。
             </p>
-            <ol className="flex list-decimal flex-col gap-1.5 rounded border border-border bg-muted/30 px-4 py-3 pl-8 text-sm leading-relaxed">
-              {template.clauses.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-              <li>
-                租金按「数量 × 日租金 × 实际租期天数」计算，到期未归还按同等日租金续计；押金{" "}
-                {fmtMoney(depositTotal(o))} 于归还验收后无息退��，损耗按约定折价从押金扣除。
-              </li>
-            </ol>
             {offline && (
               <div className="flex flex-col gap-3 rounded border border-border p-3">
                 <div className="flex items-center justify-between gap-3 text-sm">
@@ -801,17 +768,41 @@ export function RentReconcilePage({
     ? (latest.periodStart ?? o.startDate)
     : (latest?.periodEnd ?? o.startDate);
 
-  // 对账周期在下单时约定并随订单带入（未约定时默认一次性对账），发起对账不再选择对账方式
-  const cycle: StatementCycle = o.statementCycle ?? latest?.cycle ?? "一次性";
-  const once = cycle === "一次性";
-  const [start, setStart] = useState(once ? o.startDate : defaultStart);
-  const [end, setEnd] = useState(() =>
-    once
-      ? (o.returnDate ?? o.dueDate)
-      : redo && latest.periodEnd
-        ? latest.periodEnd
-        : addMonths(defaultStart, cycle === "按季度" ? 3 : 1),
+  // 对账方式：首期发起时选择（一次性 / 按月 / 按季度 / 自定义），有已确认的对账单后沿用首期方式、不可更改
+  const confirmed = history.filter((x) => x.state === "已确认");
+  const locked = confirmed.length > 0;
+  const [cycle, setCycle] = useState<StatementCycle>(
+    o.statementCycle ?? latest?.cycle ?? "一次性",
   );
+  const once = cycle === "一次性";
+  const termEnd = o.returnDate ?? o.dueDate;
+  const rangeFor = (c: StatementCycle, from: string) =>
+    c === "一次性"
+      ? { start: o.startDate, end: termEnd }
+      : c === "自定义"
+        ? { start: from, end: termEnd }
+        : { start: from, end: addMonths(from, c === "按季度" ? 3 : 1) };
+  const [start, setStart] = useState(() =>
+    redo && latest.periodStart ? latest.periodStart : rangeFor(cycle, defaultStart).start,
+  );
+  const [end, setEnd] = useState(() =>
+    redo && latest.periodEnd ? latest.periodEnd : rangeFor(cycle, defaultStart).end,
+  );
+  const applyCycle = (c: StatementCycle) => {
+    setCycle(c);
+    const r = rangeFor(c, defaultStart);
+    setStart(r.start);
+    setEnd(r.end);
+  };
+  // 对账进度：已确认期次累计计租天数 / 全租期天数
+  const termDays = Math.max(1, daysBetween(o.startDate, termEnd) || 0);
+  const settledDays = confirmed.reduce(
+    (sum, x) =>
+      sum + (x.periodStart && x.periodEnd ? Math.max(0, daysBetween(x.periodStart, x.periodEnd)) : 0),
+    0,
+  );
+  const settledPct = Math.min(100, Math.round((settledDays / termDays) * 100));
+  const lastPeriod = !once && end >= termEnd;
   // 押金已于签约后单独缴纳，仅当押金尚未收讫时才允许随首期对账单一并收取
   const depositOpen = depositStateOf(o) === "待缴纳";
   const [withDeposit, setWithDeposit] = useState(prepay && first && depositOpen);
@@ -834,7 +825,7 @@ export function RentReconcilePage({
   const no = `DZ${o.id.slice(2)}-${String(seq).padStart(2, "0")}`;
   const periodLabel = once
     ? `全租期 ${start} ~ ${end}`
-    : `${first ? "首期" : `第 ${seq} 期`} ${start} ~ ${end}`;
+    : `${first ? "首期" : lastPeriod && settling ? "末期（结算）" : `第 ${seq} 期`} ${start} ~ ${end}`;
   const extras = [withDeposit && "押金", withDeduction && "损耗扣款"].filter(
     Boolean,
   ) as string[];
@@ -877,24 +868,70 @@ export function RentReconcilePage({
             </div>
           )}
 
-          <Card title="对账周期">
+          <Card title="对账方式与周期">
+            <div role="radiogroup" aria-label="对账方式" className="grid gap-2 sm:grid-cols-4">
+              {statementCycles.map((c) => {
+                const active = cycle === c;
+                const desc =
+                  c === "一次性"
+                    ? "全租期租金一次结清"
+                    : c === "按月"
+                      ? "每月对账一次，按期付款"
+                      : c === "按季度"
+                        ? "每季度对账一次"
+                        : "自行填写本期起止日";
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={locked && !active}
+                    onClick={() => applyCycle(c)}
+                    className={cn(
+                      "flex flex-col items-start gap-0.5 rounded border px-3 py-2 text-left text-sm transition-colors",
+                      active
+                        ? "border-[#1890ff] bg-[#1890ff]/5 text-foreground"
+                        : "border-border text-muted-foreground hover:border-[#1890ff]/60",
+                      locked && !active && "cursor-not-allowed opacity-60 hover:border-border",
+                    )}
+                  >
+                    <span className={cn("font-medium", active && "text-[#1890ff]")}>{c}</span>
+                    <span className="text-[11px] leading-4 text-muted-foreground">{desc}</span>
+                  </button>
+                );
+              })}
+            </div>
             <div className="flex items-start gap-2 rounded border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
               <CalendarRange className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
-                对账周期按下单时约定执行：<span className="font-medium text-foreground">{cycle}</span>
-                {once
-                  ? "，全租期租金一次结清，起止日按起租日与到期 / 归还日自动带入"
-                  : `，每${cycle === "按月" ? "月" : cycle === "按季度" ? "季度" : "个约定周期"}对账一次，本期起止日按上期截止日顺延`}
-                。
+                {locked
+                  ? `首期已按「${cycle}」确认，后续各期沿用该方式，本期起始日自上期截止日顺延。`
+                  : once
+                    ? "全租期租金一次结清，起止日按起租日与到期 / 归还日自动带入；后续如有逾期或损耗，可再发起结算期对账。"
+                    : "首期发起后对账方式即固定；租赁中可按期多次发起对账，归还验收后发起末期结算（含损耗扣款）。"}
               </span>
             </div>
+            {!once && (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>
+                    对账进度 · 已确认 {confirmed.length} 期，累计 {settledDays} 天 / 全租期 {termDays} 天
+                  </span>
+                  <span className="tabular-nums">{settledPct}%</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                  <div className="h-full rounded-full bg-[#1890ff]" style={{ width: `${settledPct}%` }} />
+                </div>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-3">
               <DialogField label="本期起始日" required>
                 <input
                   type="date"
                   aria-label="本期起始日"
                   value={start}
-                  disabled={once}
+                  disabled={once || locked}
                   onChange={(e) => {
                     const v = e.target.value;
                     setStart(v);
@@ -1055,9 +1092,12 @@ export function RentReconcilePage({
               cols={2}
               rows={[
                 ["对账单号", <span key="no" className="font-mono">{no}</span>],
-                ["期数", redo ? `第 ${seq} 期（重发）` : `第 ${seq} 期`],
+                ["期数", redo ? `第 ${seq} 期（重发）` : once ? "全量对账" : `第 ${seq} 期`],
                 ["对账方式", cycle],
                 ["计租天数", `${days} 天`],
+                ...(!once
+                  ? ([["对账进度", `${settledDays + days} / ${termDays} 天`]] as [string, React.ReactNode][])
+                  : []),
               ]}
             />
             <p className="truncate text-xs text-muted-foreground" title={period}>
@@ -1160,6 +1200,16 @@ export function RentStatementConfirmPage({
   const rent = o.unitPrice * o.quantity * days;
   const others = amount - rent;
   const valid = result === "confirm" || reason.trim().length > 0;
+  // 对账进度：与出租方发起对账页口径一致，已确认期次累计计租天数 / 全租期天数
+  const periodic = (s?.cycle ?? o.statementCycle ?? "一次性") !== "一次性";
+  const termDays = Math.max(1, daysBetween(o.startDate, o.returnDate ?? o.dueDate) || 0);
+  const settledDays = history
+    .filter((x) => x.state === "已确认")
+    .reduce(
+      (sum, x) =>
+        sum + (x.periodStart && x.periodEnd ? Math.max(0, daysBetween(x.periodStart, x.periodEnd)) : 0),
+      0,
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -1180,9 +1230,12 @@ export function RentStatementConfirmPage({
           >
             <InfoGrid
               rows={[
-                ["期数 / 方式", s ? `第 ${s.seq} 期 · ${s.cycle ?? "一次性"}` : "—"],
+                ["期数 / 方式", s ? `${periodic ? `第 ${s.seq} 期` : "全量对账"} · ${s.cycle ?? "一次性"}` : "—"],
                 ["对账周期", s?.period ?? `${o.startDate} ~ ${o.dueDate}`],
                 ["计租天数", `${days} 天`],
+                ...(periodic
+                  ? ([["对账进度", `本期确认后累计 ${settledDays + days} / ${termDays} 天`]] as [string, React.ReactNode][])
+                  : []),
                 ["对账联系人", s?.contact ? `${s.contact}${s.phone ? ` · ${s.phone}` : ""}` : "—"],
                 ["付款期限", s?.settleDue ?? "—"],
                 [
@@ -1272,7 +1325,7 @@ export function RentStatementConfirmPage({
               cols={2}
               rows={[
                 ["对账单号", <span key="no" className="font-mono">{s?.no ?? "—"}</span>],
-                ["期数", s ? `第 ${s.seq} 期` : "—"],
+                ["期数", s ? (periodic ? `第 ${s.seq} 期` : "全量对账") : "—"],
                 ["计租天数", `${days} 天`],
                 ["处理结果", result === "confirm" ? "确认无误" : <span key="r" className="text-red-600">提出异议</span>],
               ]}
@@ -1381,7 +1434,7 @@ export function RentSellerSettlePage({
               </div>
               <div className="flex flex-col gap-1 rounded border border-violet-200 bg-violet-50/60 px-4 py-3">
                 <span className="text-xs text-violet-700">
-                  {byFee ? "应付委托商家（扣除服务费）" : "应付委托商家（底价）"}
+                  {byFee ? "应付委托商家（扣除服务费）" : "应付委托商家（���价）"}
                 </span>
                 <span className="text-lg font-semibold tabular-nums">{fmtMoney(payableCalc)}</span>
                 <span className="text-xs text-muted-foreground">
@@ -1574,7 +1627,6 @@ export type RentPaySubmit = {
   note: string;
 };
 
-const CHANNELS = ["企业网银", "支付宝", "微信支付"];
 const RECEIVER = {
   name: "演示商户（上海）有限公司",
   bank: "中国工商银行上海市临港支行",
@@ -1604,7 +1656,6 @@ export function RentPayPage({
       : (o.statementAmount ?? s?.amount ?? settleAmount(o));
   // 押金仅支持在线支付：由平台托管、到账后自动确认，便于归还后原路退回
   const [method, setMethod] = useState<PayMethod>(deposit ? "在线支付" : o.payMethod);
-  const [channel, setChannel] = useState(CHANNELS[0]);
   const [payer, setPayer] = useState(o.buyer);
   const [ref, setRef] = useState("");
   const [voucher, setVoucher] = useState<PaymentVoucher | null>(null);
@@ -1725,18 +1776,9 @@ export function RentPayPage({
               </div>
             )}
             {online ? (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <DialogField label="支付渠道" required>
-                  <select aria-label="支付渠道" value={channel} onChange={(e) => setChannel(e.target.value)} className={INPUT_CLS}>
-                    {CHANNELS.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </DialogField>
-                <DialogField label="付款方" required>
-                  <DialogInput label="付款方" value={payer} onChange={setPayer} />
-                </DialogField>
-              </div>
+              <DialogField label="付款方" required>
+                <DialogInput label="付款方" value={payer} onChange={setPayer} />
+              </DialogField>
             ) : (
               <>
                 <div className="rounded border border-border bg-muted/30 px-4 py-3 text-sm">
@@ -1780,7 +1822,7 @@ export function RentPayPage({
             <InfoGrid
               cols={2}
               rows={[
-                ["支付方式", online ? `在线支付 · ${channel}` : "线下支付"],
+                ["支付方式", online ? "在线支付" : "线下支付"],
                 ["收款方", collector],
                 ["依据", deposit ? (o.contractNo ?? "租赁合同") : skipReconcile ? "免对账" : (s?.no ?? "—")],
                 [
@@ -1814,7 +1856,6 @@ export function RentPayPage({
                   onSubmit({
                     amount,
                     method,
-                    channel: online ? channel : undefined,
                     payer: payer.trim(),
                     ref: ref.trim(),
                     voucher: online ? undefined : (voucher ?? undefined),
@@ -3332,18 +3373,18 @@ export function RentCollectPage({
           <Card title="归还明细">
             <div className="overflow-hidden rounded border border-border">
               <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-                <span>租赁物</span>
+                <span>规格</span>
                 <span className="text-right">租赁数量</span>
                 <span className="text-right">实收数量</span>
                 <span className="text-right">起租 / 到期</span>
               </div>
               <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{o.goods.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{o.goods.spec}</span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {o.goods.code}
-                  </span>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  {rentOrderLines(o).map((l) => (
+                    <span key={l.code} className="truncate font-medium" title={l.spec}>
+                      {l.spec}
+                    </span>
+                  ))}
                 </span>
                 <span className="text-right tabular-nums">
                   {o.quantity.toLocaleString()} {o.goods.unit}
@@ -3530,18 +3571,18 @@ export function RentReturnPage({
           <Card title="归还明细">
             <div className="overflow-hidden rounded border border-border">
               <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-                <span>租赁物</span>
+                <span>规格</span>
                 <span className="text-right">租赁数量</span>
                 <span className="text-right">本次归还</span>
                 <span className="text-right">起租 / 到期</span>
               </div>
               <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{o.goods.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{o.goods.spec}</span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {o.goods.code}
-                  </span>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  {rentOrderLines(o).map((l) => (
+                    <span key={l.code} className="truncate font-medium" title={l.spec}>
+                      {l.spec}
+                    </span>
+                  ))}
                 </span>
                 <span className="text-right tabular-nums">
                   {o.quantity.toLocaleString()} {o.goods.unit}

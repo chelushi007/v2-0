@@ -1264,7 +1264,7 @@ function RentOrders({
                   reconcile:
                     pageRow.payTerm === "先款后货" ? ("待对账" as const) : pageRow.reconcile,
                 },
-                `承租方在线缴纳押金（${v.channel ?? "在线支付"}）${fmtMoney(v.amount)}，自动确认到账，订单转${next}`,
+                `承租方在线缴纳押金 ${fmtMoney(v.amount)}，自动确认到账，订单转${next}`,
                 by,
                 [v.payer, v.note].filter(Boolean).join(" · ") || undefined,
               ),
@@ -1588,6 +1588,7 @@ function RentOrders({
               {
                 ...pageRow,
                 statementAmount: d.amount,
+                statementCycle: d.cycle,
                 reconcile: pageRow.reconcile ?? "待对账",
                 statements: redo
                   ? [...history.slice(0, -1), statement]
@@ -1667,7 +1668,7 @@ function RentOrders({
                 reconcile: direct ? "免对账" : pageRow.reconcile,
                 payments: [...(pageRow.payments ?? []), payment],
               },
-              `承租方${online ? `在线支付（${v.channel}）` : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}${online ? "" : "，等待出租方确认到账"}`,
+              `承租方${online ? "在线支付" : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}${online ? "" : "，等待出租方确认到账"}`,
               by,
               [v.payer, v.ref, v.note].filter(Boolean).join(" · ") || undefined,
             );
@@ -2658,7 +2659,7 @@ function SaleOrders({
                 reconcile: direct ? "免对账" : buyerRow.reconcile,
                 payments: [...(buyerRow.payments ?? []), payment],
               },
-              `买方${online ? `在线支付（${v.channel}）` : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}`,
+              `买方${online ? "在线支付" : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}`,
               by,
               [v.ref, v.note].filter(Boolean).join(" · ") || undefined,
             );

@@ -44,10 +44,6 @@ function priceText(g: { biz: '出售' | '出租'; price: number; unit: string })
   return g.biz === '出租' ? `${fmtMoney(g.price)} / ${g.unit} · 日` : `${fmtMoney(g.price)} / ${g.unit}`
 }
 
-function deviation(price: number, market: number) {
-  if (!market) return 0
-  return Math.round(((price - market) / market) * 100)
-}
 
 /** 商品所属主体 = 其所属店铺的开店主体（企业 / 服务商名称） */
 function ownerOf(shopId: string) {
@@ -677,35 +673,25 @@ function ListingAuditDetail({ audit: a, onClose, onReview }: { audit: ListingAud
                 <th className="py-1.5 font-medium">商品</th>
                 <th className="py-1.5 font-medium">规格</th>
                 <th className="py-1.5 text-right font-medium">{a.biz === '出租' ? '日租金' : '售价'}</th>
-                <th className="py-1.5 text-right font-medium">市场参考</th>
-                <th className="py-1.5 text-right font-medium">偏离</th>
                 <th className="py-1.5 text-right font-medium">数量</th>
               </tr>
             </thead>
             <tbody>
-              {a.items.map((it) => {
-                const d = deviation(it.price, it.marketPrice)
-                return (
-                  <tr key={it.goodsId} className="border-b border-border last:border-0">
-                    <td className="py-2">
-                      <span className="flex flex-col">
-                        <span>{it.name}</span>
-                        <span className="font-mono text-[11px] text-muted-foreground">{it.goodsId}</span>
-                      </span>
-                    </td>
-                    <td className="py-2 text-muted-foreground">{it.spec}</td>
-                    <td className="py-2 text-right tabular-nums">{fmtMoney(it.price)}</td>
-                    <td className="py-2 text-right tabular-nums text-muted-foreground">{fmtMoney(it.marketPrice)}</td>
-                    <td className={cn('py-2 text-right tabular-nums', Math.abs(d) > 30 ? 'font-medium text-red-600' : '')}>
-                      {d > 0 ? '+' : ''}
-                      {d}%
-                    </td>
-                    <td className="py-2 text-right tabular-nums">
-                      {it.qty.toLocaleString()} {it.unit}
-                    </td>
-                  </tr>
-                )
-              })}
+              {a.items.map((it) => (
+                <tr key={it.goodsId} className="border-b border-border last:border-0">
+                  <td className="py-2">
+                    <span className="flex flex-col">
+                      <span>{it.name}</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">{it.goodsId}</span>
+                    </span>
+                  </td>
+                  <td className="py-2 text-muted-foreground">{it.spec}</td>
+                  <td className="py-2 text-right tabular-nums">{fmtMoney(it.price)}</td>
+                  <td className="py-2 text-right tabular-nums">
+                    {it.qty.toLocaleString()} {it.unit}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </Section>

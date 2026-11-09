@@ -115,20 +115,6 @@ function parseOfflineContract(note?: string) {
   return { customNo, file };
 }
 
-const CONTRACT_TERMS_BASE = [
-  "一、标的物：乙方向甲方出售本订单所列商品，规格、数量、单价以订单商品明细为准。",
-  "二、价款与结算：合同总价含税；按订单约定的履约方式结算，货到付款订单在甲方验收后进入对账、付款环节。",
-  "三、交付：乙方按订单约定的交付地址与方式交付，物流配送以物流签收为准，买方自提以提货单为准。",
-  "四、质量与验收：甲方收货时应当场验收，发现数量短缺或外观破损应在 48 小时内书面提出。",
-  "五、发票：乙方在收到全额货款后 15 个工作日内开具增值税发票。",
-  "六、违约责任：任一方延迟履行，按每日合同总价的 0.05% 承担违约金。",
-  "七、争议解决：双方协商不成的，提交乙方所在地人民法院诉讼解决。",
-];
-const TERM_ONLINE =
-  "八、本合同经双方电子签署后生效，电子签章与纸质签章具有同等法律效力。";
-const TERM_OFFLINE =
-  "八、本合同以双方线下签订并加盖公章的纸质合同为准，乙方上传的盖章扫描件经甲方在线确认后归档生效。";
-
 export function SaleContractConfirmPage({
   order: o,
   onBack,
@@ -153,7 +139,6 @@ export function SaleContractConfirmPage({
     : agreed &&
       signer.trim().length > 0 &&
       /^\d[\d\s-]{6,}$/.test(phone.trim());
-  const terms = [...CONTRACT_TERMS_BASE, offline ? TERM_OFFLINE : TERM_ONLINE];
 
   return (
     <div className="flex flex-col gap-4">
@@ -220,13 +205,6 @@ export function SaleContractConfirmPage({
                 ["运费", o.freight ? fmtMoney(o.freight) : "免运费"],
               ]}
             />
-            <div className="max-h-56 overflow-y-auto rounded border border-border bg-muted/30 px-4 py-3">
-              <ol className="flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
-                {terms.map((t) => (
-                  <li key={t}>{t}</li>
-                ))}
-              </ol>
-            </div>
           </Card>
 
           <Card title={offline ? "确认合同" : "签署信息"}>
@@ -1076,7 +1054,6 @@ export type PaySubmit = {
   note: string;
 };
 
-const ONLINE_CHANNELS = ["企业网银", "微信支付", "支付宝"];
 
 export function SalePayPage({
   order: o,
@@ -1100,7 +1077,6 @@ export function SalePayPage({
 
   const [amount, setAmount] = useState(String(due));
   const [method, setMethod] = useState<PayMethod>(o.payMethod);
-  const [channel, setChannel] = useState(ONLINE_CHANNELS[0]);
   const [ref, setRef] = useState("");
   const [voucher, setVoucher] = useState<PaymentVoucher | null>(null);
   const [paidAt, setPaidAt] = useState(TODAY);
@@ -1193,7 +1169,7 @@ export function SalePayPage({
               />
             </div>
 
-            {transfer ? (
+            {transfer && (
               <div className="flex flex-col gap-4">
                 <div className="rounded border border-border bg-muted/30 px-4 py-3">
                   <InfoGrid
@@ -1230,26 +1206,6 @@ export function SalePayPage({
                   <VoucherUpload value={voucher} onChange={setVoucher} />
                 </DialogField>
               </div>
-            ) : (
-              <DialogField label="支付渠道" required>
-                <div className="flex flex-wrap gap-2">
-                  {ONLINE_CHANNELS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setChannel(c)}
-                      className={cn(
-                        "rounded border px-3 py-1.5 text-xs transition-colors",
-                        channel === c
-                          ? "border-[#1890ff] bg-[#1890ff]/10 text-[#1890ff]"
-                          : "border-border text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]",
-                      )}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </DialogField>
             )}
 
             <DialogField label="付款备注">
@@ -1269,7 +1225,7 @@ export function SalePayPage({
             <InfoGrid
               cols={2}
               rows={[
-                ["支付方式", transfer ? "线下支付" : `在线支付 · ${channel}`],
+                ["支付方式", transfer ? "线下支付" : "在线支付"],
                 ["付款日期", paidAt || "—"],
                 [
                   "对账单",
@@ -1302,7 +1258,6 @@ export function SalePayPage({
                   onSubmit({
                     amount: amt,
                     method,
-                    channel: transfer ? undefined : channel,
                     ref: ref.trim(),
                     voucher: transfer ? (voucher ?? undefined) : undefined,
                     paidAt,

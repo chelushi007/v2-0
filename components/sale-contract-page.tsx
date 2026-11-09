@@ -201,19 +201,6 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
               </div>
             </div>
           </Card>
-
-          <Card title="主要条款预览" extra={<span className="text-xs text-muted-foreground">{template.name}</span>}>
-            <p className="text-xs text-muted-foreground">{template.desc}</p>
-            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed">
-              {template.clauses.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-              <li>
-                商品以上架单约定的规格、税率（{taxText}）为准；数量、单价以本订单明细为准
-                {o.freight ? `，运费 ${fmtMoney(o.freight)} 由买方承担` : '，免运费'}。
-              </li>
-            </ol>
-          </Card>
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
