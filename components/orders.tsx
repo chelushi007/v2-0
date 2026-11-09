@@ -518,7 +518,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
             : addPayment(x, { amount: received, ref: v.ref || undefined, state: "已到账" });
           return withEvent(
             { ...x, status: afterPaid(x), ...payments },
-            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收��� ${fmtMoney(received)}`,
+            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收款 ${fmtMoney(received)}`,
             by,
             v.ref,
           );
@@ -1268,7 +1268,7 @@ function RentOrders({
                 by,
                 [v.payer, v.note].filter(Boolean).join(" · ") || undefined,
               ),
-              "押金缴��成功，已自动确认到账",
+              "押金缴纳成功，已自动确认到账",
             );
             close();
           }}

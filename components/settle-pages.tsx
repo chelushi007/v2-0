@@ -640,7 +640,7 @@ function OverviewPage({ role, onGo, onOpenOrder }: Props) {
         ]
       : role === "seller"
         ? [
-            { label: "待收合计", value: fmtMoney(bs.receivable), sub: "自营订��对账单 + 代理结算单", tone: bs.receivable > 0 ? "warn" : undefined },
+            { label: "待收合计", value: fmtMoney(bs.receivable), sub: "自营订单对账单 + 代理结算单", tone: bs.receivable > 0 ? "warn" : undefined },
             { label: "逾期未收", value: `${bs.overdue} 单`, sub: "超过结算期限仍未到账", tone: bs.overdue > 0 ? "warn" : undefined },
             { label: "本月收入", value: fmtMoney(ls.inMonth), sub: "已到账金额", tone: "good" },
             { label: "待我方处理", value: `${bs.mine} 单`, sub: "确认到账、处理异议", tone: bs.mine > 0 ? "warn" : undefined },

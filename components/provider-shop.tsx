@@ -740,7 +740,7 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
             <CategoryPicker value={categories} onChange={setCategories} />
           </FormRow>
 
-          <FormRow label="服务区域" required hint="可多选，按省级划分；委托方按服务区域筛选服务���店铺">
+          <FormRow label="服务区域" required hint="可多选，按省级划分；委托方按服务区域筛选服务商店铺">
             <div className="flex flex-wrap gap-2">
               {provinces.map((p) => {
                 const on = areas.includes(p)

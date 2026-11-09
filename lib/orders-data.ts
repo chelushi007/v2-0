@@ -251,7 +251,7 @@ export type RentOrder = OrderBase & {
   status: RentStatus;
   /** 商家所属店铺 */
   shop: string;
-  /** ���金单价（元/单位） */
+  /** 押金单价（元/单位） */
   deposit: number;
   /** 押金环节状态；未设置时按订单状态推断（见 depositStateOf） */
   depositState?: DepositState;
@@ -442,7 +442,7 @@ export type Attachment = {
   uploadedAt?: string;
 };
 
-/** 线下支付上传的凭证（银行回单 / 转账截�� / 承兑汇票扫描件） */
+/** 线下支付上传的凭证（银行回单 / 转账截图 / 承兑汇票扫描件） */
 export type PaymentVoucher = Attachment;
 
 /** 一笔支付记录 */
@@ -882,7 +882,7 @@ export type ProviderSettleSide = {
 };
 
 /**
- * 服务商视角的双���结算概览：
+ * 服务商视角的双向结算概览：
  * 买方侧 = 对账 / 收款进度；商家侧 = 与委托商家的结算进度。
  */
 export function providerSettleView(o: SaleOrder): {
@@ -1990,7 +1990,7 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-09-20 11:00",
         label: "服务商发送首期对账单 ¥206,700",
         by: "服务商",
-        note: "首期租金 + 押金 + 进场��费",
+        note: "首期租金 + 押金 + 进场运费",
       },
       { at: "2024-09-20 14:20", label: "买/租方确认对账", by: "买/租方" },
       {
@@ -3906,7 +3906,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-14 11:00", label: "商家开具发票 ¥169,500", by: "商家", note: "03100024100000318001" },
     ],
   },
-  // 对账单有异���：结算管理「有异议」状态示例
+  // 对账单有异议：结算管理「有异议」状态示例
   {
     kind: "sale",
     id: "SO2024100919",
@@ -3990,6 +3990,68 @@ export const saleOrdersData: SaleOrder[] = [
         label: "买方对对账单提出异议",
         by: "买/租方",
         note: "请按实收 24.6 吨重新出具对账单",
+      },
+    ],
+  },
+  // 货到付款 · 待对账：买方已验收签收，尚未发送对账单，商家可发起对账
+  {
+    kind: "sale",
+    id: "SO2024102917",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "toReconcile",
+    payTerm: "货到付款",
+    reconcile: "待对账",
+    goods: G.hBeam,
+    quantity: 40,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 4180,
+    freight: 3200,
+    address: ADDR.shanghai,
+    logistics: "SF20241030088",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-1029-17",
+    contractSign: "线上",
+    contractState: "已签署",
+    shipments: [
+      {
+        no: "FH2024102917-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "顺丰快运",
+        logisticsNo: "SF20241030088",
+        shippedAt: "2024-10-30 09:00",
+        contact: "周仓管",
+        phone: "139****6610",
+        lines: [{ code: G.hBeam.code, quantity: 40 }],
+        state: "已签收",
+        createdAt: "2024-10-30 09:00",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "138****2207",
+          receivedAt: "2024-11-01 14:20",
+          intact: true,
+          lines: [{ code: G.hBeam.code, quantity: 40 }],
+        },
+      },
+    ],
+    createdAt: "2024-10-29 10:30",
+    updatedAt: "2024-11-01 14:20",
+    timeline: [
+      { at: "2024-10-29 10:30", label: "买方提交订单（货到付款 · 线下支付）", by: "买/租方" },
+      {
+        at: "2024-10-29 11:40",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-1029-17",
+      },
+      { at: "2024-10-30 09:00", label: "商家发货（顺丰快运 SF20241030088）", by: "商家" },
+      {
+        at: "2024-11-01 14:20",
+        label: "买方确认收货，验收合格，订单转待对账",
+        by: "买/租方",
+        note: "实收 40 吨，与订单一致",
       },
     ],
   },
@@ -4192,7 +4254,7 @@ export const saleOrdersData: SaleOrder[] = [
         mode: "物流配送",
         freightType: "按数量计费",
         freightAmount: 1800,
-        company: "自��车队",
+        company: "自有车队",
         logisticsNo: "沪B·M2283",
         shippedAt: "2024-10-28",
         contact: "孙师傅",
@@ -4911,7 +4973,7 @@ export const saleOrdersData: SaleOrder[] = [
   {
     kind: "sale",
     id: "SO2024102502",
-    shop: "苏州分��司模板租赁店",
+    shop: "苏州分公司模板租赁店",
     status: "toShip",
     payTerm: "先款后货",
     reconcile: "已对账",

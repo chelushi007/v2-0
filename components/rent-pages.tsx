@@ -1434,7 +1434,7 @@ export function RentSellerSettlePage({
               </div>
               <div className="flex flex-col gap-1 rounded border border-violet-200 bg-violet-50/60 px-4 py-3">
                 <span className="text-xs text-violet-700">
-                  {byFee ? "应付委托商家（扣除服务费）" : "应付委托商家（���价）"}
+                  {byFee ? "应付委托商家（扣除服务费）" : "应付委托商家（底价）"}
                 </span>
                 <span className="text-lg font-semibold tabular-nums">{fmtMoney(payableCalc)}</span>
                 <span className="text-xs text-muted-foreground">
@@ -1613,7 +1613,7 @@ export function RentSellerSettlePage({
 }
 
 /* =====================================================================
- * 支付（承租方��
+ * 支付（承租方）
  * ===================================================================== */
 
 export type RentPaySubmit = {
@@ -1898,7 +1898,7 @@ export function RentConfirmPayPage({
   onSubmit,
 }: {
   order: RentOrder;
-  /** ��金确认模式：确认承租方缴纳的押金收讫 */
+  /** 押金确认模式：确认承租方缴纳的押金收讫 */
   deposit?: boolean;
   onBack: () => void;
   onSubmit: (v: RentConfirmPaySubmit) => void;
@@ -2743,7 +2743,7 @@ export function RentReceivePage({
                   </div>
                   <InfoGrid
                     rows={[
-                      ["发货方式", pickup ? "��租方自提" : s.mode],
+                      ["发货方式", pickup ? "承租方自提" : s.mode],
                       ["运费类型", shipmentFreightLabel(s, o)],
                       [pickup ? "提货仓库" : "物流公司 / 车辆", s.company],
                       [

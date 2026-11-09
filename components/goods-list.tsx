@@ -571,7 +571,7 @@ const goodsData: Goods[] = [
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
     freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
     description:
-      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞��配套方案可按图纸��化。",
+      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞，配套方案可按图纸深化。",
     listings: [
       {
         id: "L241028001",
@@ -1294,7 +1294,7 @@ function fuzzyMatch(text: string, query: string) {
   return i >= q.length;
 }
 
-/** 服务商选择：文本框 + 下拉融合组件，输入模糊匹配，可勾选一家或多家���已选以标签形式留在输入框内 */
+/** 服务商选择：文本框 + 下拉融合组件，输入模糊匹配，可勾选一家或多家，已选以标签形式留在输入框内 */
 function ProviderCombobox({
   value,
   onChange,
@@ -2861,7 +2861,7 @@ function OffDialog({
   );
 }
 
-/** 发布商品��草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
+/** 发布商品：草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
 function PublishDialog({
   items,
   onClose,
@@ -2969,7 +2969,7 @@ type Filters = {
   category: string;
   status: GoodsStatus | "";
   entrust: EntrustFilter;
-  /** 创建时间范围��YYYY-MM-DD，含边界） */
+  /** 创建时间范围（YYYY-MM-DD，含边界） */
   createdFrom: string;
   createdTo: string;
 };
@@ -3299,7 +3299,7 @@ function listingUsedHeader(listings: Listing[]) {
   return "已售 / 已租";
 }
 
-/** 一��同名商品的全部上架记录：多规格时在行内标注编码与规格，记录按规格顺序排列 */
+/** 一组同名商品的全部上架记录：多规格时在行内标注编码与规格，记录按规格顺序排列 */
 type ListingBatch = {
   id: string;
   type: BizType;

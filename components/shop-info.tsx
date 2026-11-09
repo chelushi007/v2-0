@@ -18,10 +18,10 @@ import {
 
 /**
  * 与运营端店铺管理对齐：
- * draft 草稿（仅保存基础信息，可继续编辑 / 删除）→ pending 未开通 → reviewing 运营审核中 → open 运营中；
+ * draft 草稿（仅保存基础信息，可继续编辑 / 删除）→ reviewing 审核中（可编辑补充资料）→ open 运营中；
  * rejected 运营驳回（可修改后重新提交）；frozen 运营冻结（商家不可操作）；closed 商家主动关闭。
  */
-type ShopStatus = 'open' | 'draft' | 'pending' | 'reviewing' | 'rejected' | 'frozen' | 'closed'
+type ShopStatus = 'open' | 'draft' | 'reviewing' | 'rejected' | 'frozen' | 'closed'
 
 type AuditType = '入驻开店' | '资质变更' | '店铺信息变更'
 
@@ -84,7 +84,6 @@ function fullAddress(shop: Pick<Shop, 'region' | 'detailAddress'>) {
 const statusMeta: Record<ShopStatus, { label: string; className: string }> = {
   open: { label: '运营中', className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   draft: { label: '草稿', className: 'bg-muted text-muted-foreground ring-border' },
-  pending: { label: '未开通', className: 'bg-amber-50 text-amber-700 ring-amber-200' },
   reviewing: { label: '审核中', className: 'bg-[#1890ff]/10 text-[#1890ff] ring-[#1890ff]/30' },
   rejected: { label: '已驳回', className: 'bg-red-50 text-red-700 ring-red-200' },
   frozen: { label: '已冻结', className: 'bg-orange-50 text-orange-700 ring-orange-200' },
@@ -182,7 +181,7 @@ const shops: Shop[] = [
     categories: ['电线电缆', '其他材料'],
     region: { province: '上海市', city: '上海市', district: '徐汇区' },
     detailAddress: '漕河泾开发区 88 号',
-    intro: '临电电缆、配电��等周转物资租赁与二手销售。',
+    intro: '临电电缆、配电箱等周转物资租赁与二手销售。',
     businessHours: '周一至周五 09:30 - 18:30',
     hasLogo: false,
     createdAt: '2024-06-20 09:12',
@@ -273,7 +272,7 @@ const shops: Shop[] = [
   {
     id: 'SP20241101008',
     name: '钢材型材直供店',
-    status: 'pending',
+    status: 'reviewing',
     openedAt: null,
     contact: '郑华',
     phone: '150 1122 6688',
@@ -287,6 +286,7 @@ const shops: Shop[] = [
     hasLogo: false,
     createdAt: '2024-11-01 10:05',
     updatedAt: '2024-11-01 10:05',
+    ops: { type: '入驻开店', auditNo: 'SA20241101008', at: '2024-11-01 10:05' },
   },
   {
     id: 'SP20241106009',
@@ -418,22 +418,12 @@ function RowActions({
           </ActionLink>
         </div>
       )
-    case 'pending':
-      return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {common}
-          <ActionLink onClick={onEdit}>编辑</ActionLink>
-          <ActionLink onClick={onSubmit}>提交开店审核</ActionLink>
-          <ActionLink tone="danger" onClick={onDelete}>
-            删除
-          </ActionLink>
-        </div>
-      )
     case 'reviewing':
       return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {common}
-          <HintTag title={`审核单 ${shop.ops?.auditNo ?? ''}，运营审核期间不可修改`}>运营审核中</HintTag>
+          <ActionLink onClick={onEdit}>编辑</ActionLink>
+          <HintTag title={`审核单 ${shop.ops?.auditNo ?? ''}，审核期间可补充修改资料，修改后同步至平台运营`}>审核中</HintTag>
         </div>
       )
     case 'rejected':
@@ -465,7 +455,7 @@ type Filters = { id: string; name: string; status: ShopStatus | ''; category: st
 
 const emptyFilters: Filters = { id: '', name: '', status: '', category: '', includeSub: false }
 
-const statusOrder: ShopStatus[] = ['open', 'reviewing', 'rejected', 'pending', 'draft', 'frozen', 'closed']
+const statusOrder: ShopStatus[] = ['open', 'reviewing', 'rejected', 'draft', 'frozen', 'closed']
 const statusOptions: { label: string; value: ShopStatus }[] = statusOrder.map((value) => ({ label: statusMeta[value].label, value }))
 
 const allCategories = categoryTree.flatMap((g) => g.children)
@@ -1092,23 +1082,17 @@ function DetailActions({ shop, onEdit, onClose, onSubmit }: { shop: Shop; onEdit
           </Button>
         </>
       )
-    case 'pending':
+    case 'reviewing':
       return (
         <>
           <Button variant="outline" size="sm" onClick={onEdit}>
             编辑
           </Button>
-          <Button size="sm" className="bg-[#1890ff] hover:bg-[#1890ff]/90" onClick={onSubmit}>
-            提交开店审核
-          </Button>
+          <span className="flex h-8 items-center gap-1.5 rounded border border-dashed border-[#1890ff]/40 bg-[#1890ff]/5 px-3 text-xs text-[#1890ff]">
+            <Clock className="size-3.5" aria-hidden />
+            平台运营审核中，修改后将同步至审核单
+          </span>
         </>
-      )
-    case 'reviewing':
-      return (
-        <span className="flex h-8 items-center gap-1.5 rounded border border-dashed border-[#1890ff]/40 bg-[#1890ff]/5 px-3 text-xs text-[#1890ff]">
-          <Clock className="size-3.5" aria-hidden />
-          平台运营审核中，审核期间不可修改
-        </span>
       )
     case 'rejected':
       return (
@@ -1145,10 +1129,6 @@ const timeline: Record<ShopStatus, [string, string][]> = {
   ],
   draft: [
     ['草稿', '仅保存了基础信息，店铺资料待完善'],
-    ['创建店铺', '保存基础信息'],
-  ],
-  pending: [
-    ['待开通', '信息已保存，尚未提交开店审核'],
     ['创建店铺', '保存基础信息'],
   ],
   reviewing: [

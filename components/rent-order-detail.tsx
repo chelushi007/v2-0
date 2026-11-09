@@ -408,13 +408,13 @@ function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
           ["回复时间", s.repliedAt ?? "—"],
           ["对账联系人", [s.contact, s.phone].filter(Boolean).join(" ") || "—"],
           [
-            "付款��态",
+            "付款状态",
             paid ? (
               <span key="p" className={paid.state === "已到账" ? "text-emerald-700" : "text-amber-700"}>
                 {paid.state} · <Mono>{paid.no}</Mono>
               </span>
             ) : (
-              "未���款"
+              "未付款"
             ),
           ],
         ]}

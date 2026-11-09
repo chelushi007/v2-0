@@ -183,7 +183,7 @@ export function SaleContractConfirmPage({
                   </Button>
                 </div>
                 <p className="rounded border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-xs leading-relaxed text-amber-800">
-                  该合同已由双方线下签署并盖章���无需再次签署。请核对扫描件与纸质合同一致后点击「确认合同」。
+                  该合同已由双方线下签署并盖章，无需再次签署。请核对扫描件与纸质合同一致后点击「确认合同」。
                 </p>
               </div>
             )}
@@ -199,7 +199,7 @@ export function SaleContractConfirmPage({
                     : `${lines[0].name} × ${lines[0].quantity.toLocaleString()} ${lines[0].unit}`,
                 ],
                 ["合同金额（含税）", <Money key="amt" n={saleAmount(o)} />],
-                ["��约方式", o.payTerm],
+                ["履约方式", o.payTerm],
                 ["支付方式", o.payMethod],
                 ["交付地址", o.address],
                 ["运费", o.freight ? fmtMoney(o.freight) : "免运费"],
