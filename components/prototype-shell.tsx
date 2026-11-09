@@ -15,7 +15,7 @@ type View = 'portal' | 'entry' | 'workbench'
 const views: { id: View; label: string }[] = [{ id: 'portal', label: '门户首页' }]
 
 /** 用户工作台的「订单管理」「结算管理」本级暂不展示内容，进入时直接落到第一个下级菜单 */
-const REDIRECT_TO_FIRST_CHILD = /^(seller|buyer|provider)-(orders|settle)$/
+const REDIRECT_TO_FIRST_CHILD = /^(?:(seller|buyer|provider)-(orders|settle)|ops-(shop|orders))$/
 
 function resolveMenuTarget(id: string) {
   if (!REDIRECT_TO_FIRST_CHILD.test(id)) return id

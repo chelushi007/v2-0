@@ -9,6 +9,7 @@ import { LogisticsValue, Timeline, type ActionDef } from "@/components/orders-sh
 import { Card, InfoGrid } from "@/components/sale-page-shared";
 import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-tab";
 import { BargainPanel, canBargain, openBargainCount } from "@/components/order-bargain-panel";
+import { OrderReadOnlyProvider } from "@/components/order-read-only";
 import { AttachmentGallery, VoucherPreview } from "@/components/payment-voucher";
 import { RentPageBar, rentTermLabel } from "@/components/rent-pages";
 import {
@@ -1189,6 +1190,8 @@ export function RentDetailPage({
   actions,
   actionDefs,
   onAction,
+  readOnly = false,
+  banner,
 }: {
   order: RentOrder;
   role: OrderRole;
@@ -1201,6 +1204,10 @@ export function RentDetailPage({
   /** 列表操作定义：各页签据此渲染本环节可执行的操作，点击后走与列表相同的页面 / 弹窗 */
   actionDefs?: ActionDef<RentOrder>[];
   onAction?: (a: ActionDef<RentOrder>) => void;
+  /** 只读查看（运营工作台）：隐藏议价 / 售后等业务操作 */
+  readOnly?: boolean;
+  /** 页头下方的附加区块（如运营预警说明） */
+  banner?: React.ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>(
     initialTab === "租赁信息" && o.status === "negotiating" ? "议价记录" : initialTab,
@@ -1234,6 +1241,7 @@ export function RentDetailPage({
   const amountLabel = role === "provider" ? "服务收益" : role === "seller" ? "应收租金" : "应付租金";
 
   return (
+    <OrderReadOnlyProvider value={readOnly}>
     <div className="flex flex-col gap-4">
       <RentPageBar
         title="租赁订单详情"
@@ -1253,6 +1261,7 @@ export function RentDetailPage({
           </span>
         }
       />
+      {banner}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
         <section className="flex flex-col rounded-md border border-border bg-card">
           <div role="tablist" aria-label="租赁订单详情" className="flex gap-1 overflow-x-auto border-b border-border px-3">
@@ -1328,5 +1337,6 @@ export function RentDetailPage({
         </div>
       </div>
     </div>
+    </OrderReadOnlyProvider>
   );
 }

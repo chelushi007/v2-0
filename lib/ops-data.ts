@@ -86,6 +86,14 @@ export type PlatformShop = {
   openedAt?: string;
   createdAt: string;
   logs: OpsLog[];
+  /** 以下为与商家端店铺档案对齐的补充信息，缺省时由详情页按通用口径展示 */
+  address?: string;
+  businessHours?: string;
+  email?: string;
+  intro?: string;
+  hasLogo?: boolean;
+  updatedAt?: string;
+  deposit?: { required: number; paid: number; status: "unpaid" | "paid" | "reviewing"; paidAt?: string; serialNo?: string; method?: "对公转账" | "在线支付" };
 };
 
 const shopsSeed: PlatformShop[] = [
@@ -106,6 +114,13 @@ const shopsSeed: PlatformShop[] = [
     rating: 4.8,
     openedAt: "2024-01-20",
     createdAt: "2024-01-15 10:20",
+    updatedAt: "2024-10-20 10:00",
+    address: "上海市浦东新区川沙路 1888 号 3 号库",
+    businessHours: "工作日 08:30 – 17:30",
+    email: "shop@demo-sh.com",
+    intro: "<p>深耕长三角周转材料租售 10 年，钢支撑 / 脚手架 / 模板全品类现货，支持代为运输与安装。</p>",
+    hasLogo: true,
+    deposit: { required: 20000, paid: 20000, status: "paid", paidAt: "2024-01-18 14:20", serialNo: "PF20240118000312", method: "对公转账" },
     logs: [{ at: "2024-01-20 09:00", label: "入驻审核通过，店铺开通", by: OPS_BY }],
   },
   {
@@ -464,9 +479,78 @@ export type PlatformGoods = {
   sold30d: number;
   updatedAt: string;
   logs: OpsLog[];
+  /** 以下为与商家端商品详情对齐的补充信息 */
+  subCategory?: string;
+  location?: string;
+  description?: string;
+  createdAt?: string;
+  images?: string[];
+  /** 全部上架单（出售 / 出租可并存）；缺省时由主上架单推导 */
+  listings?: GoodsListingRecord[];
+  /** 委托服务商运营记录 */
+  entrusts?: GoodsEntrustRecord[];
 };
 
+export type GoodsListingRecord = {
+  no: string;
+  biz: BizType;
+  /** 出售为单价，出租为日租金 */
+  price: number;
+  qty: number;
+  state: GoodsState;
+  at: string;
+};
+
+export type GoodsEntrustState = "待受理" | "已受理" | "已上架" | "已撤回" | "已退回";
+export type GoodsEntrustRecord = {
+  id: string;
+  provider: string;
+  providerShop: string;
+  qty: number;
+  /** 加价上架 / 原价上架收服务费 */
+  mode: string;
+  state: GoodsEntrustState;
+  at: string;
+};
+
+/** 商品的全部上架单：优先使用显式记录，否则由主上架单推导 */
+export function goodsListings(g: PlatformGoods): GoodsListingRecord[] {
+  return g.listings ?? [{ no: g.listingNo, biz: g.biz, price: g.price, qty: g.stock, state: g.state, at: g.updatedAt }];
+}
+
 const goodsSeed: PlatformGoods[] = [
+  {
+    id: "G2024010003",
+    name: "盘扣式脚手架",
+    spec: "Φ48×3.2 / 1.5m 立杆",
+    unit: "根",
+    category: "脚手架",
+    subCategory: "盘扣式",
+    biz: "出售",
+    shopId: "SH20240115001",
+    shopName: "演示商户上海周转材料店",
+    ownerType: "商家",
+    price: 58,
+    marketPrice: 60,
+    taxRate: "13%",
+    stock: 20000,
+    listingNo: "S240115004",
+    state: "on",
+    sold30d: 3200,
+    createdAt: "2024-01-22 09:30",
+    updatedAt: "2024-10-26 16:20",
+    location: "上海市浦东新区川沙路 1888 号 3 号库",
+    description: "<p>热镀锌盘扣式脚手架立杆，Q355B 材质，九成新；同一商品既可整批出售，也可按日出租，另有部分库存委托服务商代为运营。</p>",
+    listings: [
+      { no: "S240115004", biz: "出售", price: 58, qty: 8000, state: "on", at: "2024-09-02 10:00" },
+      { no: "R240115005", biz: "出租", price: 0.05, qty: 6000, state: "on", at: "2024-09-15 14:30" },
+    ],
+    entrusts: [
+      { id: "WT240920001", provider: "演示资产服务有限公司", providerShop: "上海临港重型设备专营店", qty: 4000, mode: "加价上架（+8%）", state: "已上架", at: "2024-09-20 11:00" },
+      { id: "WT241018002", provider: "筑友设备运营服务商", providerShop: "筑友设备运营服务商旗舰店", qty: 2000, mode: "原价上架 · 服务费 5%", state: "待受理", at: "2024-10-18 09:40" },
+    ],
+    logs: [{ at: "2024-10-26 16:20", label: "服务商加价上架 4000 根，运营抽检价格合规", by: OPS_BY }],
+  },
   { id: "G2024010001", name: "钢支撑", spec: "Q235B / 6m 标准节", unit: "吨", category: "钢支撑", biz: "出售", shopId: "SH20240115001", shopName: "演示商户上海周转材料店", ownerType: "商家", price: 4580, marketPrice: 4650, taxRate: "13%", stock: 320, listingNo: "S240115001", state: "on", sold30d: 86, updatedAt: "2024-10-20 10:00", logs: [] },
   { id: "G2024010002", name: "H 型钢", spec: "Q355B / 12m", unit: "吨", category: "工字钢", biz: "出租", shopId: "SH20240306003", shopName: "上海临港重型设备专营店", ownerType: "服务商", price: 2.6, marketPrice: 2.5, taxRate: "13%", stock: 860, listingNo: "R240306002", state: "on", sold30d: 540, updatedAt: "2024-10-25 09:30", logs: [] },
   { id: "G2024020011", name: "盘扣式脚手架立杆", spec: "Φ60×3.2 / 2m", unit: "根", category: "脚手架", biz: "出租", shopId: "SH20240703006", shopName: "筑友设备运营服务商旗舰店", ownerType: "服务商", price: 0.06, marketPrice: 0.06, taxRate: "13%", stock: 12000, listingNo: "R240703011", state: "on", sold30d: 8600, updatedAt: "2024-10-22 14:00", logs: [] },

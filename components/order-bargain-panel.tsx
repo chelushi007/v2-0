@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { BargainHistory } from "@/components/order-bargain-history";
 import { nowStamp, withEvent } from "@/components/orders-shared";
+import { useOrderReadOnly } from "@/components/order-read-only";
 import {
   actorOf,
   orderLines,
@@ -136,10 +137,11 @@ export function BargainPanel({
   const lines = linesOf(o);
   const first = lines[0]?.code ?? "";
   const by = actorOf[role];
+  const readOnly = useOrderReadOnly();
   const isBuyer = role === "buyer";
   const buyerLabel = isRent ? "承租方" : "买方";
   const sellerLabel = o.provider ? "服务商" : "商家";
-  const allowed = canBargain(o);
+  const allowed = canBargain(o) && !readOnly;
   const targets: Target[] = isRent ? ["单价", "押金"] : ["单价"];
   const priceLabel = isRent ? "租金" : "单价";
   const unitOf = (l: OrderLine, t: Target) =>
@@ -225,7 +227,7 @@ export function BargainPanel({
         </span>
         {!allowed && (
           <span className="text-muted-foreground">
-            {o.contractNo ? "合同已发起，不可再议价" : "当前状态不可议价"}
+            {readOnly ? "运营查看模式，仅可查看议价记录" : o.contractNo ? "合同已发起，不可再议价" : "当前状态不可议价"}
           </span>
         )}
       </div>

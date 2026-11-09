@@ -3,9 +3,11 @@
 import { useState } from 'react'
 import { Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ActionLink, Modal, Tag } from '@/components/goods-list'
-import { IdCell, KpiStrip, OrderTable, PartyCell, Stamp, StatusTabs, Timeline, Toast, type Column } from '@/components/orders-shared'
-import { fmtMoney, rentDays, TODAY, daysBetween, type RentOrder, type SaleOrder } from '@/lib/orders-data'
+import { ActionLink, Tag } from '@/components/goods-list'
+import { IdCell, KpiStrip, OrderTable, Stamp, StatusTabs, Toast, type Column } from '@/components/orders-shared'
+import { SaleDetailPage } from '@/components/sale-order-detail'
+import { RentDetailPage } from '@/components/rent-order-detail'
+import { fmtMoney, TODAY, daysBetween, type OrderRole, type RentOrder, type SaleOrder } from '@/lib/orders-data'
 import { feeStateMeta, monitorRows, ops, orderFlagMeta, useOpsVersion, type AnyOrder, type MonitorRow, type OrderFlag } from '@/lib/ops-data'
 import { providerShopById } from '@/lib/provider-shop-store'
 import { ExportButton, Grid, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
@@ -15,8 +17,6 @@ const flagOrder: OrderFlag[] = ['overdue', 'stalled', 'dispute', 'highValue']
 
 type Filters = { keyword: string; source: string; status: string; from: string; to: string; flag: OrderFlag | '' }
 const empty: Filters = { keyword: '', source: '', status: '', from: '', to: '', flag: '' }
-
-const kindTag = (k: 'rent' | 'sale') => <Tag className={k === 'rent' ? 'bg-sky-50 text-sky-700 ring-sky-200' : 'bg-orange-50 text-orange-700 ring-orange-200'}>{k === 'rent' ? '租赁' : '销售'}</Tag>
 
 /** 来源店铺：自营订单来自商家店铺，服务商代理订单来自服务商的受理店铺 */
 function sourceShopOf(o: AnyOrder) {
@@ -30,14 +30,9 @@ function sourceShopOf(o: AnyOrder) {
 function SourceShopCell({ order }: { order: AnyOrder }) {
   const s = sourceShopOf(order)
   return (
-    <span className="flex min-w-0 flex-col text-xs">
-      <span className="flex min-w-0 items-center gap-1" title={s.name}>
-        <Store className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="truncate">{s.name}</span>
-      </span>
-      <span className="truncate text-muted-foreground" title={s.owner}>
-        {s.ownerType} · {s.owner}
-      </span>
+    <span className="flex min-w-0 items-center gap-1 text-xs" title={s.name}>
+      <Store className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="truncate">{s.name}</span>
     </span>
   )
 }
@@ -62,40 +57,25 @@ export function OpsOrderMonitor({ kind }: { kind: 'sale' | 'rent' }) {
   const base = all.filter((r) => matches(r, applied))
   const rows = base.filter((r) => !applied.flag || r.flags.includes(applied.flag))
 
+  const sellerLabel = kind === 'rent' ? '出租方' : '卖方'
+  const buyerLabel = kind === 'rent' ? '承租方' : '买方'
   const columns: Column<MonitorRow>[] = [
-    { key: 'id', label: '订单号', width: '150px', render: (r) => <IdCell id={r.id} sub={r.order.goods.listingNo} /> },
-    { key: 'goods', label: '商品', width: 'minmax(190px,1.4fr)', render: (r) => <PartyCell name={r.order.goods.name} sub={`${r.order.goods.spec} · ${r.order.quantity}${r.order.goods.unit}`} subTone="muted" /> },
-    { key: 'shop', label: '来源店铺', width: 'minmax(190px,1.4fr)', render: (r) => <SourceShopCell order={r.order} /> },
-    {
-      key: 'party',
-      label: '交易双方',
-      width: 'minmax(210px,1.5fr)',
-      render: (r) => (
-        <span className="flex flex-col text-xs">
-          <span className="truncate">卖/出租方：{r.collector}</span>
-          <span className="truncate text-muted-foreground">买/承租方：{r.order.buyer}</span>
-        </span>
-      ),
-    },
+    { key: 'id', label: '订单号', width: '150px', render: (r) => <IdCell id={r.id} /> },
+    { key: 'goods', label: '商品', width: 'minmax(160px,1.2fr)', render: (r) => <span className="truncate text-sm" title={r.order.goods.name}>{r.order.goods.name}</span> },
+    { key: 'shop', label: '来源店铺', width: 'minmax(180px,1.3fr)', render: (r) => <SourceShopCell order={r.order} /> },
+    { key: 'seller', label: sellerLabel, width: 'minmax(160px,1.2fr)', render: (r) => <span className="truncate text-xs" title={r.collector}>{r.collector}</span> },
+    { key: 'buyer', label: buyerLabel, width: 'minmax(160px,1.2fr)', render: (r) => <span className="truncate text-xs" title={r.order.buyer}>{r.order.buyer}</span> },
     { key: 'source', label: '来源', width: '90px', render: (r) => <span className="text-xs">{r.source}</span> },
     { key: 'amount', label: '成交金额', width: '120px', align: 'right', render: (r) => <span className="tabular-nums">{fmtMoney(r.amount)}</span> },
     {
       key: 'fee',
       label: '服务费',
-      width: '130px',
+      width: '110px',
       align: 'right',
       render: (r) => {
         const f = feeByOrder.get(r.id)
         if (!f) return <span className="text-xs text-muted-foreground">未生成</span>
-        return (
-          <span className="flex flex-col items-end tabular-nums">
-            <span className={f.state === 'waived' ? 'text-muted-foreground line-through' : 'font-medium'}>{fmtMoney(f.finalFee ?? f.fee)}</span>
-            <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-              {f.payerType}
-              <MetaTag meta={feeStateMeta[f.state]} />
-            </span>
-          </span>
-        )
+        return <span className={f.state === 'waived' ? 'tabular-nums text-muted-foreground line-through' : 'tabular-nums font-medium'}>{fmtMoney(f.finalFee ?? f.fee)}</span>
       },
     },
     { key: 'status', label: '订单状态', width: '90px', render: (r) => <Tag className={r.statusCls}>{r.statusLabel}</Tag> },
@@ -133,8 +113,8 @@ export function OpsOrderMonitor({ kind }: { kind: 'sale' | 'rent' }) {
         { label: '规格', value: (r) => r.order.goods.spec },
         { label: '数量', value: (r) => `${r.order.quantity}${r.order.goods.unit}` },
         { label: '来源店铺', value: (r) => sourceShopOf(r.order).name },
-        { label: '卖/出租方', value: (r) => r.collector },
-        { label: '买/承租方', value: (r) => r.order.buyer },
+        { label: sellerLabel, value: (r) => r.collector },
+        { label: buyerLabel, value: (r) => r.order.buyer },
         { label: '来源', value: (r) => r.source },
         { label: '成交金额', value: (r) => r.amount },
         { label: '服务费', value: (r) => { const f = feeByOrder.get(r.id); return f ? f.finalFee ?? f.fee : '' } },
@@ -215,7 +195,7 @@ export function OpsOrderMonitor({ kind }: { kind: 'sale' | 'rent' }) {
           ariaLabel="预警类型"
           right={<span className="text-xs">按预警数量与更新时间排序</span>}
         />
-        <OrderTable columns={columns} rows={rows} minWidth="1560px" emptyText={`没有符合条件的${kindLabel}订单`} footer={<span>共 {rows.length} 笔{kindLabel}订单</span>} />
+        <OrderTable columns={columns} rows={rows} minWidth="1600px" emptyText={`没有符合条件的${kindLabel}订单`} footer={<span>共 {rows.length} 笔{kindLabel}订单</span>} />
       </div>
       <Toast message={toast} />
     </div>
@@ -233,141 +213,89 @@ function flagDetail(r: MonitorRow, f: OrderFlag) {
   return `成交金额 ${fmtMoney(r.amount)}，达到大额订单关注线`
 }
 
-/** 本地打开的监控详情页：替换列表区域，带返回按钮 */
+/** 监控详情：复用用户工作台的订单详情页（只读），页头挂运营催办操作，页头下方展示预警与来源店铺 / 服务费 */
 function MonitorDetail({ row: r, onClose, onNotify }: { row: MonitorRow; onClose: () => void; onNotify: (who: string) => void }) {
   const o = r.order
   const shop = sourceShopOf(o)
   const collectorLabel = o.provider ? '服务商' : '商家'
   const risky = r.flags.filter((f) => f !== 'highValue')
-  const ro = r.kind === 'rent' ? (o as RentOrder) : null
-  const so = r.kind === 'sale' ? (o as SaleOrder) : null
-  const remain = ro && ro.status === 'renting' ? daysBetween(TODAY, ro.dueDate) : null
+  const fee = ops.fees().find((f) => f.orderId === r.id)
+  const role: OrderRole = o.provider ? 'provider' : 'seller'
 
-  return (
-    <Modal
-      title="订单监控详情"
-      titleId="ops-order-monitor-detail"
-      mode="page"
-      backLabel="返回订单监控"
-      onClose={onClose}
-      footer={
-        <>
-          {r.flags.includes('overdue') && (
-            <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => onNotify('承租方')}>
-              催办承租方归还
-            </Button>
-          )}
-          {r.flags.includes('stalled') && (
-            <Button variant="outline" onClick={() => onNotify(collectorLabel)}>
-              催办{collectorLabel}处理
-            </Button>
-          )}
-          {r.flags.includes('dispute') && (
-            <Button variant="outline" onClick={() => onNotify('双方')}>
-              平台介入售后
-            </Button>
-          )}
-          <Button variant="outline" onClick={onClose}>
-            返回列表
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          {kindTag(r.kind)}
-          <span className="font-mono text-base font-medium">{o.id}</span>
-          <Tag className={r.statusCls}>{r.statusLabel}</Tag>
-          {r.flags.map((f) => (
-            <MetaTag key={f} meta={orderFlagMeta[f]} />
-          ))}
-          <span className="ml-auto text-xs text-muted-foreground">
-            最近更新 {o.updatedAt} · 已停留 {r.idleDays} 天
-          </span>
-        </div>
-
-        {risky.length > 0 && (
-          <div className="flex flex-col gap-2 rounded-md border border-red-200 bg-red-50/60 px-4 py-3">
-            <span className="text-xs font-medium text-red-700">预警说明</span>
-            <ul className="flex flex-col gap-1.5 text-sm text-red-800">
-              {risky.map((f) => (
-                <li key={f} className="flex items-start gap-2">
-                  <MetaTag meta={orderFlagMeta[f]} />
-                  <span className="leading-relaxed">{flagDetail(r, f)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
-          <div className="flex flex-col gap-4">
-            <Section title="订单信息">
-              <Grid
-                rows={[
-                  ['订单类型', `${r.kind === 'rent' ? '租赁' : '销售'} · ${r.source}`],
-                  ['商品', `${o.goods.name} · ${o.goods.spec}`],
-                  ['数量', `${o.quantity} ${o.goods.unit}`],
-                  ['成交金额', fmtMoney(r.amount)],
-                  ['付款条件', o.payTerm],
-                  ['下单时间', o.createdAt],
-                  ['合同', o.contractNo ? [o.contractNo, o.contractState].filter(Boolean).join(' · ') : '—'],
-                  ['发票', o.invoice],
-                  ['大额订单', r.flags.includes('highValue') ? '是' : '否'],
-                ]}
-              />
-            </Section>
-
-            <Section title="来源店铺与交易方">
-              <Grid
-                rows={[
-                  [
-                    '来源店铺',
-                    <span key="shop" className="flex items-center gap-1">
-                      <Store className="size-3.5 text-muted-foreground" aria-hidden />
-                      {shop.name}
-                    </span>,
-                  ],
-                  ['店铺归属', `${shop.ownerType} · ${shop.owner}`],
-                  ['店铺所在地', shop.region ?? '—'],
-                  ['卖 / 出租方', o.seller],
-                  ['买 / 承租方', o.buyer],
-                  ['服务商', o.provider ?? '—（自营）'],
-                ]}
-              />
-            </Section>
-
-            {ro && (
-              <Section title="租期">
-                <Grid
-                  rows={[
-                    ['起租日', ro.startDate],
-                    ['约定到期', ro.dueDate],
-                    ['实际归还', ro.returnDate ?? '—'],
-                    ['计费天数', `${rentDays(ro)} 天`],
-                    [
-                      '到期剩余',
-                      remain === null ? '—' : remain < 0 ? <span className="font-medium text-red-600">已逾期 {-remain} 天</span> : remain <= 7 ? <span className="text-amber-700">{remain} 天（即将到期）</span> : `${remain} 天`,
-                    ],
-                    ['押金', fmtMoney(ro.deposit * ro.quantity)],
-                  ]}
-                />
-              </Section>
-            )}
-            {so && (
-              <Section title="交付">
-                <Grid rows={[['收货地址', so.address], ['运费', fmtMoney(so.freight)], ['物流', so.logistics ?? '—']]} />
-              </Section>
-            )}
-          </div>
-
-          <Section title="流转记录">
-            <div className="max-h-[560px] overflow-y-auto pr-1">
-              <Timeline items={o.timeline} />
-            </div>
-          </Section>
-        </div>
-      </div>
-    </Modal>
+  const actions = (
+    <span className="flex items-center gap-2">
+      {r.flags.includes('overdue') && (
+        <Button size="sm" variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => onNotify('承租方')}>
+          催办承租方归还
+        </Button>
+      )}
+      {r.flags.includes('stalled') && (
+        <Button size="sm" variant="outline" onClick={() => onNotify(collectorLabel)}>
+          催办{collectorLabel}处理
+        </Button>
+      )}
+      {r.flags.includes('dispute') && (
+        <Button size="sm" variant="outline" onClick={() => onNotify('双方')}>
+          平台介入售后
+        </Button>
+      )}
+    </span>
   )
+
+  const banner = (
+    <div className="flex flex-col gap-4">
+      {risky.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-md border border-red-200 bg-red-50/60 px-4 py-3">
+          <span className="text-xs font-medium text-red-700">预警说明</span>
+          <ul className="flex flex-col gap-1.5 text-sm text-red-800">
+            {risky.map((f) => (
+              <li key={f} className="flex items-start gap-2">
+                <MetaTag meta={orderFlagMeta[f]} />
+                <span className="leading-relaxed">{flagDetail(r, f)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Section title="来源店铺与监控">
+          <Grid
+            rows={[
+              [
+                '来源店铺',
+                <span key="shop" className="flex items-center gap-1">
+                  <Store className="size-3.5 text-muted-foreground" aria-hidden />
+                  {shop.name}
+                </span>,
+              ],
+              ['店铺归属', `${shop.ownerType} · ${shop.owner}`],
+              ['店铺所在地', shop.region ?? '—'],
+              ['订单来源', r.source],
+              ['监控状态', <span key="st" className="flex flex-wrap items-center gap-1"><Tag className={r.statusCls}>{r.statusLabel}</Tag><span className="text-xs text-muted-foreground">已停留 {r.idleDays} 天</span></span>],
+              ['预警', r.flags.length ? <span key="fl" className="flex flex-wrap gap-1">{r.flags.map((f) => <MetaTag key={f} meta={orderFlagMeta[f]} />)}</span> : '正常'],
+            ]}
+          />
+        </Section>
+        <Section title="平台服务费">
+          {fee ? (
+            <Grid
+              rows={[
+                ['服务费', <span key="fee" className={fee.state === 'waived' ? 'text-muted-foreground line-through' : 'font-medium'}>{fmtMoney(fee.finalFee ?? fee.fee)}</span>],
+                ['收费对象', fee.payerType],
+                ['状态', <MetaTag key="s" meta={feeStateMeta[fee.state]} />],
+                ['成交金额', fmtMoney(r.amount)],
+              ]}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">订单尚未成交，未生成平台服务费。</p>
+          )}
+        </Section>
+      </div>
+    </div>
+  )
+
+  if (r.kind === 'rent') {
+    return <RentDetailPage order={o as RentOrder} role={role} onBack={onClose} onChange={() => {}} readOnly actions={actions} banner={banner} />
+  }
+  return <SaleDetailPage order={o as SaleOrder} role={role} onBack={onClose} onChange={() => {}} readOnly actions={actions} banner={banner} />
 }
