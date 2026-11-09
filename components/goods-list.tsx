@@ -512,7 +512,7 @@ const goodsData: Goods[] = [
     name: "打包箱式活动房",
     spec: "含门窗 / 不含电",
     category: "循环物资",
-    subCategory: "房屋��筑类",
+    subCategory: "房屋建筑类",
     unit: "个",
     stock: 64,
     status: "active",
@@ -570,7 +570,7 @@ const goodsData: Goods[] = [
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
     freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
     description:
-      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞，配套方案可按图��深化。",
+      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞，配套方案可按图纸��化。",
     listings: [
       {
         id: "L241028001",
@@ -2450,7 +2450,7 @@ const SELECT_CLS =
 
 const editLineColumns = "118px minmax(160px,1fr) 110px 140px";
 
-/** 编辑商品：基于商品详情以整个商品为单位编辑，名称 / 品类 / 单位 / ���在地共用，商品明细按规格修改规格型号与库存；编码、店铺与上架记录不可改 */
+/** 编辑商品：基于商品详情以整个商品为单位编辑，名称 / 品类 / 单位 / 所在地共用，商品明细按规格修改规格型号与库存；编码、店铺与上架记录不可改 */
 function EditDialog({
   items,
   onClose,
@@ -2538,7 +2538,7 @@ function EditDialog({
     >
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
         <span className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground">商品���码</span>
+          <span className="text-muted-foreground">商品编码</span>
           <span className="font-mono">
             {head.code}
           </span>
@@ -2680,7 +2680,7 @@ function EditDialog({
 
       {head.statusNote && (
         <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          {statusMeta.label}说明��{head.statusNote}
+          {statusMeta.label}说明：{head.statusNote}
         </div>
       )}
     </Modal>
@@ -2762,7 +2762,7 @@ function OffDialog({
   );
 }
 
-/** 发布商品：草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
+/** 发布商品��草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
 function PublishDialog({
   items,
   onClose,
@@ -2870,7 +2870,7 @@ type Filters = {
   category: string;
   status: GoodsStatus | "";
   entrust: EntrustFilter;
-  /** 创建时间范围（YYYY-MM-DD，含边界） */
+  /** 创建时间范围��YYYY-MM-DD，含边界） */
   createdFrom: string;
   createdTo: string;
 };
@@ -3140,16 +3140,27 @@ function EntrustTable({
         const meta = entrustStatusMeta[r.status];
         const total = r.lines.reduce((s, l) => s + l.quantity, 0);
         const multi = r.lines.length > 1;
-        const feeText = r.acceptedFeeMode
-          ? `${feeModeMeta[r.acceptedFeeMode].short} · ${
-              r.acceptedFeeMode === "markup"
-                ? `≤ ${r.markupLimit ?? 0}%`
-                : `${r.serviceFeeRate ?? 0}%`
-            }`
-          : feeTermsText(r);
-        const feeTitle = r.acceptedFeeMode
-          ? `服务商已选：${feeModeMeta[r.acceptedFeeMode].short}`
-          : feeTermsText(r);
+        const acceptedModes =
+          r.acceptedFeeModes && r.acceptedFeeModes.length > 0
+            ? r.acceptedFeeModes
+            : r.acceptedFeeMode
+              ? [r.acceptedFeeMode]
+              : [];
+        const feeText =
+          acceptedModes.length > 0
+            ? acceptedModes
+                .map(
+                  (m) =>
+                    `${feeModeMeta[m].short} · ${
+                      m === "markup" ? `≤ ${r.markupLimit ?? 0}%` : `${r.serviceFeeRate ?? 0}%`
+                    }`,
+                )
+                .join("；")
+            : feeTermsText(r);
+        const feeTitle =
+          acceptedModes.length > 0
+            ? `服务商已选：${acceptedModes.map((m) => feeModeMeta[m].short).join(" / ")}`
+            : feeTermsText(r);
         // 同一次委托含出售 + 出租时按委托方式拆成两张单：各自独立单号（-S 出售 / -R 出租），价格列只显示该方式的委托价
         return r.types.map((t) => {
           return (
@@ -3351,7 +3362,7 @@ function GroupListingTable({
         <span>上架数量</span>
         <span>{listingUsedHeader(rows)}</span>
         <span>状态</span>
-        <span>��作</span>
+        <span>操作</span>
       </div>
       {batches.map((b) => {
         const meta = bizMeta[b.type];
@@ -3465,7 +3476,7 @@ function ListingDetail({
             <span>{group.name}</span>
             <span>{head.shop}</span>
             <span>上架时间：{batch.createdAt ?? "—"}</span>
-            <span>计量���位：{head.unit}</span>
+            <span>计量单位：{head.unit}</span>
           </span>
         }
         actions={
@@ -3881,7 +3892,7 @@ function GoodsDetail({
 
       <DetailSection
         title="上架记录"
-        extra="每次上架生成一张上架单，引用商品明细按规格定价、定量；点击详情��看上架后的完整信息"
+        extra="每次上架生成一张上架单，引用商品明细按规格定价、定量；点击详情查看上架后的完整信息"
         flush
       >
         <div className="p-3">

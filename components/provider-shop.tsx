@@ -715,7 +715,7 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="请输入店铺名称" className={cn(inputCls, 'max-w-md')} />
           </FormRow>
 
-          <FormRow label="服务方式" required hint="决定该店铺可��理的委托类型：仅勾选「代租」的店铺不能受理出售委托">
+          <FormRow label="服务方式" required hint="决定该店铺可受理的委托类型：仅勾选「代租」的店铺不能受理出售委托">
             <div className="flex gap-2">
               {SERVICE_MODES.map((m) => {
                 const on = services.includes(m)

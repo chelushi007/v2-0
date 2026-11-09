@@ -258,10 +258,10 @@ export function BargainPanel({
               <div className={cn("grid items-center gap-3 px-4 py-2.5 text-sm", cols)}>
                 <span className="flex min-w-0 flex-col leading-5">
                   <span className="truncate font-medium" title={l.spec}>
-                    {l.name} · {l.spec}
+                    {l.spec}
                   </span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {l.code} · {l.quantity.toLocaleString()} {l.unit}
+                  <span className="truncate text-[11px] text-muted-foreground" title={l.name}>
+                    {l.name} · {l.quantity.toLocaleString()} {l.unit}
                   </span>
                 </span>
                 {isRent && <span className="text-xs">{t === "押金" ? "押金" : "租金"}</span>}

@@ -155,7 +155,9 @@ export function OrderLinesPanel({ order, role, onChange }: { order: AnyOrder; ro
     setEditing(null)
   }
 
-  const cols = isRent ? 'minmax(200px,1.4fr) 90px 110px 110px 110px minmax(220px,1.6fr)' : 'minmax(200px,1.4fr) 90px 110px 110px minmax(220px,1.6fr)'
+  const cols = isRent
+    ? 'minmax(150px,1.2fr) minmax(120px,1fr) 80px 110px 110px 110px minmax(220px,1.6fr)'
+    : 'minmax(150px,1.2fr) minmax(120px,1fr) 80px 110px 110px minmax(220px,1.6fr)'
 
   const renderBargainCell = (line: OrderLine, target: Target, current: number, unit: string) => {
     const latest = latestFor(order, line.code, target)
@@ -239,8 +241,9 @@ export function OrderLinesPanel({ order, role, onChange }: { order: AnyOrder; ro
       </div>
       <div className="overflow-x-auto rounded border border-border bg-card">
         <div className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground" style={{ gridTemplateColumns: cols }}>
-          <span>规格型号 / 规格编码</span>
-          <span className="text-right">数量</span>
+          <span>规格</span>
+          <span>商品名称</span>
+          <span className="text-right">数量（{order.goods.unit}）</span>
           <span className="text-right">{isRent ? '租金单价' : '成交单价'}</span>
           {isRent && <span className="text-right">押金单价</span>}
           <span className="text-right">小计</span>
@@ -250,15 +253,13 @@ export function OrderLinesPanel({ order, role, onChange }: { order: AnyOrder; ro
           const dep = l.deposit ?? (isRent ? (order as RentOrder).deposit : 0)
           return (
             <div key={l.code} className="grid items-start gap-3 border-b border-border px-3 py-2 text-sm last:border-0" style={{ gridTemplateColumns: cols }}>
-              <span className="flex min-w-0 flex-col leading-4">
-                <span className="truncate" title={l.spec}>
-                  {l.spec}
-                </span>
-                <span className="font-mono text-[11px] text-muted-foreground">{l.code}</span>
+              <span className="truncate font-medium" title={l.spec}>
+                {l.spec}
               </span>
-              <span className="text-right text-xs tabular-nums">
-                {l.quantity.toLocaleString()} {l.unit}
+              <span className="truncate" title={l.name}>
+                {l.name}
               </span>
+              <span className="text-right text-xs tabular-nums">{l.quantity.toLocaleString()}</span>
               <span className="text-right text-xs tabular-nums">{fmtRate(l.unitPrice)}</span>
               {isRent && <span className="text-right text-xs tabular-nums">{fmtMoney(dep)}</span>}
               <span className="text-right text-xs tabular-nums">{fmtMoney(l.quantity * l.unitPrice)}</span>

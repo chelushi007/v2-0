@@ -281,7 +281,8 @@ export function ProviderSettlePage({
               <table className="w-full min-w-[600px] text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
-                    <th className="py-2 text-left font-normal">商品</th>
+                    <th className="py-2 text-left font-normal">规格</th>
+                    <th className="py-2 text-left font-normal">商品名称</th>
                     <th className="py-2 text-right font-normal">数量</th>
                     <th className="py-2 text-right font-normal">成交单价</th>
                     <th className="py-2 text-right font-normal">结算底价</th>
@@ -303,17 +304,9 @@ export function ProviderSettlePage({
                     const pay = base * l.quantity;
                     return (
                       <tr key={l.code} className="tabular-nums">
-                        <td className="py-2">
-                          <div className="flex flex-col">
-                            <span>{l.name}</span>
-                            <span className="text-xs text-muted-foreground">
-                              {l.code} · {l.spec}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-2 text-right">
-                          {l.quantity.toLocaleString()} {l.unit}
-                        </td>
+                        <td className="py-2 font-medium">{l.spec}</td>
+                        <td className="py-2">{l.name}</td>
+                        <td className="py-2 text-right">{l.quantity.toLocaleString()}</td>
                         <td className="py-2 text-right">
                           ¥ {l.unitPrice.toLocaleString("zh-CN")}
                         </td>
@@ -329,7 +322,7 @@ export function ProviderSettlePage({
                     );
                   })}
                   <tr className="tabular-nums text-muted-foreground">
-                    <td className="py-2" colSpan={4}>
+                    <td className="py-2" colSpan={5}>
                       运费（买方承担，服务商原额转付商家）
                     </td>
                     <td className="py-2 text-right">{fmtMoney(o.freight)}</td>
@@ -339,7 +332,7 @@ export function ProviderSettlePage({
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-border font-medium tabular-nums">
-                    <td className="py-2" colSpan={4}>
+                    <td className="py-2" colSpan={5}>
                       合计
                     </td>
                     <td className="py-2 text-right text-sky-700">

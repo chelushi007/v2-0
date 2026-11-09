@@ -76,6 +76,8 @@ export type EntrustRecord = EntrustFeeTerms & {
   providerShop?: string;
   /** 服务商受理时选定的收益方式（商家允许多种时由服务商选择） */
   acceptedFeeMode?: EntrustFeeMode;
+  /** 服务商受理时勾选的全部收益方式（可多选，上架时择一） */
+  acceptedFeeModes?: EntrustFeeMode[];
   /** 演示数据：服务商侧已有对应的受托记录与上架情况，不再二次派生 */
   seeded?: boolean;
 };

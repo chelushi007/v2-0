@@ -104,15 +104,15 @@ export type ContractConfirmSubmit = {
   note: string;
 };
 
-/** 从商家登记线下合同的时间线备注中解析签署日期与扫描件 */
+/** 从商家登记线下合同的时间线备注中解析自定义合同编号与扫描件 */
 function parseOfflineContract(note?: string) {
   const parts = (note ?? "").split(" · ").map((s) => s.trim());
-  const signedAt = parts
-    .find((p) => p.startsWith("签署日期"))
-    ?.replace("签署日期", "")
+  const customNo = parts
+    .find((p) => p.startsWith("自定义编号"))
+    ?.replace("自定义编号", "")
     .trim();
   const file = parts.find((p) => /\.(pdf|jpe?g|png)$/i.test(p));
-  return { signedAt, file };
+  return { customNo, file };
 }
 
 const CONTRACT_TERMS_BASE = [
@@ -173,7 +173,7 @@ export function SaleContractConfirmPage({
             <p className="text-xs leading-5 text-muted-foreground">
               {offline ? "线下 · 纸质合同盖章" : "线上 · 电子签章"} · 模板「建筑材料买卖合同（标准版）」按订单履约方式自动匹配，发起方 {sellerName(o)}（乙方），
               {offline ? "确认方" : "签署方"} {o.buyer}（甲方），{offline ? "登记" : "发起"}时间 {initiated?.at ?? o.updatedAt}
-              {offline && sellerContract.signedAt ? `，线下签署日期 ${sellerContract.signedAt}` : ""}
+              {offline && sellerContract.customNo ? `，纸质合同编号 ${sellerContract.customNo}` : ""}
               。合同金额、标的、税率均取自订单，请重点核对下方条款。
             </p>
             {offline && (
@@ -198,7 +198,7 @@ export function SaleContractConfirmPage({
                   </Button>
                 </div>
                 <p className="rounded border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-xs leading-relaxed text-amber-800">
-                  该合同已由双方线下签署并盖章，无需再次签署。请核对扫描件与纸质合同一致后点击「确认合同」。
+                  该合同已由双方线下签署并盖章���无需再次签署。请核对扫描件与纸质合同一致后点击「确认合同」。
                 </p>
               </div>
             )}
@@ -214,7 +214,7 @@ export function SaleContractConfirmPage({
                     : `${lines[0].name} × ${lines[0].quantity.toLocaleString()} ${lines[0].unit}`,
                 ],
                 ["合同金额（含税）", <Money key="amt" n={saleAmount(o)} />],
-                ["履约方式", o.payTerm],
+                ["��约方式", o.payTerm],
                 ["支付方式", o.payMethod],
                 ["交付地址", o.address],
                 ["运费", o.freight ? fmtMoney(o.freight) : "免运费"],
@@ -300,7 +300,7 @@ export function SaleContractConfirmPage({
                 ["签署方式", offline ? "线下盖章" : "线上电子签"],
                 ...(offline
                   ? ([
-                      ["线下签署日期", sellerContract.signedAt ?? "—"],
+                      ["自定义合同编号", sellerContract.customNo ?? "—"],
                       ["确认日期", TODAY],
                     ] as [string, React.ReactNode][])
                   : ([
@@ -427,7 +427,7 @@ export function SaleReceivePage({
     overflow.length === 0 &&
     (!needNote || note.trim().length > 0);
 
-  const cols = "grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_140px_1fr]";
+  const cols = "grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_0.8fr_0.8fr_0.8fr_140px_0.8fr]";
   const nameOf = (code: string) => allLines.find((x) => x.code === code);
   const fmtLines = (ls: ShipmentLine[]) =>
     ls
@@ -582,8 +582,9 @@ export function SaleReceivePage({
                   cols,
                 )}
               >
-                <Th>商品</Th>
-                <Th align="right">订购数量</Th>
+                <Th>规格</Th>
+                <Th>商品名称</Th>
+                <Th align="right">订购数量（{o.goods.unit}）</Th>
                 <Th align="right">已签收</Th>
                 <Th align="right">本次发货</Th>
                 <Th align="right">实收数量</Th>
@@ -608,21 +609,17 @@ export function SaleReceivePage({
                       cols,
                     )}
                   >
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate">{l.name}</span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {l.code}
-                      </span>
+                    <span className="truncate font-medium" title={l.spec}>
+                      {l.spec}
                     </span>
-                    <span className="text-right tabular-nums">
-                      {l.quantity.toLocaleString()} {l.unit}
+                    <span className="truncate" title={l.name}>
+                      {l.name}
                     </span>
+                    <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
                     <span className="text-right tabular-nums text-muted-foreground">
-                      {before > 0 ? `${before.toLocaleString()} ${l.unit}` : "—"}
+                      {before > 0 ? before.toLocaleString() : "—"}
                     </span>
-                    <span className="text-right tabular-nums">
-                      {shipped.toLocaleString()} {l.unit}
-                    </span>
+                    <span className="text-right tabular-nums">{shipped.toLocaleString()}</span>
                     <span className="flex justify-end">
                       <input
                         type="number"
@@ -834,6 +831,7 @@ function StatementLinesTable({
         return {
           code: sl.code,
           name: g?.name ?? sl.code,
+          spec: g?.spec ?? "—",
           unit: g?.unit ?? "",
           unitPrice: g?.unitPrice ?? 0,
           quantity: sl.quantity,
@@ -843,7 +841,7 @@ function StatementLinesTable({
   const goods = rows.reduce((s, r) => s + r.unitPrice * r.quantity, 0);
   const amount = statement?.amount ?? o.statementAmount ?? saleAmount(o);
   const freight = Math.max(0, amount - goods);
-  const cols = "grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]";
+  const cols = "grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_1fr_1fr_1fr]";
   return (
     <div className="overflow-hidden rounded border border-border">
       <div
@@ -852,9 +850,10 @@ function StatementLinesTable({
           cols,
         )}
       >
-        <Th>商品</Th>
+        <Th>规格</Th>
+        <Th>商品名称</Th>
         <Th align="right">单价</Th>
-        <Th align="right">本期对账数量</Th>
+        <Th align="right">本期对账数量（{o.goods.unit}）</Th>
         <Th align="right">金额</Th>
       </div>
       {rows.map((r) => (
@@ -865,18 +864,16 @@ function StatementLinesTable({
             cols,
           )}
         >
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate">{r.name}</span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {r.code}
-            </span>
+          <span className="truncate font-medium" title={r.spec}>
+            {r.spec}
+          </span>
+          <span className="truncate" title={r.name}>
+            {r.name}
           </span>
           <span className="text-right tabular-nums">
             ¥ {r.unitPrice.toLocaleString("zh-CN")}/{r.unit}
           </span>
-          <span className="text-right tabular-nums">
-            {r.quantity.toLocaleString()} {r.unit}
-          </span>
+          <span className="text-right tabular-nums">{r.quantity.toLocaleString()}</span>
           <span className="text-right tabular-nums">
             {fmtMoney(r.unitPrice * r.quantity)}
           </span>

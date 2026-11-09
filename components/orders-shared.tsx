@@ -495,6 +495,26 @@ export function GoodsCell({
   )
 }
 
+/** 订单详情「物流信息」行：逐批展示承运方、单号与状态；未发货时给出占位说明 */
+export function LogisticsValue({ items, emptyText = '尚未发货' }: { items: { label: string; detail: string; state?: string }[]; emptyText?: string }) {
+  if (items.length === 0) return <span className="text-muted-foreground">{emptyText}</span>
+  return (
+    <span className="flex flex-col gap-1">
+      {items.map((it, i) => (
+        <span key={`${it.label}-${i}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="text-xs text-muted-foreground">{it.label}</span>
+          <span className="font-mono text-xs">{it.detail}</span>
+          {it.state && (
+            <Tag className={it.state === '已签收' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-sky-50 text-sky-700 ring-sky-200'}>
+              {it.state}
+            </Tag>
+          )}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export function PartyCell({ name, sub, subTone }: { name: string; sub?: string; subTone?: 'primary' | 'muted' }) {
   return (
     <span className="flex min-w-0 flex-col">

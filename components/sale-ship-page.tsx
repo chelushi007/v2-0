@@ -128,7 +128,7 @@ export function SaleShipPage({
     shipLines.length > 0 &&
     overflow.length === 0;
 
-  const cols = "grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_140px_1fr]";
+  const cols = "grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_0.8fr_0.8fr_0.8fr_140px_1fr]";
 
   return (
     <div className="flex flex-col gap-4">
@@ -161,8 +161,9 @@ export function SaleShipPage({
                   cols,
                 )}
               >
-                <span>商品</span>
-                <span className="text-right">订购数量</span>
+                <span>规格</span>
+                <span>商品名称</span>
+                <span className="text-right">订购数量（{o.goods.unit}）</span>
                 <span className="text-right">已发货</span>
                 <span className="text-right">待发货</span>
                 <span className="text-right">本次发货</span>
@@ -179,24 +180,17 @@ export function SaleShipPage({
                       key={l.code}
                       className={cn("grid items-center px-4 py-3 text-sm", cols)}
                     >
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate">{l.name}</span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {l.spec}
-                        </span>
-                        <span className="truncate font-mono text-[11px] text-muted-foreground">
-                          {l.code}
-                        </span>
+                      <span className="truncate font-medium" title={l.spec}>
+                        {l.spec}
                       </span>
-                      <span className="text-right tabular-nums">
-                        {l.quantity.toLocaleString()} {l.unit}
+                      <span className="truncate" title={l.name}>
+                        {l.name}
                       </span>
+                      <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
                       <span className="text-right tabular-nums text-muted-foreground">
-                        {shipped.toLocaleString()} {l.unit}
+                        {shipped.toLocaleString()}
                       </span>
-                      <span className="text-right tabular-nums">
-                        {rem.toLocaleString()} {l.unit}
-                      </span>
+                      <span className="text-right tabular-nums">{rem.toLocaleString()}</span>
                       <span className="flex items-center justify-end gap-1">
                         <input
                           type="number"

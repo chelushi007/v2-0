@@ -256,7 +256,7 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '闵行区' },
     detailAddress: '莘庄工业区春光路 99 号',
     intro: '活动板房、围挡、临时用房等临建设施租赁。',
-    businessHours: '周���至周日 08:30 - 18:00',
+    businessHours: '周一至周日 08:30 - 18:00',
     hasLogo: true,
     createdAt: '2024-05-10 16:40',
     updatedAt: '2024-10-28 15:30',
@@ -931,7 +931,7 @@ function ShopForm({
           <Field label="联系人电话" required>
             <Input type="tel" placeholder="请输入手机号" value={phone} onChange={setPhone} maxLength={11} />
           </Field>
-          <Field label="联系邮箱" hint="用于��收订单、对账等通知">
+          <Field label="联系邮箱" hint="用于接收订单、对账等通知">
             <Input type="email" placeholder="请输入联系邮箱（选填）" value={email} onChange={setEmail} />
           </Field>
         </div>

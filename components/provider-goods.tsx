@@ -137,8 +137,10 @@ type EntrustedGoods = {
   markupLimit?: number;
   /** 允许收取服务费时的服务费率（%） */
   serviceFeeRate?: number;
-  /** 受理时选定的收益方式；未受理时为空 */
+  /** 受理时选定的收益方式（主方式，上架单默认沿用）；未受理时为空 */
   feeMode?: EntrustFeeMode;
+  /** 受理时勾选的全部收益方式；上架时可在其中选择 */
+  acceptedFeeModes?: EntrustFeeMode[];
   status: EntrustStatus;
   statusNote?: string;
   listings: ProviderListing[];
@@ -176,6 +178,7 @@ function rowsFromRecord(r: EntrustRecord): EntrustedGoods[] {
       markupLimit: r.markupLimit,
       serviceFeeRate: r.serviceFeeRate,
       feeMode: r.acceptedFeeMode,
+      acceptedFeeModes: r.acceptedFeeModes,
       status: r.status,
       statusNote: r.statusNote,
       listings: [],
@@ -208,6 +211,7 @@ function mergeRows(local: EntrustedGoods[], records: EntrustRecord[]) {
       markupLimit: d.markupLimit,
       serviceFeeRate: d.serviceFeeRate,
       feeMode: d.feeMode ?? l.feeMode,
+      acceptedFeeModes: d.acceptedFeeModes ?? l.acceptedFeeModes,
       status: keepLocal ? l.status : d.status,
       statusNote: keepLocal ? l.statusNote : d.statusNote,
       acceptedAt: d.acceptedAt ?? l.acceptedAt,
@@ -539,7 +543,7 @@ const seed: EntrustedGoods[] = [
     serviceFeeRate: 10,
     code: "G2024050301",
     name: "打包箱式活动房",
-    spec: "含门窗 / 不含电",
+    spec: "含门��� / 不含电",
     subCategory: "房屋建筑类",
     unit: "个",
     seller: "南京鼎立集成房屋有限公司",
@@ -667,10 +671,31 @@ function unitServiceFee(g: EntrustedGoods) {
 /** 收益方式约定 / 已选方式的简短说明 */
 function feeModeText(g: EntrustedGoods) {
   if (!g.feeMode) return `${feeTermsText(g)}（受理时选择）`;
-  return g.feeMode === "markup"
-    ? `加价销售 · 加价上限 ${g.markupLimit ?? 0}%`
-    : `按原价上架 · 服务费率 ${g.serviceFeeRate ?? 0}%`;
+  return acceptedModesOf(g)
+    .map((m) =>
+      m === "markup"
+        ? `加价销售 · 加价上限 ${g.markupLimit ?? 0}%`
+        : `按原价上架 · 服务费率 ${g.serviceFeeRate ?? 0}%`,
+    )
+    .join("；");
 }
+
+/** 受理时勾选的收益方式；老数据只有单一 feeMode 时退化为单项 */
+function acceptedModesOf(g: EntrustedGoods): EntrustFeeMode[] {
+  if (g.acceptedFeeModes && g.acceptedFeeModes.length > 0) return g.acceptedFeeModes;
+  return g.feeMode ? [g.feeMode] : [];
+}
+
+const FEE_MODE_OPTION: Record<EntrustFeeMode, (g: EntrustedGoods) => { title: string; desc: string }> = {
+  markup: (g) => ({
+    title: "加价销售",
+    desc: `加价不超过委托价的 ${g.markupLimit ?? 0}%，差价为服务收益`,
+  }),
+  serviceFee: (g) => ({
+    title: "按原价上架、收取服务费",
+    desc: `按委托价原价上架，按成交额 × ${g.serviceFeeRate ?? 0}% 收取服务费`,
+  }),
+};
 
 /** 收益方式标签 */
 function FeeModeTag({ mode }: { mode?: EntrustFeeMode }) {
@@ -691,11 +716,11 @@ function FeeModeTag({ mode }: { mode?: EntrustFeeMode }) {
 function GoodsSummary({ goods }: { goods: EntrustedGoods }) {
   return (
     <div className="flex items-center gap-3 rounded bg-muted/40 px-3 py-2 text-sm">
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium">{goods.name}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {goods.code} · {goods.spec} · 委托方：{goods.seller}
-        </span>
+      <span className="min-w-0 flex-1 truncate font-medium" title={goods.name}>
+        {goods.name}
+      </span>
+      <span className="shrink-0 truncate text-xs text-muted-foreground" title={goods.seller}>
+        委托方：{goods.seller}
       </span>
       <Tag className={bizMeta[goods.type].className}>
         {bizMeta[goods.type].label}
@@ -733,7 +758,9 @@ function BasePriceRow({ goods }: { goods: EntrustedGoods }) {
       )}
       <span className="flex items-center gap-1.5">
         <span className="text-muted-foreground">收益方式 </span>
-        <FeeModeTag mode={goods.feeMode} />
+        {acceptedModesOf(goods).map((m) => (
+          <FeeModeTag key={m} mode={m} />
+        ))}
         <span>{feeModeText(goods)}</span>
       </span>
     </div>
@@ -785,11 +812,8 @@ function EntrustLinesPanel({
             className="grid items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
             style={{ gridTemplateColumns: cols }}
           >
-            <span className="flex min-w-0 flex-col leading-4">
-              <span className="truncate font-medium" title={r.spec}>
-                {r.spec}
-              </span>
-              <span className="font-mono text-[11px] text-muted-foreground">{r.code}</span>
+            <span className="truncate font-medium" title={r.spec}>
+              {r.spec}
             </span>
             <span className="text-xs tabular-nums">
               {r.quantity.toLocaleString()} {r.unit}
@@ -899,67 +923,76 @@ function ShopPicker({
     );
   }
   const needMode = goods.type === "sale" ? "代售" : "代租";
+  const describe = (s: ProviderShop) => {
+    const okMode = s.services.includes(needMode);
+    const okCat = s.categories.length === 0 || s.categories.includes(goods.subCategory);
+    const reason = !okMode
+      ? `未开通${needMode}服务`
+      : !okCat
+        ? `受理类目不含「${goods.subCategory}」`
+        : "";
+    return { ok: okMode && okCat, reason };
+  };
+  const selected = open.find((s) => s.id === value);
+  const selectable = open.filter((s) => describe(s).ok).length;
   return (
-    <div role="radiogroup" aria-label="受理店铺" className="flex flex-col gap-1.5">
-      {open.map((s) => {
-        const okMode = s.services.includes(needMode);
-        const okCat = s.categories.length === 0 || s.categories.includes(goods.subCategory);
-        const ok = okMode && okCat;
-        const checked = value === s.id;
-        return (
-          <label
-            key={s.id}
-            className={cn(
-              "flex cursor-pointer items-start gap-2.5 rounded border px-3 py-2",
-              checked ? "border-[#1890ff] bg-[#1890ff]/5" : "border-border hover:bg-muted/40",
-              !ok && "cursor-not-allowed opacity-60",
+    <div className="flex flex-col gap-2">
+      <select
+        aria-label="受理店铺"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(
+          "h-9 w-full rounded border border-border bg-background px-2 text-sm sm:max-w-md",
+          !value && "text-muted-foreground",
+        )}
+      >
+        <option value="">请选择受理店铺</option>
+        {open.map((s) => {
+          const { ok, reason } = describe(s);
+          return (
+            <option key={s.id} value={s.id} disabled={!ok}>
+              {s.name}
+              {s.isDefault ? "（默认）" : ""}
+              {ok ? ` · ${s.services.join(" / ")}` : ` · 不可受理：${reason}`}
+            </option>
+          );
+        })}
+      </select>
+      {selected ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-dashed border-border px-3 py-2 text-xs">
+          <span className="flex items-center gap-1.5">
+            <Store className="size-3 text-muted-foreground" aria-hidden />
+            <span className="font-medium">{selected.name}</span>
+            {selected.isDefault && (
+              <span className="rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200">
+                默认
+              </span>
             )}
-          >
-            <input
-              type="radio"
-              name="accept-shop"
-              className="mt-1 accent-[#1890ff]"
-              checked={checked}
-              disabled={!ok}
-              onChange={() => onChange(s.id)}
-            />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex flex-wrap items-center gap-1.5 text-sm">
-                <span className="font-medium">{s.name}</span>
-                {s.isDefault && (
-                  <span className="rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200">
-                    默认
-                  </span>
-                )}
-                {s.services.map((m) => (
-                  <Tag
-                    key={m}
-                    className={
-                      m === "代售"
-                        ? "bg-sky-50 text-sky-700 ring-sky-200"
-                        : "bg-violet-50 text-violet-700 ring-violet-200"
-                    }
-                  >
-                    {m}
-                  </Tag>
-                ))}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {s.serviceAreas.join("、")} ·{" "}
-                {s.categories.length ? s.categories.join("、") : "不限类目"}
-              </span>
-              {!ok && (
-                <span className="text-xs text-amber-700">
-                  {!okMode
-                    ? `该店铺未开通${needMode}服务`
-                    : `受理类目不含「${goods.subCategory}」`}
-                  ，可在店铺管理中调整后再受理
-                </span>
-              )}
-            </span>
-          </label>
-        );
-      })}
+          </span>
+          {selected.services.map((m) => (
+            <Tag
+              key={m}
+              className={
+                m === "代售"
+                  ? "bg-sky-50 text-sky-700 ring-sky-200"
+                  : "bg-violet-50 text-violet-700 ring-violet-200"
+              }
+            >
+              {m}
+            </Tag>
+          ))}
+          <span className="text-muted-foreground">
+            {selected.serviceAreas.join("、")} ·{" "}
+            {selected.categories.length ? selected.categories.join("、") : "不限类目"}
+          </span>
+        </div>
+      ) : (
+        <span className="text-xs text-muted-foreground">
+          {selectable > 0
+            ? `共 ${open.length} 家运营中店铺，其中 ${selectable} 家可受理本委托`
+            : "运营中店铺均不满足服务方式 / 类目要求，可在店铺管理中调整后再受理"}
+        </span>
+      )}
     </div>
   );
 }
@@ -979,9 +1012,15 @@ function AcceptDialog({
   shops: ProviderShop[];
   backLabel?: string;
   onClose: () => void;
-  onConfirm: (shopId: string, feeMode: EntrustFeeMode) => void;
+  onConfirm: (shopId: string, feeModes: EntrustFeeMode[]) => void;
 }) {
-  const [feeMode, setFeeMode] = useState<EntrustFeeMode>(goods.feeModes[0] ?? "markup");
+  const [feeModes, setFeeModes] = useState<EntrustFeeMode[]>(() =>
+    goods.feeModes.length > 0 ? [goods.feeModes[0]] : ["markup"],
+  );
+  const toggleFeeMode = (m: EntrustFeeMode) =>
+    setFeeModes((cur) =>
+      cur.includes(m) ? cur.filter((x) => x !== m) : goods.feeModes.filter((x) => x === m || cur.includes(x)),
+    );
   const [shopId, setShopId] = useState(() => {
     const def = defaultProviderShop(shops);
     if (def && shopCanAccept(def, goods.type, goods.subCategory)) return def.id;
@@ -1001,9 +1040,13 @@ function AcceptDialog({
       footer={
         <>
           <span className="mr-auto text-xs text-muted-foreground">
-            {shopId
-              ? `受理后将在「${providerShopName(shopId)}」下上架`
-              : "请选择受理店铺"}
+            {!shopId
+              ? "请选择受理店铺"
+              : feeModes.length === 0
+                ? "请至少勾选一种收益方式"
+                : `受理后将在「${providerShopName(shopId)}」下上架，上架时可选 ${feeModes
+                    .map((m) => feeModeMeta[m].short)
+                    .join(" / ")}`}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -1011,8 +1054,8 @@ function AcceptDialog({
           <Button
             size="sm"
             className={PRIMARY_BTN}
-            disabled={!shopId}
-            onClick={() => onConfirm(shopId, feeMode)}
+            disabled={!shopId || feeModes.length === 0}
+            onClick={() => onConfirm(shopId, feeModes)}
           >
             确认受理
           </Button>
@@ -1026,33 +1069,38 @@ function AcceptDialog({
       <DialogField label="受理店铺" required>
         <ShopPicker goods={goods} shops={shops} value={shopId} onChange={setShopId} />
       </DialogField>
-      <DialogField label="收益方式" required>
-        <div role="radiogroup" aria-label="收益方式" className="grid gap-2 sm:grid-cols-2">
+      <DialogField
+        label="收益方式"
+        required
+        hint={
+          goods.feeModes.length > 1
+            ? "委托方允许多种收益方式，可多选；上架时按上架单在已勾选方式中选择其一"
+            : "委托方仅允许该收益方式"
+        }
+      >
+        <div role="group" aria-label="收益方式" className="grid gap-2 sm:grid-cols-2">
           {goods.feeModes.map((m) => {
-            const active = feeMode === m;
+            const active = feeModes.includes(m);
+            const { title, desc } = FEE_MODE_OPTION[m](goods);
             return (
-              <button
+              <label
                 key={m}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setFeeMode(m)}
                 className={cn(
-                  "flex flex-col items-start gap-0.5 rounded border px-3 py-2 text-left transition-colors",
-                  active
-                    ? "border-[#1890ff] bg-[#1890ff]/5"
-                    : "border-border hover:border-[#1890ff]/50",
+                  "flex cursor-pointer items-start gap-2.5 rounded border px-3 py-2 text-left transition-colors",
+                  active ? "border-[#1890ff] bg-[#1890ff]/5" : "border-border hover:border-[#1890ff]/50",
                 )}
               >
-                <span className={cn("text-sm font-medium", active && "text-[#1890ff]")}>
-                  {m === "markup" ? "加价销售" : "按原价上架、收取服务费"}
+                <input
+                  type="checkbox"
+                  className="mt-1 accent-[#1890ff]"
+                  checked={active}
+                  onChange={() => toggleFeeMode(m)}
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className={cn("text-sm font-medium", active && "text-[#1890ff]")}>{title}</span>
+                  <span className="text-xs leading-4 text-muted-foreground">{desc}</span>
                 </span>
-                <span className="text-xs leading-4 text-muted-foreground">
-                  {m === "markup"
-                    ? `加价不超过委托价的 ${goods.markupLimit ?? 0}%，差价为服务收益`
-                    : `按委托价原价上架，按成交额 × ${goods.serviceFeeRate ?? 0}% 收取服务费`}
-                </span>
-              </button>
+              </label>
             );
           })}
         </div>
@@ -1162,7 +1210,8 @@ function ListDialog({
   const head = items[0];
   const type = head.type;
   const relist = items.every((g) => g.status === "off");
-  const feeMode: EntrustFeeMode = head.feeMode ?? "markup";
+  const acceptedModes = acceptedModesOf(head);
+  const [feeMode, setFeeMode] = useState<EntrustFeeMode>(head.feeMode ?? acceptedModes[0] ?? "markup");
   const byFee = feeMode === "serviceFee";
   const [markupMode, setMarkupMode] = useState<MarkupMode>("percent");
   const [minDays, setMinDays] = useState("");
@@ -1217,6 +1266,9 @@ function ListDialog({
     listingRulesOk(rules);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
   const totalProfit = included.reduce((s, x) => s + x.profit * x.qty, 0);
+  const totalBase = included.reduce((s, x) => s + x.g.basePrice * x.qty, 0);
+  const totalPrice = included.reduce((s, x) => s + x.price * x.qty, 0);
+  const totalDeposit = included.reduce((s, x) => s + (x.g.deposit ?? 0) * x.qty, 0);
 
   const submit = () => {
     if (!ok) return;
@@ -1316,10 +1368,32 @@ function ListDialog({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {byFee ? (
+        {acceptedModes.length > 1 && (
           <DialogField
             label="收益方式"
-            hint="受理时选定为服务费模式：对外价 = 委托价，成交后按成交金额 × 费率向委托方收取服务费"
+            required
+            hint="受理时勾选了多种收益方式，本张上架单选择其一；切换后下方明细按所选方式重新计算"
+          >
+            <div role="radiogroup" aria-label="收益方式" className="flex h-9 items-center gap-4 text-sm">
+              {acceptedModes.map((m) => (
+                <label key={m} className="flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="listing-fee-mode"
+                    checked={feeMode === m}
+                    onChange={() => setFeeMode(m)}
+                    className="accent-[#1890ff]"
+                  />
+                  {FEE_MODE_OPTION[m](head).title}
+                </label>
+              ))}
+            </div>
+          </DialogField>
+        )}
+        {byFee ? (
+          <DialogField
+            label={acceptedModes.length > 1 ? "服务费" : "收益方式"}
+            hint="服务费模式：对外价 = 委托价，成交后按成交金额 × 费率向委托方收取服务费"
           >
             <div className="flex h-9 items-center gap-2 rounded border border-emerald-200 bg-emerald-50 px-3 text-sm text-emerald-700">
               <FeeModeTag mode="serviceFee" />
@@ -1420,20 +1494,19 @@ function ListDialog({
                 onChange={(e) => setLine(g.id, { on: e.target.checked })}
                 className="accent-[#1890ff]"
               />
-              <span className="flex min-w-0 flex-col leading-4">
-                <span className="truncate font-medium" title={g.spec}>
-                  {g.spec}
+              <span className="truncate font-medium" title={g.spec}>
+                {g.spec}
+              </span>
+              <span className="flex flex-col text-xs leading-4 tabular-nums">
+                <span>
+                  {g.quantity.toLocaleString()} {g.unit}
                 </span>
                 <span
-                  className={cn("font-mono text-[11px]", available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground")}
+                  className={cn("text-[11px]", available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground")}
                   title={available <= 0 ? "数量已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
                 >
-                  {g.code} · 可上架 {available.toLocaleString()} {g.unit}
-                  {available <= 0 && "（已被上架单占用）"}
+                  可上架 {available.toLocaleString()}
                 </span>
-              </span>
-              <span className="text-xs tabular-nums">
-                {g.quantity.toLocaleString()} {g.unit}
               </span>
               <span className="flex flex-col text-xs leading-4 tabular-nums">
                 <span>¥ {fmtPrice(g.basePrice)}</span>
@@ -1525,6 +1598,41 @@ function ListDialog({
               )}
             </div>
           ))}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-3 py-2 text-xs">
+            <span className="text-muted-foreground">上架汇总</span>
+            <span>
+              <span className="text-muted-foreground">已选规格 </span>
+              <span className="tabular-nums">
+                {included.length} / {items.length}
+              </span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">上架数量合计 </span>
+              <span className="tabular-nums">
+                {totalQty.toLocaleString()} {head.unit}
+              </span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">委托价合计 </span>
+              <span className="tabular-nums">¥ {fmtPrice(round2(totalBase))}</span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">{type === "sale" ? "对外销售额合计 " : "对外日租金合计 "}</span>
+              <span className="tabular-nums">¥ {fmtPrice(round2(totalPrice))}</span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">{byFee ? "预计服务费 " : "预计服务收益 "}</span>
+              <span className={cn("tabular-nums font-medium", byFee ? "text-emerald-700" : "text-[#1890ff]")}>
+                ¥ {fmtPrice(round2(totalProfit))}
+              </span>
+            </span>
+            {type === "rent" && (
+              <span>
+                <span className="text-muted-foreground">押金合计 </span>
+                <span className="tabular-nums">¥ {fmtPrice(round2(totalDeposit))}</span>
+              </span>
+            )}
+          </div>
         </div>
       </DialogField>
 
@@ -1827,7 +1935,7 @@ function OffDialog({
     >
       <p className="text-sm leading-relaxed text-muted-foreground">
         「{goods.name}」的 {onCount}{" "}
-        条上架中记录将同步下架，买/租方无法浏览和下单；委托关系保留，可随时重新上架。
+        条上架中记录将同步下��，买/租方无法浏览和下单；委托关系保留，可随时重新上架。
       </p>
       <DialogField label="下架原因" required>
         <Select
@@ -2163,7 +2271,7 @@ function FilterRow({
   );
 }
 
-/** 受托商品详情页：只读��—委托信息、委托明细（各规格委托价 / 数量 / 运营状态）与全部上架记录；受理 / 退回 / 上架 / 下架等业务操作在列表与上架记录中进行 */
+/** 受托商品详情页：只读——委托信息、委托明细（各规格委托价 / 数量 / 运营状态）与全部上架记录；受理 / 退回 / 上架 / 下架等业务操作在列表与上架记录中进行 */
 function EntrustDetail({
   group,
   onBack,
@@ -2491,6 +2599,7 @@ export function ProviderGoods({
               providerShop:
                 status === "accepted" && g.shopId ? providerShopName(g.shopId) : r.providerShop,
               acceptedFeeMode: status === "accepted" ? g.feeMode : r.acceptedFeeMode,
+              acceptedFeeModes: status === "accepted" ? acceptedModesOf(g) : r.acceptedFeeModes,
             },
       );
     }
@@ -2596,7 +2705,7 @@ export function ProviderGoods({
           shops={providerShops}
           backLabel={detailGroup ? "返回委托详情" : "返回商品列表"}
           onClose={() => setDialog(null)}
-          onConfirm={(shopId, feeMode) =>
+          onConfirm={(shopId, feeModes) =>
             update(
               orderIds(dialogGoods),
               (g) => ({
@@ -2604,12 +2713,13 @@ export function ProviderGoods({
                 status: "accepted",
                 acceptedAt: nowStamp(),
                 shopId,
-                feeMode,
+                feeMode: feeModes[0],
+                acceptedFeeModes: feeModes,
                 statusNote: undefined,
               }),
-              `已受理委托单 ${dialogGoods.id}：${dialogGoods.name}，归属「${providerShopName(shopId)}」，${
-                feeMode === "markup" ? "可加价上架" : "可按原价上架、按成交额收取服务费"
-              }`,
+              `已受理委托单 ${dialogGoods.id}：${dialogGoods.name}，归属「${providerShopName(shopId)}」，收益方式：${feeModes
+                .map((m) => (m === "markup" ? "可加价上架" : "可按原价上架、按成交额收取服务费"))
+                .join("；")}`,
             )
           }
         />

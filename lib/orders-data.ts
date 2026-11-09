@@ -251,7 +251,7 @@ export type RentOrder = OrderBase & {
   status: RentStatus;
   /** 商家所属店铺 */
   shop: string;
-  /** 押金单价（元/单位） */
+  /** ���金单价（元/单位） */
   deposit: number;
   /** 押金环节状态；未设置时按订单状态推断（见 depositStateOf） */
   depositState?: DepositState;
@@ -261,7 +261,7 @@ export type RentOrder = OrderBase & {
   depositRefundedAt?: string;
   /** 押金结算结果（订单完成后由收款方退还或扣除） */
   depositSettlement?: DepositSettlement;
-  /** 出场发货单（支持分批���场，按批次升序） */
+  /** 出场发货单（支持分批出场，按批次升序） */
   shipments?: RentShipment[];
   /** 委托租赁：商家按底价向服务商发起的租金结算单（服务商确认后支付） */
   sellerSettle?: SellerSettlement;
@@ -293,7 +293,7 @@ export type RentOrder = OrderBase & {
   contractState?: "待签署" | "已签署";
   /** 线下签署：纸质合同签署日期 */
   contractSignedAt?: string;
-  /** 线下签署：出租方上传的��章扫描件 */
+  /** 线下签署：出租方上传的盖章扫描件 */
   contractFile?: Attachment;
   /** 历史对账单（按创建时间升序，租赁按期对账） */
   statements?: Statement[];
@@ -442,7 +442,7 @@ export type Attachment = {
   uploadedAt?: string;
 };
 
-/** 线下支付上传的凭证（银行回单 / 转账截图 / 承兑汇票扫描件） */
+/** 线下支付上传的凭证（银行回单 / 转账截�� / 承兑汇票扫描件） */
 export type PaymentVoucher = Attachment;
 
 /** 一笔支付记录 */
@@ -493,7 +493,7 @@ export type SellerSettleState = "待服务商确认" | "有异议" | "待付款"
 
 /**
  * 委托商家向服务商发起的结算单。
- * 买方按成交价付款给��务商；服务商按商家底价 + 代付运费支付商家货款，差额为服务费。
+ * 买方按成交价付款给服务商；服务商按商家底价 + 代付运费支付商家货款，差额为服务费。
  */
 export type SellerSettlement = {
   no: string;
@@ -704,6 +704,29 @@ export function shippedQty(o: SaleOrder, code: string) {
   );
 }
 
+/**
+ * 订单详情「物流信息」行：有发货单时按批次列出承运方与单号及状态，
+ * 老数据没有发货单时回退到订单上的物流字段；尚未发货时返回空数组。
+ */
+export function logisticsSummary(o: SaleOrder | RentOrder): { label: string; detail: string; state?: string }[] {
+  const shipments = (o.shipments ?? []) as { seq: number; mode: ShipMode; company: string; logisticsNo: string; shippedAt: string; state: string }[];
+  if (shipments.length > 0) {
+    const multi = shipments.length > 1;
+    return shipments.map((s) => ({
+      label: multi ? `第 ${s.seq} 批` : s.mode,
+      detail: `${s.company} ${s.logisticsNo} · ${s.shippedAt}`,
+      state: s.state,
+    }));
+  }
+  if (o.kind === "sale") {
+    if (o.pickupNo) return [{ label: "买方自提", detail: `提货单 ${o.pickupNo}` }];
+    if (o.shipCompany || o.logistics) return [{ label: "物流配送", detail: [o.shipCompany, o.logistics].filter(Boolean).join(" ") }];
+    return [];
+  }
+  if (o.shipCompany || o.logistics) return [{ label: "物流配送", detail: [o.shipCompany, o.logistics].filter(Boolean).join(" ") }];
+  return [];
+}
+
 /** 在途（买方待签收）的发货单 */
 export function inTransitShipments(o: SaleOrder) {
   return (o.shipments ?? []).filter((s) => s.state === "运输中");
@@ -859,7 +882,7 @@ export type ProviderSettleSide = {
 };
 
 /**
- * 服务商视角的双边结算概览：
+ * 服务商视角的双���结算概览：
  * 买方侧 = 对账 / 收款进度；商家侧 = 与委托商家的结算进度。
  */
 export function providerSettleView(o: SaleOrder): {
@@ -999,7 +1022,7 @@ const G = {
   },
   box: {
     code: "G2024070006",
-    name: "打包���式活动房",
+    name: "打包箱式活动房",
     spec: "标准箱 / 含门窗",
     unit: "个",
     listingNo: "S240703004",
@@ -1047,7 +1070,7 @@ const P = {
 const ADDR = {
   shanghai: "上海市浦东新区临港新片区 两港大道 1588 号 项目部",
   suzhou: "江苏省苏州市工业园区 星湖街 328 号 施工现场",
-  hangzhou: "浙江省杭��市萧山区 机场高速 K12 项目部",
+  hangzhou: "浙江省杭州市萧山区 机场高速 K12 项目部",
   nanjing: "江苏省南京市江北新区 浦珠北路 商业综合体工地",
 };
 
@@ -1543,7 +1566,7 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-10-30 15:20",
         label: "押金收讫，服务商待发起首期对账",
         by: "服务商",
-        note: "YJ2024102815-01 · 按月对账，��期含进场运费",
+        note: "YJ2024102815-01 · 按月对账，首期含进场运费",
       },
     ],
   },
@@ -1967,7 +1990,7 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-09-20 11:00",
         label: "服务商发送首期对账单 ¥206,700",
         by: "服务商",
-        note: "首期租金 + 押金 + 进场运费",
+        note: "首期租金 + 押金 + 进场��费",
       },
       { at: "2024-09-20 14:20", label: "买/租方确认对账", by: "买/租方" },
       {
@@ -2167,7 +2190,7 @@ export const rentOrdersData: RentOrder[] = [
       { at: "2024-10-23 14:20", label: "买/租方提交订单", by: "买/租方" },
       {
         at: "2024-10-23 16:00",
-        label: "��务商发起线上合同，双方签署完成",
+        label: "服务商发起线上合同，双方签署完成",
         by: "服务商",
         note: "HT-2024-1023-07",
       },
@@ -3069,7 +3092,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-30 15:00",
-        label: "商家确���收回并验收",
+        label: "商家确认收回并验收",
         by: "商家",
         note: "逾期 28 天；4 根端部切割、2 根弯曲变形",
       },
@@ -3226,7 +3249,7 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
-  // 服务商代理 · ���取消
+  // 服务商代理 · 已取消
   {
     kind: "rent",
     id: "RO2024101009",
@@ -3883,7 +3906,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-14 11:00", label: "商家开具发票 ¥169,500", by: "商家", note: "03100024100000318001" },
     ],
   },
-  // 对账单有异议：结算管理「有异议」状态示例
+  // 对账单有异���：结算管理「有异议」状态示例
   {
     kind: "sale",
     id: "SO2024100919",
@@ -4169,7 +4192,7 @@ export const saleOrdersData: SaleOrder[] = [
         mode: "物流配送",
         freightType: "按数量计费",
         freightAmount: 1800,
-        company: "自有车队",
+        company: "自��车队",
         logisticsNo: "沪B·M2283",
         shippedAt: "2024-10-28",
         contact: "孙师傅",
@@ -4888,7 +4911,7 @@ export const saleOrdersData: SaleOrder[] = [
   {
     kind: "sale",
     id: "SO2024102502",
-    shop: "苏州分公司模板租赁店",
+    shop: "苏州分��司模板租赁店",
     status: "toShip",
     payTerm: "先款后货",
     reconcile: "已对账",
@@ -5226,7 +5249,7 @@ export const saleOrdersData: SaleOrder[] = [
       },
       {
         at: "2024-10-18 11:00",
-        label: "买方确��收货，实收 300 块，货物完好",
+        label: "买方确认收货，实收 300 块，货物完好",
         by: "买/租方",
         note: "收货人 刘材料员",
       },
@@ -5278,7 +5301,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-14 09:00", label: "买方确认收货", by: "买/租方" },
       {
         at: "2024-10-26 15:00",
-        label: "买方申请全部退货，待服��商受理",
+        label: "买方申请全部退货，待服务商受理",
         by: "买/租方",
         note: "TH2024100806-01 · 12,000 根 · 应退货款 ¥92,600",
       },

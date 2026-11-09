@@ -10,6 +10,7 @@ import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
 import { SaleConfirmPaidPage } from "@/components/sale-confirm-paid-page";
 import { invoiceProfileOf } from "@/lib/invoice-profiles";
+import { initiateLabel, initiateNote } from "@/lib/contract-data";
 import { VoucherPreview } from "@/components/payment-voucher";
 import {
   ProviderSettlePage,
@@ -517,7 +518,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
             : addPayment(x, { amount: received, ref: v.ref || undefined, state: "已到账" });
           return withEvent(
             { ...x, status: afterPaid(x), ...payments },
-            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收款 ${fmtMoney(received)}`,
+            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收��� ${fmtMoney(received)}`,
             by,
             v.ref,
           );
@@ -636,7 +637,7 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
         ),
       );
     if (role === "buyer") {
-      if (latest?.state === "待确认") list.push(page("reconcile", "确��对账", "对账"));
+      if (latest?.state === "待确认") list.push(page("reconcile", "确认对账", "对账"));
       if (s === "toReconcile" && !latest)
         list.push(page("payDirect", "直接付款", "支付"));
     }
@@ -771,7 +772,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
     if (req && afterSaleOpen) {
       if (req.state === "处理中" && !req.returnLogistics)
         list.push(afterSaleEntry("afterSaleReturn", "填写归还物流", true));
-      else list.push(afterSaleEntry("afterSaleView", "��看售后"));
+      else list.push(afterSaleEntry("afterSaleView", "查看售后"));
     }
   }
   if (role === respondent && req && afterSaleOpen) {
@@ -1033,8 +1034,6 @@ function RentOrders({
       render: (o) => (
         <GoodsCell
           name={o.goods.name}
-          qty={o.quantity}
-          unit={o.goods.unit}
           extraCount={o.lines && o.lines.length > 1 ? o.lines.length - 1 : 0}
         />
       ),
@@ -1269,7 +1268,7 @@ function RentOrders({
                 by,
                 [v.payer, v.note].filter(Boolean).join(" · ") || undefined,
               ),
-              "押金缴纳成功，已自动确认到账",
+              "押金缴��成功，已自动确认到账",
             );
             close();
           }}
@@ -1508,11 +1507,9 @@ function RentOrders({
                   contractSign: v.mode,
                   contractState: "待签署" as const,
                 },
-                online
-                  ? `${by}发起线上租赁合同，待 ${v.signer} 电子签署`
-                  : `${by}登记线下签署的租赁合同，待承租方确认`,
+                initiateLabel(v, "租赁合同", by, "承租方"),
                 by,
-                `${v.no} · ${v.template}${online ? "" : ` · 签署日期 ${v.signedAt} · ${v.file}`}${v.note ? ` · ${v.note}` : ""}`,
+                initiateNote(v),
               ),
               online ? "线上合同已发起，等待承租方签署" : "线下合同已登记，等待承租方确认",
             );
@@ -1880,7 +1877,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     ),
   );
 
-  // 售后（��部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
+  // 售后（全部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
   // 具体操作在订单详情「售后管理」页签内完成，此处仅声明入口
   const afterSaleEntry = (id: string, label: string, primary = false): ActionDef<SaleOrder> => ({
     id,
@@ -2849,11 +2846,9 @@ function SaleOrders({
                 contractSign: v.mode,
                 contractState: "待签署" as const,
               },
-              online
-                ? `商家发起线上合同，待 ${v.signer} 电子签署`
-                : "商家登记线下签署合同，上传盖章扫描件，待买方确认",
+              initiateLabel(v, "合同", "商家", "买方"),
               by,
-              `${v.no} · ${v.template}${online ? "" : ` · 签署日期 ${v.signedAt} · ${v.file}`}`,
+              initiateNote(v),
             );
             commit(
               next,
@@ -2919,7 +2914,7 @@ function SaleOrders({
                 rows={visible}
                 columns={[
                   { label: "订单号", value: (o) => o.id },
-                  { label: "状��", value: (o) => saleStatusMeta[o.status].label },
+                  { label: "状态", value: (o) => saleStatusMeta[o.status].label },
                   { label: "商品", value: (o) => o.goods.name },
                   { label: "规格数", value: (o) => orderLines(o).length },
                   { label: "数量", value: (o) => o.quantity },

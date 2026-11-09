@@ -6,7 +6,7 @@ import { DocDownloadButton } from "@/components/doc-download";
 import { ShipmentLinesTable, ShipmentOrderInfo } from "@/components/shipment-doc";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
-import { Timeline, type ActionDef } from "@/components/orders-shared";
+import { LogisticsValue, Timeline, type ActionDef } from "@/components/orders-shared";
 import { Card, InfoGrid, PageBar } from "@/components/sale-page-shared";
 import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-tab";
 import { BargainPanel, canBargain, openBargainCount } from "@/components/order-bargain-panel";
@@ -34,6 +34,7 @@ import {
   shipmentFreightLabel,
   fmtMoney,
   fullyShipped,
+  logisticsSummary,
   shippedQty,
   goodsAmount,
   goodsTax,
@@ -143,7 +144,7 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
   const below = belowMinOrderLines(o);
   const meta = saleStatusMeta[o.status];
   const cols =
-    "grid-cols-[minmax(0,2.2fr)_minmax(90px,1fr)_minmax(120px,1.1fr)_64px_minmax(110px,1fr)]";
+    "grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(90px,0.9fr)_minmax(120px,1.1fr)_64px_minmax(110px,1fr)]";
 
   const base: InfoItem[] = [
     { label: "订单编号", value: <Mono className="text-sm">{o.id}</Mono> },
@@ -196,6 +197,11 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
         ]
       : []),
     { label: "收货地址", value: o.address, wide: true },
+    {
+      label: "物流信息",
+      value: <LogisticsValue items={logisticsSummary(o)} emptyText={o.status === "cancelled" ? "订单已取消，无物流" : "尚未发货"} />,
+      wide: true,
+    },
     ...(o.remark ? [{ label: "备注", value: o.remark, wide: true }] : []),
   ];
 
@@ -218,8 +224,9 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
         />
         <div className="overflow-hidden rounded-md border border-border">
           <div className={cn("grid bg-muted/40 px-3 py-2 text-xs text-muted-foreground", cols)}>
-            <span>商品名称 / 规格</span>
-            <span className="text-right">数量</span>
+            <span>规格</span>
+            <span>商品名称</span>
+            <span className="text-right">数量（{o.goods.unit}）</span>
             <span className="text-right">销售单价（含税）</span>
             <span className="text-right">税率</span>
             <span className="text-right">小计</span>
@@ -229,24 +236,21 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
               const short = l.minOrder !== undefined && l.quantity < l.minOrder;
               return (
                 <li key={l.code} className={cn("grid items-center px-3 py-3 text-sm", cols)}>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate font-medium">{l.name}</span>
-                    <span className="truncate text-xs text-muted-foreground">{l.spec}</span>
-                    <span className="truncate font-mono text-[11px] text-muted-foreground">
-                      {l.code}
-                      {l.listingNo && ` · 上架单 ${l.listingNo}`}
-                    </span>
+                  <span className="truncate font-medium" title={l.spec}>
+                    {l.spec}
                   </span>
-                  <span className="flex flex-col items-end tabular-nums">
-                    <span>
-                      {l.quantity.toLocaleString()} {l.unit}
-                    </span>
-                    {l.minOrder !== undefined && (
-                      <span className={cn("text-[11px]", short ? "text-red-600" : "text-muted-foreground")}>
-                        起订 {l.minOrder.toLocaleString()} {l.unit}
-                        {short && " · 未达"}
-                      </span>
-                    )}
+                  <span className="truncate" title={l.name}>
+                    {l.name}
+                  </span>
+                  <span
+                    className={cn("text-right tabular-nums", short && "text-red-600")}
+                    title={
+                      l.minOrder !== undefined
+                        ? `起订 ${l.minOrder.toLocaleString()} ${l.unit}${short ? "，未达起订量" : ""}`
+                        : undefined
+                    }
+                  >
+                    {l.quantity.toLocaleString()}
                   </span>
                   <span className="flex flex-col items-end tabular-nums">
                     <span>{unitPrice(l.unitPrice, l.unit)}</span>

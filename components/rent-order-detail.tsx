@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { DocDownloadButton } from "@/components/doc-download";
 import { ShipmentLinesTable, ShipmentOrderInfo } from "@/components/shipment-doc";
 import { Tag } from "@/components/goods-list";
-import { Timeline, type ActionDef } from "@/components/orders-shared";
+import { LogisticsValue, Timeline, type ActionDef } from "@/components/orders-shared";
 import { Card, InfoGrid } from "@/components/sale-page-shared";
 import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-tab";
 import { BargainPanel, canBargain, openBargainCount } from "@/components/order-bargain-panel";
@@ -33,6 +33,7 @@ import {
   depositTotal,
   fmtMoney,
   isServiceFeeOrder,
+  logisticsSummary,
   overdueDays,
   providerBaseLabel,
   providerFeeRate,
@@ -132,7 +133,7 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
   const overdue = overdueDays(o);
   const meta = rentStatusMeta[o.status];
   const cols =
-    "grid-cols-[minmax(0,2fr)_minmax(72px,0.8fr)_minmax(130px,1.2fr)_56px_minmax(96px,1fr)_minmax(96px,1fr)]";
+    "grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(72px,0.7fr)_minmax(130px,1.2fr)_56px_minmax(96px,1fr)_minmax(96px,1fr)]";
   const lines = rentOrderLines(o);
   const base: InfoItem[] = [
     { label: "订单编号", value: <Mono className="text-sm">{o.id}</Mono> },
@@ -187,6 +188,11 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
         ]
       : []),
     { label: "使用地点", value: o.address, wide: true },
+    {
+      label: "物流信息",
+      value: <LogisticsValue items={logisticsSummary(o)} emptyText={o.status === "cancelled" ? "订单已取消，无物流" : "尚未发货"} />,
+      wide: true,
+    },
     ...(o.remark ? [{ label: "订单备注", value: o.remark, wide: true }] : []),
   ];
   return (
@@ -213,8 +219,9 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
         />
         <div className="overflow-hidden rounded-md border border-border">
           <div className={cn("grid bg-muted/40 px-4 py-2 text-xs text-muted-foreground", cols)}>
-            <span>租赁物 / 规格</span>
-            <span className="text-right">数量</span>
+            <span>规格</span>
+            <span>商品名称</span>
+            <span className="text-right">数量（{o.goods.unit}）</span>
             <span className="text-right">租金单价（含税）</span>
             <span className="text-right">税率</span>
             <span className="text-right">押金标准</span>
@@ -225,17 +232,13 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
               key={l.code}
               className={cn("grid items-center px-4 py-3 text-sm", cols, i > 0 && "border-t border-border")}
             >
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate font-medium">{l.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{l.spec}</span>
-                <span className="truncate font-mono text-[11px] text-muted-foreground">
-                  {l.code}
-                  {l.listingNo && ` · 上架单 ${l.listingNo}`}
-                </span>
+              <span className="truncate font-medium" title={l.spec}>
+                {l.spec}
               </span>
-              <span className="text-right tabular-nums">
-                {l.quantity.toLocaleString()} {l.unit}
+              <span className="truncate" title={l.name}>
+                {l.name}
               </span>
+              <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
               <span className="flex flex-col items-end tabular-nums">
                 <span>
                   {fmtRate(l.unitPrice)} / {l.unit} / 天
@@ -407,7 +410,7 @@ function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
           ["回复时间", s.repliedAt ?? "—"],
           ["对账联系人", [s.contact, s.phone].filter(Boolean).join(" ") || "—"],
           [
-            "付款状态",
+            "付款��态",
             paid ? (
               <span key="p" className={paid.state === "已到账" ? "text-emerald-700" : "text-amber-700"}>
                 {paid.state} · <Mono>{paid.no}</Mono>

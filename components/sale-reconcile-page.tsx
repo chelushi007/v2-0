@@ -681,7 +681,7 @@ function StatementLinesEditor({
   /** 一次性对账时数量固定为全部剩余，不可编辑 */
   readOnly?: boolean;
 }) {
-  const cols = "minmax(210px,1.6fr) 96px 96px 96px 132px 118px";
+  const cols = "minmax(150px,1.2fr) minmax(130px,1fr) 110px 96px 96px 96px 132px 118px";
   const total = rows.reduce(
     (s, r) => s + (Number(qty[r.code]) || 0) * r.unitPrice,
     0,
@@ -697,7 +697,9 @@ function StatementLinesEditor({
           className="grid items-center gap-x-3 bg-muted/50 px-4 py-2 text-xs text-muted-foreground"
           style={{ gridTemplateColumns: cols }}
         >
-          <span>商品</span>
+          <span>规格</span>
+          <span>商品名称</span>
+          <span className="text-right">单价 / 税率</span>
           <span className="text-right">订单总数量</span>
           <span className="text-right">已对账</span>
           <span className="text-right">剩余可对账</span>
@@ -714,25 +716,25 @@ function StatementLinesEditor({
                 className="grid items-center gap-x-3 px-4 py-2.5 text-sm"
                 style={{ gridTemplateColumns: cols }}
               >
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{r.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {r.spec} · ¥{" "}
+                <span className="truncate font-medium" title={r.spec}>
+                  {r.spec}
+                </span>
+                <span className="truncate" title={r.name}>
+                  {r.name}
+                </span>
+                <span className="flex flex-col items-end text-xs tabular-nums">
+                  <span>
+                    ¥{" "}
                     {r.unitPrice.toLocaleString("zh-CN", {
                       maximumFractionDigits: 2,
                     })}{" "}
-                    / {r.unit} · {taxLabel(r.taxRate)}
+                    / {r.unit}
                   </span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {r.code}
-                    {r.listingNo && ` · 上架单 ${r.listingNo}`}
-                  </span>
+                  <span className="text-[11px] text-muted-foreground">{taxLabel(r.taxRate)}</span>
                 </span>
-                <span className="text-right tabular-nums">
-                  {r.quantity.toLocaleString()} {r.unit}
-                </span>
+                <span className="text-right tabular-nums">{r.quantity.toLocaleString()}</span>
                 <span className="text-right tabular-nums text-muted-foreground">
-                  {r.done.toLocaleString()} {r.unit}
+                  {r.done.toLocaleString()}
                 </span>
                 <span
                   className={cn(
@@ -740,7 +742,7 @@ function StatementLinesEditor({
                     r.remain === 0 && "text-emerald-700",
                   )}
                 >
-                  {r.remain.toLocaleString()} {r.unit}
+                  {r.remain.toLocaleString()}
                 </span>
                 <span className="flex items-center justify-end gap-1.5">
                   <input

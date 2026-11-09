@@ -349,7 +349,7 @@ const shopAuditsSeed: ShopAudit[] = [
     phone: "13100001010",
     region: "上海市 · 闵行区",
     categories: ["塔吊", "钢支撑", "脚手架"],
-    license: { no: "91310112MA1GXXXX3B", name: "中建租赁服务（上海）有限公司", legal: "��志远", expire: "2034-05-20", scope: "建筑机械设备租赁；周转材料销售" },
+    license: { no: "91310112MA1GXXXX3B", name: "中建租赁服务（上海）有限公司", legal: "王志远", expire: "2034-05-20", scope: "建筑机械设备租赁；周转材料销售" },
     files: ["营业执照.pdf", "法人身份证.jpg", "特种设备租赁备案.pdf"],
     state: "pending",
     submittedAt: "2024-10-24 15:30",
