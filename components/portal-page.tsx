@@ -145,7 +145,6 @@ export function PortalPage({
             onRemovePurchase={(id) => setPurchase((p) => p.filter((x) => x.goodsId !== id))}
             onViewPurchase={() => setView({ kind: 'purchase' })}
             onOpenGoods={openGoods}
-            onBargain={(g) => setBargainFor(g)}
             onCheckout={() => {
               notify(`已按店铺拆分生成 ${new Set(purchase.map((p) => portalGoods.find((g) => g.id === p.goodsId)?.shop)).size} 张订单草稿`)
               onOpenWorkbench('buyer', 'buyer-orders')
@@ -159,7 +158,6 @@ export function PortalPage({
             onBack={() => setView({ kind: 'home' })}
             onOpenGoods={openGoods}
             onRemove={(id) => setPurchase((p) => p.filter((x) => x.goodsId !== id))}
-            onBargain={(g) => setBargainFor(g)}
             onCheckout={() => {
               notify(`已按店铺拆分生成 ${new Set(purchase.map((p) => portalGoods.find((g) => g.id === p.goodsId)?.shop)).size} 张订单草稿`)
               onOpenWorkbench('buyer', 'buyer-orders')
@@ -957,7 +955,7 @@ function ShopDetail({ shop: s, onBack, onOpenGoods }: { shop: PortalShop; onBack
                   平台认证
                 </span>
                 {s.deposit !== undefined && (
-                  <span className="flex items-center gap-1 rounded bg-background/15 px-1.5 text-xs ring-1 ring-inset ring-background/30" title="该店铺已向平台缴纳保证金，交易纠纷可按规则从保证金先行赔付">
+                  <span className="flex items-center gap-1 rounded bg-background/15 px-1.5 text-xs ring-1 ring-inset ring-background/30" title="该店铺��向平台缴纳保证金，交易纠纷可按规则从保证金先行赔付">
                     <ShieldCheck className="size-3.5 text-[#52c41a]" aria-hidden />
                     已缴保证金 ¥ {s.deposit.toLocaleString('zh-CN')}
                   </span>
@@ -1141,7 +1139,6 @@ function GoodsDetail({
   onRemovePurchase,
   onViewPurchase,
   onOpenGoods,
-  onBargain,
   onCheckout,
 }: {
   goods: PortalGoods
@@ -1154,7 +1151,6 @@ function GoodsDetail({
   onRemovePurchase: (id: string) => void
   onViewPurchase: () => void
   onOpenGoods: (id: string) => void
-  onBargain: (goods: PortalGoods) => void
   onCheckout: () => void
 }) {
   const shopInfo = portalShops.find((s) => s.name === g.shop)
@@ -1243,7 +1239,6 @@ function GoodsDetail({
           onRemove={onRemovePurchase}
           onView={onViewPurchase}
           onOpenGoods={onOpenGoods}
-          onBargain={onBargain}
           onCheckout={onCheckout}
         />
       </div>
@@ -1309,7 +1304,7 @@ function GoodsDetail({
                   <dd className="tabular-nums">{minDays} 天</dd>
                 </div>
                 <div className="flex gap-3">
-                  <dt className="w-14 shrink-0 text-muted-foreground">起租上限</dt>
+                  <dt className="w-14 shrink-0 text-muted-foreground">起���上限</dt>
                   <dd className="tabular-nums">{g.maxDays ? `${g.maxDays} 天` : '不限'}</dd>
                 </div>
               </dl>
@@ -1583,7 +1578,6 @@ function DetailPurchasePanel({
   onRemove,
   onView,
   onOpenGoods,
-  onBargain,
   onCheckout,
 }: {
   items: PurchaseItem[]
@@ -1591,7 +1585,6 @@ function DetailPurchasePanel({
   onRemove: (id: string) => void
   onView: () => void
   onOpenGoods: (id: string) => void
-  onBargain: (g: PortalGoods) => void
   onCheckout: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -1703,12 +1696,6 @@ function DetailPurchasePanel({
                       {g.biz === 'rent' && g.deposit && <span className="text-xs text-muted-foreground">押金 ¥{fmtCny(g.deposit * it.qty)}</span>}
                     </div>
                     <div className="ml-2 flex items-center gap-1">
-                      {g.bargainable && (
-                        <Button variant="ghost" size="sm" className="text-[#d46b08] hover:text-[#d46b08]" onClick={() => onBargain(g)}>
-                          <Handshake data-icon="inline-start" />
-                          议价
-                        </Button>
-                      )}
                       <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onRemove(g.id)} aria-label={`移除 ${g.name}`}>
                         <Trash2 />
                       </Button>
@@ -1745,14 +1732,12 @@ function PurchaseList({
   onBack,
   onOpenGoods,
   onRemove,
-  onBargain,
   onCheckout,
 }: {
   items: PurchaseItem[]
   onBack: () => void
   onOpenGoods: (id: string) => void
   onRemove: (id: string) => void
-  onBargain: (g: PortalGoods) => void
   onCheckout: () => void
 }) {
   const rows = items
@@ -1812,12 +1797,6 @@ function PurchaseList({
                   {g.biz === 'rent' && g.deposit && <span className="text-xs text-muted-foreground">押金 ¥{fmtCny(g.deposit * it.qty)}</span>}
                 </div>
                 <div className="flex items-center gap-1 sm:ml-2">
-                  {g.bargainable && (
-                    <Button variant="ghost" size="sm" className="text-[#d46b08] hover:text-[#d46b08]" onClick={() => onBargain(g)}>
-                      <Handshake data-icon="inline-start" />
-                      议价
-                    </Button>
-                  )}
                   <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onRemove(g.id)} aria-label={`移除 ${g.name}`}>
                     <Trash2 />
                   </Button>

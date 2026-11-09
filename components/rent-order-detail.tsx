@@ -134,10 +134,11 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
   const overdue = overdueDays(o);
   const meta = rentStatusMeta[o.status];
   const cols =
-    "grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(72px,0.7fr)_minmax(130px,1.2fr)_56px_minmax(96px,1fr)_minmax(96px,1fr)]";
+    "grid-cols-[minmax(0,1.8fr)_minmax(72px,0.7fr)_minmax(130px,1.2fr)_56px_minmax(96px,1fr)_minmax(96px,1fr)]";
   const lines = rentOrderLines(o);
   const base: InfoItem[] = [
     { label: "订单编号", value: <Mono className="text-sm">{o.id}</Mono> },
+    { label: "商品名称", value: o.goods.name },
     {
       label: "订单状态",
       value: (
@@ -221,7 +222,6 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
         <div className="overflow-hidden rounded-md border border-border">
           <div className={cn("grid bg-muted/40 px-4 py-2 text-xs text-muted-foreground", cols)}>
             <span>规格</span>
-            <span>商品名称</span>
             <span className="text-right">数量（{o.goods.unit}）</span>
             <span className="text-right">租金单价（含税）</span>
             <span className="text-right">税率</span>
@@ -235,9 +235,6 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
             >
               <span className="truncate font-medium" title={l.spec}>
                 {l.spec}
-              </span>
-              <span className="truncate" title={l.name}>
-                {l.name}
               </span>
               <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
               <span className="flex flex-col items-end tabular-nums">
@@ -417,7 +414,7 @@ function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
                 {paid.state} · <Mono>{paid.no}</Mono>
               </span>
             ) : (
-              "未付款"
+              "未���款"
             ),
           ],
         ]}

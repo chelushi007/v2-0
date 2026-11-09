@@ -681,7 +681,7 @@ function StatementLinesEditor({
   /** 一次性对账时数量固定为全部剩余，不可编辑 */
   readOnly?: boolean;
 }) {
-  const cols = "minmax(150px,1.2fr) minmax(130px,1fr) 110px 96px 96px 96px 132px 118px";
+  const cols = "minmax(180px,1.6fr) 110px 96px 96px 96px 132px 118px";
   const total = rows.reduce(
     (s, r) => s + (Number(qty[r.code]) || 0) * r.unitPrice,
     0,
@@ -698,7 +698,6 @@ function StatementLinesEditor({
           style={{ gridTemplateColumns: cols }}
         >
           <span>规格</span>
-          <span>商品名称</span>
           <span className="text-right">单价 / 税率</span>
           <span className="text-right">订单总数量</span>
           <span className="text-right">已对账</span>
@@ -718,9 +717,6 @@ function StatementLinesEditor({
               >
                 <span className="truncate font-medium" title={r.spec}>
                   {r.spec}
-                </span>
-                <span className="truncate" title={r.name}>
-                  {r.name}
                 </span>
                 <span className="flex flex-col items-end text-xs tabular-nums">
                   <span>
@@ -877,7 +873,7 @@ export function SaleReconcilePage({
     : undefined;
   const rangeError = custom
     ? !range.start || !range.end
-      ? "请填写周期开始与结束日期"
+      ? "请填写周期开始��结束日期"
       : range.end < range.start
         ? "结束日期不能早于开始日期"
         : minCustomStart && range.start < minCustomStart
@@ -1005,9 +1001,7 @@ export function SaleReconcilePage({
 
           {creating && (
             <Card
-              title={
-                oneOff ? "创建对账单 · 一次性对账" : `创建对账单 · 第 ${seq} 期`
-              }
+              title={oneOff ? "创建对账单" : `创建对账单 · 第 ${seq} 期`}
               extra={
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
                   {confirmed.length > 0 && (
@@ -1031,16 +1025,6 @@ export function SaleReconcilePage({
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
-                {oneOff && (
-                  <DialogField label="对账范围">
-                    <div className="flex h-9 items-center justify-between rounded border border-border bg-muted/40 px-3 text-sm">
-                      <span className="text-xs text-muted-foreground">
-                        一次性对账 · 全部未对账数量
-                      </span>
-                      <span className="tabular-nums">{period}</span>
-                    </div>
-                  </DialogField>
-                )}
                 {cycle === "按月" && (
                   <DialogField
                     label="所属期 / 范围"

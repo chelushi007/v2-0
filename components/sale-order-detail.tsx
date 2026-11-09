@@ -145,10 +145,10 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
   const below = belowMinOrderLines(o);
   const meta = saleStatusMeta[o.status];
   const cols =
-    "grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(90px,0.9fr)_minmax(120px,1.1fr)_64px_minmax(110px,1fr)]";
-
+    "grid-cols-[minmax(0,1.8fr)_minmax(90px,0.9fr)_minmax(120px,1.1fr)_64px_minmax(110px,1fr)]";
   const base: InfoItem[] = [
     { label: "订单编号", value: <Mono className="text-sm">{o.id}</Mono> },
+    { label: "商品名称", value: o.goods.name },
     {
       label: "订单状态",
       value: (
@@ -226,7 +226,6 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
         <div className="overflow-hidden rounded-md border border-border">
           <div className={cn("grid bg-muted/40 px-3 py-2 text-xs text-muted-foreground", cols)}>
             <span>规格</span>
-            <span>商品名称</span>
             <span className="text-right">数量（{o.goods.unit}）</span>
             <span className="text-right">销售单价（含税）</span>
             <span className="text-right">税率</span>
@@ -239,9 +238,6 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
                 <li key={l.code} className={cn("grid items-center px-3 py-3 text-sm", cols)}>
                   <span className="truncate font-medium" title={l.spec}>
                     {l.spec}
-                  </span>
-                  <span className="truncate" title={l.name}>
-                    {l.name}
                   </span>
                   <span
                     className={cn("text-right tabular-nums", short && "text-red-600")}

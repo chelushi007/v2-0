@@ -427,7 +427,7 @@ export function SaleReceivePage({
     overflow.length === 0 &&
     (!needNote || note.trim().length > 0);
 
-  const cols = "grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_0.8fr_0.8fr_0.8fr_140px_0.8fr]";
+  const cols = "grid-cols-[minmax(0,1.6fr)_0.8fr_0.8fr_0.8fr_140px_0.8fr]";
   const nameOf = (code: string) => allLines.find((x) => x.code === code);
   const fmtLines = (ls: ShipmentLine[]) =>
     ls
@@ -583,7 +583,6 @@ export function SaleReceivePage({
                 )}
               >
                 <Th>规格</Th>
-                <Th>商品名称</Th>
                 <Th align="right">订购数量（{o.goods.unit}）</Th>
                 <Th align="right">已签收</Th>
                 <Th align="right">本次发货</Th>
@@ -611,9 +610,6 @@ export function SaleReceivePage({
                   >
                     <span className="truncate font-medium" title={l.spec}>
                       {l.spec}
-                    </span>
-                    <span className="truncate" title={l.name}>
-                      {l.name}
                     </span>
                     <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
                     <span className="text-right tabular-nums text-muted-foreground">
@@ -841,7 +837,7 @@ function StatementLinesTable({
   const goods = rows.reduce((s, r) => s + r.unitPrice * r.quantity, 0);
   const amount = statement?.amount ?? o.statementAmount ?? saleAmount(o);
   const freight = Math.max(0, amount - goods);
-  const cols = "grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_1fr_1fr_1fr]";
+  const cols = "grid-cols-[minmax(0,1.6fr)_1fr_1fr_1fr]";
   return (
     <div className="overflow-hidden rounded border border-border">
       <div
@@ -851,7 +847,6 @@ function StatementLinesTable({
         )}
       >
         <Th>规格</Th>
-        <Th>商品名称</Th>
         <Th align="right">单价</Th>
         <Th align="right">本期对账数量（{o.goods.unit}）</Th>
         <Th align="right">金额</Th>
@@ -866,9 +861,6 @@ function StatementLinesTable({
         >
           <span className="truncate font-medium" title={r.spec}>
             {r.spec}
-          </span>
-          <span className="truncate" title={r.name}>
-            {r.name}
           </span>
           <span className="text-right tabular-nums">
             ¥ {r.unitPrice.toLocaleString("zh-CN")}/{r.unit}

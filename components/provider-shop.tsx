@@ -170,28 +170,26 @@ function ShopList({
 
   const columns: Column<ProviderShop>[] = [
     {
-      key: 'shop',
-      label: '店铺',
-      width: 'minmax(240px,1.6fr)',
+      key: 'id',
+      label: '店铺编号',
+      width: '140px',
+      render: (s) => <span className="font-mono text-xs">{s.id}</span>,
+    },
+    {
+      key: 'name',
+      label: '店铺名称',
+      width: 'minmax(200px,1.4fr)',
       render: (s) => (
-        <span className="flex min-w-0 items-start gap-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
-            <Store className="size-4" aria-hidden />
-          </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="flex items-center gap-1.5">
-              <button type="button" onClick={() => onDetail(s)} className="truncate text-left font-medium hover:text-[#1890ff] hover:underline">
-                {s.name}
-              </button>
-              {s.isDefault && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200" title="受理委托时默认选中">
-                  <Star className="size-2.5 fill-current" aria-hidden />
-                  默认受理
-                </span>
-              )}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <button type="button" onClick={() => onDetail(s)} className="truncate text-left font-medium hover:text-[#1890ff] hover:underline">
+            {s.name}
+          </button>
+          {s.isDefault && (
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200" title="受理委托时默认选中">
+              <Star className="size-2.5 fill-current" aria-hidden />
+              默认受理
             </span>
-            <span className="font-mono text-[11px] text-muted-foreground">{s.id}</span>
-          </span>
+          )}
         </span>
       ),
     },
@@ -742,7 +740,7 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
             <CategoryPicker value={categories} onChange={setCategories} />
           </FormRow>
 
-          <FormRow label="服务区域" required hint="可多选，按省级划分；委托方按服务区域筛选服务商店铺">
+          <FormRow label="服务区域" required hint="可多选，按省级划分；委托方按服务区域筛选服务���店铺">
             <div className="flex flex-wrap gap-2">
               {provinces.map((p) => {
                 const on = areas.includes(p)

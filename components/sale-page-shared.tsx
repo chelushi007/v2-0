@@ -165,7 +165,7 @@ export function OrderInfoCard({
   const amount = saleAmount(o);
   const tax = goodsTax(o);
   const lines = orderLines(o);
-  const cols = "grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_0.8fr_1fr_88px_1fr]";
+  const cols = "grid-cols-[minmax(0,1.6fr)_0.8fr_1fr_88px_1fr]";
   return (
     <Card title="订单信息">
       <InfoGrid
@@ -176,6 +176,7 @@ export function OrderInfoCard({
               {o.id}
             </span>,
           ],
+          ["商品名称", o.goods.name],
           ["下单时间", o.createdAt],
           ["履约方式", o.payTerm],
           ["税率", taxRatesOf(o).map(taxLabel).join(" / ")],
@@ -215,7 +216,6 @@ export function OrderInfoCard({
               <span className="ml-1">（{lines.length} 项）</span>
             )}
           </span>
-          <span>商品名称</span>
           <span className="text-right">数量（{o.goods.unit}）</span>
           <span className="text-right">单价</span>
           <span className="text-right">税率</span>
@@ -231,9 +231,6 @@ export function OrderInfoCard({
               >
                 <span className="truncate font-medium" title={l.spec}>
                   {l.spec}
-                </span>
-                <span className="truncate" title={l.name}>
-                  {l.name}
                 </span>
                 <span
                   className={cn("text-right tabular-nums", below && "text-red-600")}

@@ -132,7 +132,7 @@ export function RentOrderInfoCard({
   const days = rentDays(o);
   const rent = rentAmount(o);
   const deposit = depositTotal(o);
-  const cols = "grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_0.8fr_1fr_1fr_1fr_1fr]";
+  const cols = "grid-cols-[minmax(0,1.6fr)_0.8fr_1fr_1fr_1fr_1fr]";
   return (
     <Card title="订单信息">
       <InfoGrid
@@ -143,6 +143,7 @@ export function RentOrderInfoCard({
               {o.id}
             </span>,
           ],
+          ["商品名称", o.goods.name],
           ["下单时间", o.createdAt],
           ["履约方式", rentTermLabel(o.payTerm)],
           ["承租方（甲方）", o.buyer],
@@ -176,7 +177,6 @@ export function RentOrderInfoCard({
           )}
         >
           <span>规格</span>
-          <span>商品名称</span>
           <span className="text-right">数量（{o.goods.unit}）</span>
           <span className="text-right">日租金</span>
           <span className="text-right">押金单价</span>
@@ -190,9 +190,6 @@ export function RentOrderInfoCard({
           >
             <span className="truncate font-medium" title={l.spec}>
               {l.spec}
-            </span>
-            <span className="truncate" title={l.name}>
-              {l.name}
             </span>
             <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
             <span className="text-right tabular-nums">
@@ -625,7 +622,7 @@ export function RentContractConfirmPage({
               ))}
               <li>
                 租金按「数量 × 日租金 × 实际租期天数」计算，到期未归还按同等日租金续计；押金{" "}
-                {fmtMoney(depositTotal(o))} 于归还验收后无息退还，损耗按约定折价从押金扣除。
+                {fmtMoney(depositTotal(o))} 于归还验收后无息退��，损耗按约定折价从押金扣除。
               </li>
             </ol>
             {offline && (
@@ -1860,7 +1857,7 @@ export function RentConfirmPayPage({
   onSubmit,
 }: {
   order: RentOrder;
-  /** 押金确认模式：确认承租方缴纳的押金收讫 */
+  /** ��金确认模式：确认承租方缴纳的押金收讫 */
   deposit?: boolean;
   onBack: () => void;
   onSubmit: (v: RentConfirmPaySubmit) => void;
@@ -2705,7 +2702,7 @@ export function RentReceivePage({
                   </div>
                   <InfoGrid
                     rows={[
-                      ["发货方式", pickup ? "承租方自提" : s.mode],
+                      ["发货方式", pickup ? "��租方自提" : s.mode],
                       ["运费类型", shipmentFreightLabel(s, o)],
                       [pickup ? "提货仓库" : "物流公司 / 车辆", s.company],
                       [

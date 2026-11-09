@@ -24,6 +24,8 @@ import { OpsSystemPage } from '@/components/ops-system-page'
 const OPS_PAGES: Record<string, React.ComponentType> = {
   'ops-shop-query': OpsShopQuery,
   'ops-shop-audit': OpsShopAudit,
+  // 商品管理父级不再展示汇总入口，直接呈现下级「商品查询」
+  'ops-goods': OpsGoodsQuery,
   'ops-goods-query': OpsGoodsQuery,
   'ops-goods-audit': OpsListingAudit,
   'ops-orders-sale': () => <OpsOrderMonitor kind="sale" />,

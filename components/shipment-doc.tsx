@@ -8,6 +8,7 @@ export function ShipmentOrderInfo({ order: o }: { order: SaleOrder | RentOrder }
   const cells: [string, React.ReactNode][] = [
     ["订单编号", <span key="id" className="font-mono">{o.id}</span>],
     ["订单类型", isRent ? "租赁订单" : "销售订单"],
+    ["商品名称", o.goods.name],
     [isRent ? "出租方" : "出售方", o.seller],
     [isRent ? "承租方" : "购买方", o.buyer],
     ["履约方式", o.payTerm],
@@ -49,7 +50,6 @@ export function ShipmentLinesTable({
         <thead className="bg-muted/40 text-muted-foreground">
           <tr>
             <th scope="col" className="px-3 py-2 text-left font-medium">规格</th>
-            <th scope="col" className="px-3 py-2 text-left font-medium">商品名称</th>
             <th scope="col" className="px-3 py-2 text-right font-medium">本批数量</th>
             <th scope="col" className="px-3 py-2 text-right font-medium">{priceLabel}</th>
             <th scope="col" className="px-3 py-2 text-right font-medium">金额</th>
@@ -61,7 +61,6 @@ export function ShipmentLinesTable({
             return (
               <tr key={l.code} className="border-t border-border">
                 <td className="px-3 py-2 font-medium">{l.spec || "—"}</td>
-                <td className="px-3 py-2">{l.name}</td>
                 <td className="px-3 py-2 text-right tabular-nums">
                   {n.toLocaleString()}
                   {shipped !== undefined && shipped !== l.quantity && (
@@ -76,7 +75,7 @@ export function ShipmentLinesTable({
         </tbody>
         <tfoot>
           <tr className="border-t border-border bg-muted/20 font-medium">
-            <td className="px-3 py-2" colSpan={2}>合计 {rows.length} 项</td>
+            <td className="px-3 py-2">合计 {rows.length} 项</td>
             <td className="px-3 py-2 text-right tabular-nums">{qty.toLocaleString()}</td>
             <td className="px-3 py-2" />
             <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(total)}</td>
