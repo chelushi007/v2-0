@@ -165,7 +165,7 @@ export function OrderInfoCard({
   const amount = saleAmount(o);
   const tax = goodsTax(o);
   const lines = orderLines(o);
-  const cols = "grid-cols-[minmax(0,2fr)_1fr_1fr_88px_1fr]";
+  const cols = "grid-cols-[minmax(0,1.6fr)_0.8fr_1fr_88px_1fr]";
   return (
     <Card title="订单信息">
       <InfoGrid
@@ -176,6 +176,7 @@ export function OrderInfoCard({
               {o.id}
             </span>,
           ],
+          ["商品名称", o.goods.name],
           ["下单时间", o.createdAt],
           ["履约方式", o.payTerm],
           ["税率", taxRatesOf(o).map(taxLabel).join(" / ")],
@@ -210,12 +211,12 @@ export function OrderInfoCard({
           )}
         >
           <span>
-            商品
+            规格
             {lines.length > 1 && (
               <span className="ml-1">（{lines.length} 项）</span>
             )}
           </span>
-          <span className="text-right">数量</span>
+          <span className="text-right">数量（{o.goods.unit}）</span>
           <span className="text-right">单价</span>
           <span className="text-right">税率</span>
           <span className="text-right">小计</span>
@@ -228,31 +229,18 @@ export function OrderInfoCard({
                 key={l.code}
                 className={cn("grid items-center px-4 py-3 text-sm", cols)}
               >
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{l.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {l.spec}
-                  </span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {l.code}
-                    {l.listingNo && ` · 上架单 ${l.listingNo}`}
-                  </span>
+                <span className="truncate font-medium" title={l.spec}>
+                  {l.spec}
                 </span>
-                <span className="flex flex-col items-end tabular-nums">
-                  <span>
-                    {l.quantity.toLocaleString()} {l.unit}
-                  </span>
-                  {l.minOrder !== undefined && (
-                    <span
-                      className={cn(
-                        "text-[11px]",
-                        below ? "text-red-600" : "text-muted-foreground",
-                      )}
-                    >
-                      起订 {l.minOrder.toLocaleString()} {l.unit}
-                      {below && " · 未达"}
-                    </span>
-                  )}
+                <span
+                  className={cn("text-right tabular-nums", below && "text-red-600")}
+                  title={
+                    l.minOrder !== undefined
+                      ? `起订 ${l.minOrder.toLocaleString()} ${l.unit}${below ? "，未达起订量" : ""}`
+                      : undefined
+                  }
+                >
+                  {l.quantity.toLocaleString()}
                 </span>
                 <span className="text-right tabular-nums">
                   ¥{" "}

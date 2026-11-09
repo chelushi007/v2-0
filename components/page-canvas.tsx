@@ -5,7 +5,7 @@ import { Plus, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ShopInfo } from '@/components/shop-info'
 import { GoodsList } from '@/components/goods-list'
-import { GoodsPublish } from '@/components/goods-publish'
+import { GoodsPublish, type GoodsPublishDraft } from '@/components/goods-publish'
 import { ProviderGoods } from '@/components/provider-goods'
 import { ProviderShopPage } from '@/components/provider-shop'
 import { OrdersPage, type OrdersKind } from '@/components/orders'
@@ -24,6 +24,8 @@ import { OpsSystemPage } from '@/components/ops-system-page'
 const OPS_PAGES: Record<string, React.ComponentType> = {
   'ops-shop-query': OpsShopQuery,
   'ops-shop-audit': OpsShopAudit,
+  // 商品管理父级不再展示汇总入口，直接呈现下级「商品查询」
+  'ops-goods': OpsGoodsQuery,
   'ops-goods-query': OpsGoodsQuery,
   'ops-goods-audit': OpsListingAudit,
   'ops-orders-sale': () => <OpsOrderMonitor kind="sale" />,
@@ -165,14 +167,29 @@ function HubLayout({ node, onNavigate }: { node: MenuNode; onNavigate: (id: stri
 /** 商品管理：列表与发布商品在同一入口内切换 */
 function GoodsManage({ onTitleChange }: { onTitleChange: (title: string | null) => void }) {
   const [view, setView] = useState<'list' | 'publish'>('list')
-  const go = (next: 'list' | 'publish') => {
+  const [draft, setDraft] = useState<GoodsPublishDraft | null>(null)
+  const go = (next: 'list' | 'publish', nextDraft: GoodsPublishDraft | null = null) => {
+    setDraft(nextDraft)
     setView(next)
-    onTitleChange(next === 'publish' ? '发布商品' : null)
+    onTitleChange(next === 'publish' ? (nextDraft ? '继续编辑商品' : '发布商品') : null)
   }
   if (view === 'publish') {
-    return <GoodsPublish onBack={() => go('list')} onSubmitted={() => go('list')} />
+    return (
+      <GoodsPublish
+        key={draft?.code ?? 'new'}
+        draft={draft ?? undefined}
+        onBack={() => go('list')}
+        onSubmitted={() => go('list')}
+      />
+    )
   }
-  return <GoodsList onCreate={() => go('publish')} onTitleChange={onTitleChange} />
+  return (
+    <GoodsList
+      onCreate={() => go('publish')}
+      onEditDraft={(d) => go('publish', d)}
+      onTitleChange={onTitleChange}
+    />
+  )
 }
 
 export function PageCanvas({ path, onNavigate }: Props) {

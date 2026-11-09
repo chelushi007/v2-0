@@ -27,6 +27,43 @@ export const depositStatusMeta: Record<ShopDeposit['status'], { label: string; c
 
 const fmtMoney = (n: number) => n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+/** 店铺详情中的保证金信息：已缴纳 / 到账确认中时展示金额与缴纳流水，未缴纳时不渲染（由操作列提供缴纳入口） */
+export function ShopDepositSummary({ deposit, className }: { deposit?: ShopDeposit; className?: string }) {
+  const d = deposit ?? DEFAULT_SHOP_DEPOSIT
+  if (d.status === 'unpaid') return null
+  const meta = depositStatusMeta[d.status]
+  return (
+    <section className={cn('rounded-md border border-border bg-card', className)} aria-label="店铺保证金">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+        <ShieldCheck className="size-4 text-[#1890ff]" aria-hidden />
+        <h3 className="text-sm font-medium">店铺保证金</h3>
+        <span className={cn('rounded px-1.5 text-[11px] leading-5 ring-1 ring-inset', meta.className)}>{meta.label}</span>
+        {d.status === 'reviewing' && <span className="text-xs text-muted-foreground">平台确认到账后状态更新为「已缴纳」</span>}
+      </div>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 text-sm md:grid-cols-4">
+        <div className="flex flex-col gap-1">
+          <dt className="text-xs text-muted-foreground">已缴金额</dt>
+          <dd className="text-lg font-semibold tabular-nums">¥ {fmtMoney(d.paid)}</dd>
+        </div>
+        <div className="flex flex-col gap-1">
+          <dt className="text-xs text-muted-foreground">应缴金额</dt>
+          <dd className="tabular-nums">¥ {fmtMoney(d.required)}</dd>
+        </div>
+        <div className="flex flex-col gap-1">
+          <dt className="text-xs text-muted-foreground">缴纳方式 / 时间</dt>
+          <dd className="tabular-nums">
+            {d.method ?? '—'} · {d.paidAt ?? '—'}
+          </dd>
+        </div>
+        <div className="flex flex-col gap-1">
+          <dt className="text-xs text-muted-foreground">收款流水号</dt>
+          <dd className="font-mono text-xs">{d.serialNo ?? '—'}</dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
 /** 缴纳店铺保证金：开店审核通过后一次性缴纳；支持对公转账（上传回单，平台确认到账）或在线支付（即时到账） */
 export function ShopDepositPage({
   shop,

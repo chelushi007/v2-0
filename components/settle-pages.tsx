@@ -39,7 +39,6 @@ import {
   billTypes,
   billsFor,
   confirmBillPayment,
-  isOverdue,
   issueInvoice,
   ledgerFor,
   ledgerSummary,
@@ -251,14 +250,15 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
   const columns: Column<Bill>[] = [
     {
       key: "id",
-      label: "结算单号 / 类型",
+      label: "结算单号",
       width: "minmax(170px,1.3fr)",
-      render: (b) => (
-        <span className="flex flex-col gap-0.5">
-          <IdCell id={b.id} />
-          <span className="text-xs text-muted-foreground">{b.type}</span>
-        </span>
-      ),
+      render: (b) => <IdCell id={b.id} />,
+    },
+    {
+      key: "type",
+      label: "结算类型",
+      width: "100px",
+      render: (b) => <span className="text-xs">{b.type}</span>,
     },
     {
       key: "orderKind",
@@ -270,31 +270,13 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
       key: "order",
       label: "关联订单",
       width: "minmax(160px,1.3fr)",
-      render: (b) => (
-        <span className="flex min-w-0 flex-col">
-          <span className="font-mono text-xs">{b.order.id}</span>
-          <span className="truncate text-xs text-muted-foreground">{b.order.goods.name}</span>
-        </span>
-      ),
+      render: (b) => <span className="font-mono text-xs">{b.order.id}</span>,
     },
     {
       key: "party",
       label: ROLE_PARTY_LABEL[role],
       width: "minmax(150px,1.2fr)",
       render: (b) => <PartyCell name={b.party} sub={b.partyRole} />,
-    },
-    {
-      key: "period",
-      label: "周期 / 说明",
-      width: "minmax(150px,1.3fr)",
-      render: (b) => (
-        <span className="flex flex-col text-xs">
-          <span className="truncate">{b.period ?? "—"}</span>
-          {b.due && (
-            <span className={cn("text-muted-foreground", isOverdue(b) && "text-rose-600")}>结算期限 {b.due}</span>
-          )}
-        </span>
-      ),
     },
     {
       key: "dir",
@@ -489,9 +471,15 @@ function LedgerPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) 
     { key: "at", label: "时间", width: "110px", render: (e) => <Stamp value={e.at} /> },
     {
       key: "id",
-      label: "流水号 / 凭证",
-      width: "minmax(170px,1.3fr)",
-      render: (e) => <IdCell id={e.id} sub={e.ref} />,
+      label: "流水号",
+      width: "minmax(150px,1.2fr)",
+      render: (e) => <IdCell id={e.id} />,
+    },
+    {
+      key: "ref",
+      label: "凭证号",
+      width: "minmax(130px,1fr)",
+      render: (e) => <span className="font-mono text-xs">{e.ref ?? "—"}</span>,
     },
     {
       key: "kind",
@@ -532,18 +520,25 @@ function LedgerPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) 
       key: "party",
       label: "对方",
       width: "minmax(150px,1.2fr)",
-      render: (e) => <PartyCell name={e.party} sub={e.method} />,
+      render: (e) => <PartyCell name={e.party} />,
+    },
+    {
+      key: "method",
+      label: "支付方式",
+      width: "90px",
+      render: (e) => <span className="text-xs">{e.method ?? "—"}</span>,
     },
     {
       key: "order",
-      label: "关联订单 / 结算单",
-      width: "minmax(170px,1.3fr)",
-      render: (e) => (
-        <span className="flex min-w-0 flex-col">
-          <span className="font-mono text-xs">{e.order.id}</span>
-          <span className="truncate text-xs text-muted-foreground">{e.billNo ?? `${orderKindLabel(e.order)} · ${e.order.goods.name}`}</span>
-        </span>
-      ),
+      label: "关联订单",
+      width: "minmax(150px,1.2fr)",
+      render: (e) => <span className="font-mono text-xs">{e.order.id}</span>,
+    },
+    {
+      key: "bill",
+      label: "关联结算单",
+      width: "minmax(150px,1.2fr)",
+      render: (e) => <span className="font-mono text-xs">{e.billNo ?? "—"}</span>,
     },
     {
       key: "state",
@@ -645,7 +640,7 @@ function OverviewPage({ role, onGo, onOpenOrder }: Props) {
         ]
       : role === "seller"
         ? [
-            { label: "待收合计", value: fmtMoney(bs.receivable), sub: "自营订单对账单 + 代理结算单", tone: bs.receivable > 0 ? "warn" : undefined },
+            { label: "待收合计", value: fmtMoney(bs.receivable), sub: "自营订��对账单 + 代理结算单", tone: bs.receivable > 0 ? "warn" : undefined },
             { label: "逾期未收", value: `${bs.overdue} 单`, sub: "超过结算期限仍未到账", tone: bs.overdue > 0 ? "warn" : undefined },
             { label: "本月收入", value: fmtMoney(ls.inMonth), sub: "已到账金额", tone: "good" },
             { label: "待我方处理", value: `${bs.mine} 单`, sub: "确认到账、处理异议", tone: bs.mine > 0 ? "warn" : undefined },

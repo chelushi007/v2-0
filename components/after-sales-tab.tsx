@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
 import { nowStamp, withEvent } from "@/components/orders-shared";
+import { useOrderReadOnly } from "@/components/order-read-only";
 import { Card, InfoGrid, INPUT_CLS, TEXTAREA_CLS } from "@/components/sale-page-shared";
 import {
   actorOf,
@@ -70,6 +71,7 @@ export function AfterSalesTab<T extends AnyOrder>({
   const respondent = respondentOf(o);
   const respondentLabel = respondent === "provider" ? "服务商" : "商家";
   const by = actorOf[role];
+  const readOnly = useOrderReadOnly();
   const unit = o.goods.unit;
   const amount = rent ? depositTotal(o as RentOrder) : saleAmount(o as SaleOrder);
 
@@ -99,7 +101,7 @@ export function AfterSalesTab<T extends AnyOrder>({
               ? "租赁订单支持承租方在租赁期内申请全部退租：受理后安排归还，验收完成结清租金并退还押金。"
               : "销售订单支持买方在签收后申请全部退货：受理后寄回货物，验收完成退还货款。"}
           </p>
-          {role === "buyer" ? (
+          {role === "buyer" && !readOnly ? (
             allowed ? (
               <div className="flex flex-col gap-3">
                 <InfoGrid
@@ -162,7 +164,7 @@ export function AfterSalesTab<T extends AnyOrder>({
   }
 
   /* ---------- 已有申请 ---------- */
-  const mine = role === respondent;
+  const mine = !readOnly && role === respondent;
   const active = req.state === "待受理" || req.state === "处理中";
 
   return (
@@ -210,7 +212,7 @@ export function AfterSalesTab<T extends AnyOrder>({
       </Card>
 
       {/* 买/租方：撤销、填写退货物流 */}
-      {role === "buyer" && active && (
+      {role === "buyer" && !readOnly && active && (
         <Card title="我的操作">
           {req.state === "处理中" && !req.returnLogistics && (
             <div className="flex flex-col gap-3">

@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { ActionLink, bizMeta } from "@/components/goods-list";
 import { Select } from "@/components/shop-form-fields";
-import { SaleDetailPage, type SaleDetailTab } from "@/components/sale-order-detail";
-import { RentDetailPage, type RentDetailTab } from "@/components/rent-order-detail";
+import { SaleDetailPage, SALE_TAB_ACTION_IDS, type SaleDetailTab } from "@/components/sale-order-detail";
+import { RentDetailPage, RENT_TAB_ACTION_IDS, type RentDetailTab } from "@/components/rent-order-detail";
 import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
 import { SaleConfirmPaidPage } from "@/components/sale-confirm-paid-page";
 import { invoiceProfileOf } from "@/lib/invoice-profiles";
+import { initiateLabel, initiateNote } from "@/lib/contract-data";
 import { VoucherPreview } from "@/components/payment-voucher";
 import {
   ProviderSettlePage,
@@ -30,7 +31,6 @@ import {
   RentSellerSettlePage,
   RentShipPage,
   RentStatementConfirmPage,
-  RentStatementTag,
   rentShipmentsOf,
 } from "@/components/rent-pages";
 import {
@@ -43,6 +43,7 @@ import {
 import {
   ActionCell,
   ActionDialog,
+  DetailActions,
   DetailModal,
   FilterPanel,
   FilterRow,
@@ -76,9 +77,13 @@ import {
   collectorRole,
   depositStateOf,
   depositTotal,
+  dealGoodsAmount,
+  baseGoodsAmount,
+  providerFeeRate,
   fmtMoney,
   fullyShipped,
   goodsTax,
+  isServiceFeeOrder,
   overdueDays,
   ownsOrder,
   payTermOptions,
@@ -86,12 +91,12 @@ import {
   rentReceivedQty,
   rentShippedQty,
   pendingPayment,
-  providerBaseLabel,
   providerGain,
   providerSettleView,
   rentAmount,
   rentDays,
   rentOrdersData,
+  rentOriginalValue,
   rentStatusMeta,
   rentStatusOrder,
   saleAmount,
@@ -100,8 +105,6 @@ import {
   saleStatusOrder,
   sellerGoodsAmount,
   sellerPayable,
-  taxLabel,
-  taxRatesOf,
   settleAmount,
   type SellerSettlement,
   type Bargain,
@@ -229,10 +232,9 @@ function ProviderShopCell({ shopId }: { shopId?: string }) {
       <span className="truncate text-xs" title={shop.name}>
         {shop.name}
       </span>
-      <span className="text-[11px] text-muted-foreground">
-        {shop.region.city}
-        {shop.status !== "open" ? " · 店铺已停用" : ""}
-      </span>
+      {shop.status !== "open" && (
+        <span className="text-[11px] text-muted-foreground">店铺已停用</span>
+      )}
     </span>
   );
 }
@@ -245,7 +247,14 @@ function counterpart(
   return role === "buyer" ? (o.provider ?? o.seller) : o.buyer;
 }
 
-function SettleCell({ o }: { o: RentOrder | SaleOrder }) {
+/** 履约方式：默认同时显示对账进度；termOnly 时仅显示先款后货 / 货到付款 */
+function SettleCell({
+  o,
+  termOnly,
+}: {
+  o: RentOrder | SaleOrder;
+  termOnly?: boolean;
+}) {
   const statements = o.kind === "sale" ? (o.statements ?? []) : [];
   const confirmed = statements.filter((s) => s.state === "已确认").length;
   const pending = statements.some((s) => s.state === "待确认");
@@ -253,6 +262,7 @@ function SettleCell({ o }: { o: RentOrder | SaleOrder }) {
     statements.length > 0
       ? `${o.reconcile ?? "对账中"} · ${confirmed}/${statements.length} 期${pending ? " 待确认" : ""}`
       : (o.reconcile ?? "—");
+  if (termOnly) return <span className="text-xs">{o.payTerm}</span>;
   return (
     <span className="flex flex-col text-xs">
       <span>{o.payTerm}</span>
@@ -266,44 +276,6 @@ function SettleCell({ o }: { o: RentOrder | SaleOrder }) {
       >
         {reconcileText}
       </span>
-    </span>
-  );
-}
-
-const SIDE_TONE_CLS = {
-  default: "text-muted-foreground",
-  warn: "text-amber-700",
-  good: "text-emerald-700",
-  info: "text-sky-700",
-} as const;
-
-/** 服务商视角：买方侧对账收款 + 商家侧结算，两行展示 */
-function DualSettleCell({ o }: { o: SaleOrder }) {
-  const v = providerSettleView(o);
-  const Row = ({
-    who,
-    side,
-  }: {
-    who: string;
-    side: { label: string; tone: keyof typeof SIDE_TONE_CLS; sub?: string };
-  }) => (
-    <span
-      className="flex items-baseline gap-1.5 whitespace-nowrap"
-      title={[who, side.label, side.sub].filter(Boolean).join(" · ")}
-    >
-      <span className="w-7 shrink-0 text-muted-foreground">{who}</span>
-      <span className={cn("font-medium", SIDE_TONE_CLS[side.tone])}>
-        {side.label}
-      </span>
-      {side.sub && (
-        <span className="truncate text-muted-foreground">{side.sub}</span>
-      )}
-    </span>
-  );
-  return (
-    <span className="flex flex-col gap-0.5 text-xs">
-      <Row who="买方" side={v.buyer} />
-      <Row who="商家" side={v.seller} />
     </span>
   );
 }
@@ -546,7 +518,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
             : addPayment(x, { amount: received, ref: v.ref || undefined, state: "已到账" });
           return withEvent(
             { ...x, status: afterPaid(x), ...payments },
-            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收款 ${fmtMoney(received)}`,
+            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收��� ${fmtMoney(received)}`,
             by,
             v.ref,
           );
@@ -612,175 +584,17 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
     toast: () => "",
   });
 
-  // 议价：承租方出价 → 出租方接受 / 还价 / 拒绝 → 承租方可接受还价或继续出价
+  // 议价：在订单详情「议价记录」中按规格发起 / 处理
   if (s === "negotiating") {
-    const unit = `¥/${o.goods.unit}/天`;
-    const fmtP = (n: number) =>
-      n.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
-    const latestBargain = o.bargains?.[o.bargains.length - 1];
-    // 议价成交后先签合同、缴押金，押金收讫后再进入对账 / 发货
-    const afterNegotiated = (): RentStatus => "toDeposit";
-    const settle = (x: RentOrder, price: number, label: string) =>
-      withEvent(
-        {
-          ...x,
-          status: afterNegotiated(),
-          unitPrice: price,
-          bidPrice: undefined,
-          depositState: "待缴纳" as const,
-          ...addBargain(x, { by, action: "接受", price }),
-        },
-        label,
-        by,
-      );
-
-    if (role === "buyer") {
-      if (latestBargain?.action === "还价")
-        list.push({
-          id: "acceptCounter",
-          group: "议价",
-          label: "接受还价",
-          tone: "primary",
-          confirmLabel: "确认按还价成交",
-          apply: (x) =>
-            settle(
-              x,
-              x.unitPrice,
-              `承租方接受还价，按 ${fmtP(x.unitPrice)} ${unit} 成交`,
-            ),
-          toast: () => "已成交",
-        });
-      list.push({
-        id: "bid",
-        group: "议价",
-        label: latestBargain?.action === "还价" ? "继续出价" : "修改出价",
-        fields: [
-          {
-            key: "price",
-            label: `出价（${unit}）`,
-            type: "number",
-            prefix: "¥",
-            required: true,
-            initial: String(o.bidPrice ?? o.unitPrice),
-          },
-          { key: "note", label: "说明", placeholder: "将同步给出租方" },
-        ],
-        apply: (x, v) => {
-          const price = Number(v.price) || x.bidPrice || x.unitPrice;
-          return withEvent(
-            {
-              ...x,
-              bidPrice: price,
-              ...addBargain(x, { by, action: "出价", price, note: v.note || undefined }),
-            },
-            `承租方出价 ${fmtP(price)} ${unit}`,
-            by,
-            v.note,
-          );
-        },
-        toast: () => "出价已发送",
-      });
-    } else {
-      const bid = o.bidPrice ?? o.unitPrice;
-      list.push({
-        id: "negotiate",
-        group: "议价",
-        label: "处理议价",
-        title: "处理承租方议价",
-        tone: "primary",
-        fields: [
-          {
-            key: "decision",
-            label: "处理方式",
-            type: "choice",
-            required: true,
-            initial: "accept",
-            options: [
-              {
-                value: "accept",
-                label: "接受出价",
-                description: `按 ¥${fmtP(bid)}/${o.goods.unit}/天 成交`,
-              },
-              { value: "counter", label: "还价", description: "向承租方提出新日租金" },
-              {
-                value: "reject",
-                label: "拒绝议价",
-                description: "关闭订单并告知原因",
-                tone: "danger",
-              },
-            ],
-          },
-          {
-            key: "price",
-            label: `还价（${unit}）`,
-            type: "number",
-            prefix: "¥",
-            required: true,
-            initial: String(o.unitPrice),
-            visibleWhen: (v) => v.decision === "counter",
-          },
-          {
-            key: "note",
-            label: "说明",
-            placeholder: "将同步给承租方",
-            visibleWhen: (v) => v.decision === "counter",
-          },
-          {
-            key: "reason",
-            label: "拒绝原因",
-            required: true,
-            placeholder: "将同步给承租方",
-            visibleWhen: (v) => v.decision === "reject",
-          },
-        ],
-        confirmLabel: (v) =>
-          v.decision === "accept"
-            ? "确认成交"
-            : v.decision === "counter"
-              ? "发送还价"
-              : "确认拒绝",
-        confirmTone: (v) => (v.decision === "reject" ? "danger" : "primary"),
-        apply: (x, v) => {
-          const price = x.bidPrice ?? x.unitPrice;
-          if (v.decision === "counter") {
-            const counter = Number(v.price) || x.unitPrice;
-            return withEvent(
-              {
-                ...x,
-                unitPrice: counter,
-                ...addBargain(x, {
-                  by,
-                  action: "还价",
-                  price: counter,
-                  note: v.note || undefined,
-                }),
-              },
-              `${by}还价 ${fmtP(counter)} ${unit}`,
-              by,
-              v.note,
-            );
-          }
-          if (v.decision === "reject")
-            return withEvent(
-              {
-                ...x,
-                status: "cancelled",
-                ...addBargain(x, { by, action: "拒绝", price, note: v.reason }),
-              },
-              `${by}拒绝议价`,
-              by,
-              v.reason,
-            );
-          return settle(x, price, `${by}接受出价���按 ${fmtP(price)} ${unit} 成交`);
-        },
-        toast: (_x, v) =>
-          v.decision === "accept"
-            ? "已成交"
-            : v.decision === "counter"
-              ? "还价已发送"
-              : "已拒绝议价",
-      });
-    }
+    list.push({
+      id: "bargain",
+      group: "议价",
+      label: role === "buyer" ? "议价" : "处理议价",
+      tone: "primary",
+      instant: true,
+      apply: (x) => x,
+      toast: () => "",
+    });
     return list;
   }
 
@@ -823,7 +637,7 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
         ),
       );
     if (role === "buyer") {
-      if (latest?.state === "待确认") list.push(page("reconcile", "确��对账", "对账"));
+      if (latest?.state === "待确认") list.push(page("reconcile", "确认对账", "对账"));
       if (s === "toReconcile" && !latest)
         list.push(page("payDirect", "直接付款", "支付"));
     }
@@ -958,7 +772,7 @@ function rentActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[] {
     if (req && afterSaleOpen) {
       if (req.state === "处理中" && !req.returnLogistics)
         list.push(afterSaleEntry("afterSaleReturn", "填写归还物流", true));
-      else list.push(afterSaleEntry("afterSaleView", "��看售后"));
+      else list.push(afterSaleEntry("afterSaleView", "查看售后"));
     }
   }
   if (role === respondent && req && afterSaleOpen) {
@@ -1176,23 +990,51 @@ function RentOrders({
     ],
   };
 
+  /** 列表与详情页共用的操作分发：打开页面 / 直达页签 / 弹窗 */
+  const dispatch = (o: RentOrder, a: ActionDef<RentOrder>) => {
+    if (a.id.startsWith("afterSale")) {
+      setDetailTab("售后管理");
+      return setDetailId(o.id);
+    }
+    if (a.id === "bargain") {
+      setDetailTab("议价记录");
+      return setDetailId(o.id);
+    }
+    if (RENT_PAGE_KINDS.includes(a.id as RentPageKind))
+      return setPage({ id: o.id, kind: a.id as RentPageKind });
+    trigger(o, a);
+  };
+
+  const dialogNode = dialog && dialogRow && (
+    <ActionDialog
+      key={dialog.action.id + dialogRow.id}
+      action={dialog.action}
+      summary={
+        <Summary>
+          <span className="font-mono text-xs text-muted-foreground">{dialogRow.id}</span> ·{" "}
+          {dialogRow.goods.name} · {dialogRow.quantity.toLocaleString()} {dialogRow.goods.unit}
+        </Summary>
+      }
+      onClose={() => setDialog(null)}
+      onConfirm={(v) => run(dialogRow, dialog.action, v)}
+    />
+  );
+
   const cols: Column<RentOrder>[] = [
     {
       key: "id",
       label: "订单号",
       width: "132px",
-      render: (o) => <IdCell id={o.id} sub={o.contractNo} />,
+      render: (o) => <IdCell id={o.id} />,
     },
     {
       key: "goods",
-      label: "租赁商品",
-      width: "minmax(180px,1.3fr)",
+      label: "商品名称",
+      width: "minmax(170px,1.3fr)",
       render: (o) => (
         <GoodsCell
           name={o.goods.name}
-          spec={o.goods.spec}
-          qty={o.quantity}
-          unit={o.goods.unit}
+          extraCount={o.lines && o.lines.length > 1 ? o.lines.length - 1 : 0}
         />
       ),
     },
@@ -1201,13 +1043,7 @@ function RentOrders({
       label: "承租方",
       width: "minmax(150px,1fr)",
       roles: ["seller"],
-      render: (o) => (
-        <PartyCell
-          name={o.buyer}
-          sub={o.provider ? `代理：${o.provider}` : "自营"}
-          subTone={o.provider ? "primary" : "muted"}
-        />
-      ),
+      render: (o) => <PartyCell name={o.buyer} />,
     },
     {
       key: "lessor",
@@ -1244,25 +1080,57 @@ function RentOrders({
     },
     {
       key: "price",
-      label: "租金 / 押金",
-      width: "128px",
-      roles: ["seller", "buyer"],
+      label: "总租金",
+      width: "112px",
+      align: "right",
       render: (o) => (
         <MoneyCell
-          main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}/${o.goods.unit}/天`}
-          sub={`押金 ¥ ${o.deposit.toLocaleString()}/${o.goods.unit}`}
+          main={fmtMoney(rentAmount(o))}
+          sub={o.deduction ? `扣损耗 ${fmtMoney(o.deduction)}` : undefined}
         />
       ),
     },
     {
-      key: "spread",
-      label: "对外 / 底价·费率",
-      width: "128px",
+      key: "deposit",
+      label: "押金",
+      width: "100px",
+      align: "right",
+      roles: ["seller", "buyer"],
+      render: (o) => <MoneyCell main={fmtMoney(depositTotal(o))} />,
+    },
+    {
+      key: "originalValue",
+      label: "原值",
+      width: "110px",
+      align: "right",
+      render: (o) => <MoneyCell main={fmtMoney(rentOriginalValue(o))} />,
+    },
+    {
+      key: "dealPrice",
+      label: "成交价",
+      width: "112px",
+      align: "right",
+      roles: ["provider"],
+      render: (o) => <MoneyCell main={fmtMoney(dealGoodsAmount(o))} />,
+    },
+    {
+      key: "basePrice",
+      label: "底价",
+      width: "112px",
+      align: "right",
+      roles: ["provider"],
+      render: (o) => <MoneyCell main={fmtMoney(baseGoodsAmount(o))} />,
+    },
+    {
+      key: "serviceFeeRate",
+      label: "服务费率",
+      width: "84px",
+      align: "right",
       roles: ["provider"],
       render: (o) => (
         <MoneyCell
-          main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}/${o.goods.unit}/天`}
-          sub={providerBaseLabel(o, (n) => `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}`)}
+          main={`${providerFeeRate(o)}%`}
+          sub={isServiceFeeOrder(o) ? "服务费" : "加价"}
         />
       ),
     },
@@ -1289,82 +1157,17 @@ function RentOrders({
     },
     {
       key: "amount",
-      label:
-        role === "seller"
-          ? "应收租金"
-          : role === "buyer"
-            ? "应付租金"
-            : "服务收益",
+      label: "服务收益",
       width: "112px",
       align: "right",
-      render: (o) =>
-        role === "provider" ? (
-          <MoneyCell
-            main={fmtMoney(providerGain(o))}
-            sub={`订单 ${fmtMoney(rentAmount(o))}`}
-            tone="good"
-          />
-        ) : (
-          <MoneyCell
-            main={fmtMoney(rentAmount(o))}
-            sub={
-              o.deduction
-                ? `扣损耗 ${fmtMoney(o.deduction)}`
-                : `押金 ${fmtMoney(depositTotal(o))}`
-            }
-          />
-        ),
+      roles: ["provider"],
+      render: (o) => <MoneyCell main={fmtMoney(providerGain(o))} tone="good" />,
     },
     {
       key: "settle",
       label: "履约方式",
       width: "84px",
-      render: (o) => <SettleCell o={o} />,
-    },
-    {
-      key: "progress",
-      label: "合同 / 对账 / 付款",
-      width: "150px",
-      render: (o) => {
-        const latest = o.statements?.[o.statements.length - 1];
-        const pending = pendingPayment(o);
-        const paid = (o.payments ?? []).filter((p) => p.state === "已到账").length;
-        return (
-          <span className="flex flex-col gap-0.5 text-xs">
-            <span
-              className={cn(
-                o.contractState === "已签署"
-                  ? "text-muted-foreground"
-                  : o.contractState === "待签署"
-                    ? "text-amber-700"
-                    : "text-red-600",
-              )}
-            >
-              {o.contractState
-                ? `合同${o.contractState}`
-                : o.status === "cancelled"
-                  ? "合同 —"
-                  : "待发起合同"}
-            </span>
-            <span className="flex items-center gap-1 text-muted-foreground">
-              {latest ? (
-                <>
-                  第 {latest.seq} 期 <RentStatementTag state={latest.state} />
-                </>
-              ) : (
-                (o.reconcile ?? "未对账")
-              )}
-            </span>
-            <span className={cn(pending ? "text-amber-700" : "text-muted-foreground")}>
-              {pending
-                ? `付款待确认 ${fmtMoney(pending.amount)}`
-                : paid
-                  ? `已收款 ${paid} 笔`
-                  : "未付款"}
-            </span>
-          </span>
-        );
-      },
+      render: (o) => <SettleCell o={o} termOnly />,
     },
     {
       key: "status",
@@ -1389,15 +1192,7 @@ function RentOrders({
       render: (o) => (
         <ActionCell
           actions={rentActions(o, role)}
-          onAction={(a) => {
-            if (a.id.startsWith("afterSale")) {
-              setDetailTab("售后管理");
-              return setDetailId(o.id);
-            }
-            if (RENT_PAGE_KINDS.includes(a.id as RentPageKind))
-              return setPage({ id: o.id, kind: a.id as RentPageKind });
-            trigger(o, a);
-          }}
+          onAction={(a) => dispatch(o, a)}
           extra={
             <ActionLink
               onClick={() => {
@@ -1413,7 +1208,7 @@ function RentOrders({
     },
   ];
 
-  if (detailRow)
+  if (detailRow && !page)
     return (
       <>
         <RentDetailPage
@@ -1423,7 +1218,16 @@ function RentOrders({
           initialTab={detailTab}
           onBack={() => setDetailId(null)}
           onChange={commit}
+          actionDefs={rentActions(detailRow, role)}
+          onAction={(a) => dispatch(detailRow, a)}
+          actions={
+            <DetailActions
+              actions={rentActions(detailRow, role).filter((a) => !RENT_TAB_ACTION_IDS.has(a.id))}
+              onAction={(a) => dispatch(detailRow, a)}
+            />
+          }
         />
+        {dialogNode}
         <Toast message={toast} />
       </>
     );
@@ -1460,11 +1264,11 @@ function RentOrders({
                   reconcile:
                     pageRow.payTerm === "先款后货" ? ("待对账" as const) : pageRow.reconcile,
                 },
-                `承租方在线缴纳押金（${v.channel ?? "在线支付"}）${fmtMoney(v.amount)}，自动确认到账，订单转${next}`,
+                `承租方在线缴纳押金 ${fmtMoney(v.amount)}，自动确认到账，订单转${next}`,
                 by,
                 [v.payer, v.note].filter(Boolean).join(" · ") || undefined,
               ),
-              "押金缴纳成功，已自动确认到账",
+              "押金缴��成功，已自动确认到账",
             );
             close();
           }}
@@ -1612,6 +1416,8 @@ function RentOrders({
               no: v.no,
               seq: v.seq,
               mode: v.mode,
+              freightType: v.freightType,
+              freightAmount: v.freightAmount,
               company: v.company,
               logisticsNo: v.logisticsNo,
               shippedAt: v.shippedAt,
@@ -1701,11 +1507,9 @@ function RentOrders({
                   contractSign: v.mode,
                   contractState: "待签署" as const,
                 },
-                online
-                  ? `${by}发起线上租赁合同，待 ${v.signer} 电子签署`
-                  : `${by}登记线下签署的租赁合同，待承租方确认`,
+                initiateLabel(v, "租赁合同", by, "承租方"),
                 by,
-                `${v.no} · ${v.template}${online ? "" : ` · 签署日期 ${v.signedAt} · ${v.file}`}${v.note ? ` · ${v.note}` : ""}`,
+                initiateNote(v),
               ),
               online ? "线上合同已发起，等待承租方签署" : "线下合同已登记，等待承租方确认",
             );
@@ -1784,6 +1588,7 @@ function RentOrders({
               {
                 ...pageRow,
                 statementAmount: d.amount,
+                statementCycle: d.cycle,
                 reconcile: pageRow.reconcile ?? "待对账",
                 statements: redo
                   ? [...history.slice(0, -1), statement]
@@ -1863,7 +1668,7 @@ function RentOrders({
                 reconcile: direct ? "免对账" : pageRow.reconcile,
                 payments: [...(pageRow.payments ?? []), payment],
               },
-              `承租方${online ? `在线支付（${v.channel}）` : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}${online ? "" : "，等待出租方确认到账"}`,
+              `承租方${online ? "在线支付" : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}${online ? "" : "，等待出租方确认到账"}`,
               by,
               [v.payer, v.ref, v.note].filter(Boolean).join(" · ") || undefined,
             );
@@ -2002,23 +1807,7 @@ function RentOrders({
         />
       </div>
 
-      {dialog && dialogRow && (
-        <ActionDialog
-          key={dialog.action.id + dialogRow.id}
-          action={dialog.action}
-          summary={
-            <Summary>
-              <span className="font-mono text-xs text-muted-foreground">
-                {dialogRow.id}
-              </span>{" "}
-              · {dialogRow.goods.name} · {dialogRow.quantity.toLocaleString()}{" "}
-              {dialogRow.goods.unit}
-            </Summary>
-          }
-          onClose={() => setDialog(null)}
-          onConfirm={(v) => run(dialogRow, dialog.action, v)}
-        />
-      )}
+      {dialogNode}
       <Toast message={toast} />
     </div>
   );
@@ -2050,138 +1839,15 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     ((s === "toReconcile" || s === "unpaid") && o.payTerm === "先款后货");
 
   if (s === "negotiating") {
-    if (role === "buyer")
-      list.push({
-        id: "bid",
-        group: "合同",
-        label: "修改出价",
-        fields: [
-          {
-            key: "price",
-            label: `出价（¥/${o.goods.unit}）`,
-            type: "number",
-            prefix: "¥",
-            required: true,
-            initial: String(o.bidPrice ?? o.unitPrice),
-          },
-        ],
-        apply: (x, v) =>
-          withEvent(
-            { ...x, bidPrice: Number(v.price) || x.bidPrice },
-            `买方出价 ¥${v.price}/${x.goods.unit}`,
-            by,
-          ),
-        toast: () => "出价已更新",
-      });
-    else {
-      const bid = o.bidPrice ?? o.unitPrice;
-      const unit = o.goods.unit;
-      list.push({
-        id: "negotiate",
-        group: "合同",
-        label: "处理议价",
-        title: "处理买方议价",
-        tone: "primary",
-        fields: [
-          {
-            key: "decision",
-            label: "处理方式",
-            type: "choice",
-            required: true,
-            initial: "accept",
-            options: [
-              {
-                value: "accept",
-                label: "接受出价",
-                description: `按 ¥${bid.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}/${unit} 成交`,
-              },
-              {
-                value: "counter",
-                label: "还价",
-                description: "向买方提出新单价",
-              },
-              {
-                value: "reject",
-                label: "拒绝议价",
-                description: "关闭订单并告知原因",
-                tone: "danger",
-              },
-            ],
-          },
-          {
-            key: "price",
-            label: `还价单价（¥/${unit}）`,
-            type: "number",
-            prefix: "¥",
-            required: true,
-            initial: String(o.unitPrice),
-            visibleWhen: (v) => v.decision === "counter",
-          },
-          {
-            key: "reason",
-            label: "拒绝原因",
-            required: true,
-            placeholder: "将同步给买方",
-            visibleWhen: (v) => v.decision === "reject",
-          },
-        ],
-        confirmLabel: (v) =>
-          v.decision === "accept"
-            ? "确认成交"
-            : v.decision === "counter"
-              ? "发送还价"
-              : "确认拒绝",
-        confirmTone: (v) => (v.decision === "reject" ? "danger" : "primary"),
-        apply: (x, v) => {
-          const price = x.bidPrice ?? x.unitPrice;
-          if (v.decision === "counter") {
-            const counter = Number(v.price) || x.unitPrice;
-            return withEvent(
-              {
-                ...x,
-                unitPrice: counter,
-                ...addBargain(x, { by, action: "还价", price: counter }),
-              },
-              `${by}还价 ¥${v.price}/${x.goods.unit}`,
-              by,
-            );
-          }
-          if (v.decision === "reject")
-            return withEvent(
-              {
-                ...x,
-                status: "cancelled",
-                ...addBargain(x, {
-                  by,
-                  action: "拒绝",
-                  price,
-                  note: v.reason,
-                }),
-              },
-              `${by}拒绝议价`,
-              by,
-              v.reason,
-            );
-          return withEvent(
-            {
-              ...x,
-              status: afterNegotiated(x),
-              unitPrice: price,
-              reconcile: x.payTerm === "先款后货" ? "待对账" : x.reconcile,
-              ...addBargain(x, { by, action: "接受", price }),
-            },
-            `${by}接受出价，按 ¥${price}/${x.goods.unit} 成交`,
-            by,
-          );
-        },
-        toast: (_x, v) =>
-          v.decision === "accept"
-            ? "已成交"
-            : v.decision === "counter"
-              ? "还价已发送"
-              : "已拒绝议价",
-      });
-    }
+    list.push({
+      id: "bargain",
+      group: "议价",
+      label: role === "buyer" ? "议价" : "处理议价",
+      tone: "primary",
+      instant: true,
+      apply: (x) => x,
+      toast: () => "",
+    });
   }
 
   if (s !== "negotiating" && s !== "cancelled") {
@@ -2212,7 +1878,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     ),
   );
 
-  // 售后（��部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
+  // 售后（全部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
   // 具体操作在订单详情「售后管理」页签内完成，此处仅声明入口
   const afterSaleEntry = (id: string, label: string, primary = false): ActionDef<SaleOrder> => ({
     id,
@@ -2551,25 +2217,66 @@ function SaleOrders({
     ],
   };
 
+  /** 列表与详情页共用的操作分发：打开页面 / 直达页签 / 弹窗 */
+  const dispatch = (o: SaleOrder, a: ActionDef<SaleOrder>) => {
+    if (a.id.startsWith("afterSale")) {
+      setDetailTab("售后管理");
+      return setDetailId(o.id);
+    }
+    if (a.id === "bargain") {
+      setDetailTab("议价记录");
+      return setDetailId(o.id);
+    }
+    if (a.id === "contract") return setContractId(o.id);
+    if (a.id === "statement" && role !== "buyer") return setReconcileId(o.id);
+    if (a.id === "ship" && role === "seller") return setShipId(o.id);
+    if (a.id === "confirmPaid" && role === "seller") return setConfirmPaidId(o.id);
+    if (role === "provider" && a.id === "sellerConfirm")
+      return setProviderPage({ id: o.id, mode: "confirm" });
+    if (role === "provider" && a.id === "sellerPay")
+      return setProviderPage({ id: o.id, mode: "pay" });
+    if (
+      role === "buyer" &&
+      (a.id === "sign" ||
+        a.id === "receive" ||
+        a.id === "reconcile" ||
+        a.id === "pay" ||
+        a.id === "payDirect")
+    )
+      return setBuyerPage({ id: o.id, kind: a.id });
+    trigger(o, a);
+  };
+
+  const dialogNode = dialog && dialogRow && (
+    <ActionDialog
+      key={dialog.action.id + dialogRow.id}
+      action={dialog.action}
+      summary={
+        <Summary>
+          <span className="font-mono text-xs text-muted-foreground">{dialogRow.id}</span> ·{" "}
+          {dialogRow.goods.name} · {dialogRow.quantity.toLocaleString()} {dialogRow.goods.unit} ·{" "}
+          {fmtMoney(saleAmount(dialogRow))}
+        </Summary>
+      }
+      onClose={() => setDialog(null)}
+      onConfirm={(v) => run(dialogRow, dialog.action, v)}
+    />
+  );
+
   const cols: Column<SaleOrder>[] = [
     {
       key: "id",
       label: "订单号",
       width: "132px",
-      render: (o) => <IdCell id={o.id} sub={o.contractNo} />,
+      render: (o) => <IdCell id={o.id} />,
     },
     {
       key: "goods",
-      label: "商品 / 上架单",
-      width: "minmax(200px,1.4fr)",
+      label: "商品名称",
+      width: "minmax(180px,1.4fr)",
       render: (o) => (
         <GoodsCell
           name={o.goods.name}
-          spec={o.goods.spec}
-          qty={o.quantity}
-          unit={o.goods.unit}
-          code={o.goods.code}
-          listingNo={o.goods.listingNo}
           extraCount={o.lines && o.lines.length > 1 ? o.lines.length - 1 : 0}
         />
       ),
@@ -2579,20 +2286,7 @@ function SaleOrders({
       label: "买方",
       width: "minmax(150px,1fr)",
       roles: ["seller"],
-      render: (o) => (
-        <PartyCell
-          name={o.buyer}
-          sub={o.provider ? `代理：${o.provider}` : "自营"}
-          subTone={o.provider ? "primary" : "muted"}
-        />
-      ),
-    },
-    {
-      key: "shop",
-      label: "所属店铺",
-      width: "minmax(130px,1fr)",
-      roles: ["seller"],
-      render: (o) => <PartyCell name={o.shop} />,
+      render: (o) => <PartyCell name={o.buyer} />,
     },
     {
       key: "sellerParty",
@@ -2628,49 +2322,51 @@ function SaleOrders({
       render: (o) => <PartyCell name={o.buyer} />,
     },
     {
-      key: "price",
-      label: "成交价 / 底价·费率",
-      width: "120px",
+      key: "dealPrice",
+      label: "成交价",
+      width: "112px",
+      align: "right",
+      roles: ["provider"],
+      render: (o) => <MoneyCell main={fmtMoney(dealGoodsAmount(o))} />,
+    },
+    {
+      key: "basePrice",
+      label: "底价",
+      width: "112px",
+      align: "right",
+      roles: ["provider"],
+      render: (o) => <MoneyCell main={fmtMoney(baseGoodsAmount(o))} />,
+    },
+    {
+      key: "serviceFeeRate",
+      label: "服务费率",
+      width: "84px",
+      align: "right",
       roles: ["provider"],
       render: (o) => (
         <MoneyCell
-          main={`¥ ${o.unitPrice.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}/${o.goods.unit}`}
-          sub={providerBaseLabel(o, (n) => `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`)}
+          main={`${providerFeeRate(o)}%`}
+          sub={isServiceFeeOrder(o) ? "服务费" : "加价"}
         />
       ),
     },
     {
       key: "amount",
       label: role === "provider" ? "服务收益" : "订单金额",
-      width: "150px",
+      width: "112px",
       align: "right",
       render: (o) =>
         role === "provider" ? (
-          <MoneyCell
-            main={fmtMoney(providerGain(o))}
-            sub={`订单 ${fmtMoney(saleAmount(o))}`}
-            tone="good"
-          />
+          <MoneyCell main={fmtMoney(providerGain(o))} tone="good" />
         ) : (
-          <MoneyCell
-            main={fmtMoney(saleAmount(o))}
-            sub={[
-              taxRatesOf(o).map(taxLabel).join(" / "),
-              o.freight ? `运费 ${fmtMoney(o.freight)}` : "免运费",
-            ].join(" · ")}
-          />
+          <MoneyCell main={fmtMoney(saleAmount(o))} />
         ),
     },
     {
       key: "settle",
-      label: role === "provider" ? "买方对账 / 商家结算" : "履约 / 对账",
-      width: role === "provider" ? "150px" : "96px",
-      render: (o) =>
-        role === "provider" ? (
-          <DualSettleCell o={o} />
-        ) : (
-          <SettleCell o={o} />
-        ),
+      label: "履约方式",
+      width: "84px",
+      render: (o) => <SettleCell o={o} termOnly />,
     },
     {
       key: "status",
@@ -2695,32 +2391,7 @@ function SaleOrders({
       render: (o) => (
         <ActionCell
           actions={saleActions(o, role)}
-          onAction={(a) => {
-            if (a.id.startsWith("afterSale")) {
-              setDetailTab("售后管理");
-              return setDetailId(o.id);
-            }
-            if (a.id === "contract") return setContractId(o.id);
-            if (a.id === "statement" && role !== "buyer")
-              return setReconcileId(o.id);
-            if (a.id === "ship" && role === "seller") return setShipId(o.id);
-            if (a.id === "confirmPaid" && role === "seller")
-              return setConfirmPaidId(o.id);
-            if (role === "provider" && a.id === "sellerConfirm")
-                  return setProviderPage({ id: o.id, mode: "confirm" });
-            if (role === "provider" && a.id === "sellerPay")
-              return setProviderPage({ id: o.id, mode: "pay" });
-            if (
-              role === "buyer" &&
-              (a.id === "sign" ||
-                a.id === "receive" ||
-                a.id === "reconcile" ||
-                a.id === "pay" ||
-                a.id === "payDirect")
-            )
-              return setBuyerPage({ id: o.id, kind: a.id });
-            trigger(o, a);
-          }}
+          onAction={(a) => dispatch(o, a)}
           extra={
             <ActionLink
               onClick={() => {
@@ -2736,7 +2407,15 @@ function SaleOrders({
     },
   ];
 
-  if (detailRow)
+  const subPageOpen =
+    Boolean(providerPage && providerRow) ||
+    Boolean(buyerPage && buyerRow) ||
+    Boolean(reconcileRow) ||
+    Boolean(confirmPaidRow) ||
+    Boolean(shipRow) ||
+    Boolean(contractRow);
+
+  if (detailRow && !subPageOpen)
     return (
       <>
         <SaleDetailPage
@@ -2746,7 +2425,16 @@ function SaleOrders({
           initialTab={detailTab}
           onBack={() => setDetailId(null)}
           onChange={commit}
+          actionDefs={saleActions(detailRow, role)}
+          onAction={(a) => dispatch(detailRow, a)}
+          actions={
+            <DetailActions
+              actions={saleActions(detailRow, role).filter((a) => !SALE_TAB_ACTION_IDS.has(a.id))}
+              onAction={(a) => dispatch(detailRow, a)}
+            />
+          }
         />
+        {dialogNode}
         <Toast message={toast} />
       </>
     );
@@ -2971,7 +2659,7 @@ function SaleOrders({
                 reconcile: direct ? "免对账" : buyerRow.reconcile,
                 payments: [...(buyerRow.payments ?? []), payment],
               },
-              `买方${online ? `在线支付（${v.channel}）` : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}`,
+              `买方${online ? "在线支付" : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}`,
               by,
               [v.ref, v.note].filter(Boolean).join(" · ") || undefined,
             );
@@ -3100,6 +2788,8 @@ function SaleOrders({
               no: v.no,
               seq,
               mode: v.mode,
+              freightType: v.freightType,
+              freightAmount: v.freightAmount,
               company: v.company,
               logisticsNo: v.logisticsNo,
               shippedAt: v.shippedAt,
@@ -3157,11 +2847,9 @@ function SaleOrders({
                 contractSign: v.mode,
                 contractState: "待签署" as const,
               },
-              online
-                ? `商家发起线上合同，待 ${v.signer} 电子签署`
-                : "商家登记线下签署合同，上传盖章扫描件，待买方确认",
+              initiateLabel(v, "合同", "商家", "买方"),
               by,
-              `${v.no} · ${v.template}${online ? "" : ` · 签署日期 ${v.signedAt} · ${v.file}`}`,
+              initiateNote(v),
             );
             commit(
               next,
@@ -3253,23 +2941,7 @@ function SaleOrders({
         />
       </div>
 
-      {dialog && dialogRow && (
-        <ActionDialog
-          key={dialog.action.id + dialogRow.id}
-          action={dialog.action}
-          summary={
-            <Summary>
-              <span className="font-mono text-xs text-muted-foreground">
-                {dialogRow.id}
-              </span>{" "}
-              · {dialogRow.goods.name} · {dialogRow.quantity.toLocaleString()}{" "}
-              {dialogRow.goods.unit} · {fmtMoney(saleAmount(dialogRow))}
-            </Summary>
-          }
-          onClose={() => setDialog(null)}
-          onConfirm={(v) => run(dialogRow, dialog.action, v)}
-        />
-      )}
+      {dialogNode}
       <Toast message={toast} />
     </div>
   );

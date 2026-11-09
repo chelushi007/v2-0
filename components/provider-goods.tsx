@@ -1,10 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronRight,
   Search,
   Store,
 } from "lucide-react";
@@ -50,6 +49,7 @@ import {
 import {
   DEFAULT_LISTING_RULES,
   ListingRulesSections,
+  listingRulesDetail,
   listingRulesOk,
   type ListingRules,
 } from "@/components/goods-publish";
@@ -92,6 +92,8 @@ type ProviderListing = {
   quantity: number;
   used: number;
   listedAt: string;
+  /** 上架单共用的区域禁售与运费规则；历史记录缺省时沿用委托方商品设置 */
+  rules?: ListingRules;
 };
 
 function nowStamp() {
@@ -135,8 +137,10 @@ type EntrustedGoods = {
   markupLimit?: number;
   /** 允许收取服务费时的服务费率（%） */
   serviceFeeRate?: number;
-  /** 受理时选定的收益方式；未受理时为空 */
+  /** 受理时选定的收益方式（主方式，上架单默认沿用）；未受理时为空 */
   feeMode?: EntrustFeeMode;
+  /** 受理时勾选的全部收益方式；上架时可在其中选择 */
+  acceptedFeeModes?: EntrustFeeMode[];
   status: EntrustStatus;
   statusNote?: string;
   listings: ProviderListing[];
@@ -174,6 +178,7 @@ function rowsFromRecord(r: EntrustRecord): EntrustedGoods[] {
       markupLimit: r.markupLimit,
       serviceFeeRate: r.serviceFeeRate,
       feeMode: r.acceptedFeeMode,
+      acceptedFeeModes: r.acceptedFeeModes,
       status: r.status,
       statusNote: r.statusNote,
       listings: [],
@@ -206,6 +211,7 @@ function mergeRows(local: EntrustedGoods[], records: EntrustRecord[]) {
       markupLimit: d.markupLimit,
       serviceFeeRate: d.serviceFeeRate,
       feeMode: d.feeMode ?? l.feeMode,
+      acceptedFeeModes: d.acceptedFeeModes ?? l.acceptedFeeModes,
       status: keepLocal ? l.status : d.status,
       statusNote: keepLocal ? l.statusNote : d.statusNote,
       acceptedAt: d.acceptedAt ?? l.acceptedAt,
@@ -258,6 +264,8 @@ const seed: EntrustedGoods[] = [
     quantity: 120,
     basePrice: 10,
     deposit: 3000,
+    originalValue: 10000,
+    depositRatio: 30,
     entrustedAt: "2024-09-18",
     acceptedAt: "2024-09-19 09:40",
     status: "listed",
@@ -302,6 +310,8 @@ const seed: EntrustedGoods[] = [
     quantity: 80,
     basePrice: 10,
     deposit: 3000,
+    originalValue: 10000,
+    depositRatio: 30,
     entrustedAt: "2024-09-18",
     acceptedAt: "2024-09-19 09:40",
     status: "listed",
@@ -346,6 +356,8 @@ const seed: EntrustedGoods[] = [
     quantity: 30,
     basePrice: 10,
     deposit: 3000,
+    originalValue: 10000,
+    depositRatio: 30,
     entrustedAt: "2024-09-18",
     acceptedAt: "2024-09-19 09:40",
     status: "accepted",
@@ -455,6 +467,8 @@ const seed: EntrustedGoods[] = [
     quantity: 20000,
     basePrice: 0.02,
     deposit: 25,
+    originalValue: 125,
+    depositRatio: 20,
     entrustedAt: "2024-10-24",
     acceptedAt: "2024-10-25 09:05",
     status: "accepted",
@@ -529,7 +543,7 @@ const seed: EntrustedGoods[] = [
     serviceFeeRate: 10,
     code: "G2024050301",
     name: "打包箱式活动房",
-    spec: "含门窗 / 不含电",
+    spec: "含门��� / 不含电",
     subCategory: "房屋建筑类",
     unit: "个",
     seller: "南京鼎立集成房屋有限公司",
@@ -537,6 +551,8 @@ const seed: EntrustedGoods[] = [
     quantity: 30,
     basePrice: 30,
     deposit: 5000,
+    originalValue: 16667,
+    depositRatio: 30,
     entrustedAt: "2024-07-15",
     status: "returned",
     statusNote: "商家底价高于市场价，暂无法代理",
@@ -655,10 +671,31 @@ function unitServiceFee(g: EntrustedGoods) {
 /** 收益方式约定 / 已选方式的简短说明 */
 function feeModeText(g: EntrustedGoods) {
   if (!g.feeMode) return `${feeTermsText(g)}（受理时选择）`;
-  return g.feeMode === "markup"
-    ? `加价销售 · 加价上限 ${g.markupLimit ?? 0}%`
-    : `按原价上架 · 服务费率 ${g.serviceFeeRate ?? 0}%`;
+  return acceptedModesOf(g)
+    .map((m) =>
+      m === "markup"
+        ? `加价销售 · 加价上限 ${g.markupLimit ?? 0}%`
+        : `按原价上架 · 服务费率 ${g.serviceFeeRate ?? 0}%`,
+    )
+    .join("；");
 }
+
+/** 受理时勾选的收益方式；老数据只有单一 feeMode 时退化为单项 */
+function acceptedModesOf(g: EntrustedGoods): EntrustFeeMode[] {
+  if (g.acceptedFeeModes && g.acceptedFeeModes.length > 0) return g.acceptedFeeModes;
+  return g.feeMode ? [g.feeMode] : [];
+}
+
+const FEE_MODE_OPTION: Record<EntrustFeeMode, (g: EntrustedGoods) => { title: string; desc: string }> = {
+  markup: (g) => ({
+    title: "加价销售",
+    desc: `加价不超过委托价的 ${g.markupLimit ?? 0}%，差价为服务收益`,
+  }),
+  serviceFee: (g) => ({
+    title: "按原价上架、收取服务费",
+    desc: `按委托价原价上架，按成交额 × ${g.serviceFeeRate ?? 0}% 收取服务费`,
+  }),
+};
 
 /** 收益方式标签 */
 function FeeModeTag({ mode }: { mode?: EntrustFeeMode }) {
@@ -679,11 +716,11 @@ function FeeModeTag({ mode }: { mode?: EntrustFeeMode }) {
 function GoodsSummary({ goods }: { goods: EntrustedGoods }) {
   return (
     <div className="flex items-center gap-3 rounded bg-muted/40 px-3 py-2 text-sm">
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium">{goods.name}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {goods.code} · {goods.spec} · 委托方：{goods.seller}
-        </span>
+      <span className="min-w-0 flex-1 truncate font-medium" title={goods.name}>
+        {goods.name}
+      </span>
+      <span className="shrink-0 truncate text-xs text-muted-foreground" title={goods.seller}>
+        委托方：{goods.seller}
       </span>
       <Tag className={bizMeta[goods.type].className}>
         {bizMeta[goods.type].label}
@@ -721,7 +758,9 @@ function BasePriceRow({ goods }: { goods: EntrustedGoods }) {
       )}
       <span className="flex items-center gap-1.5">
         <span className="text-muted-foreground">收益方式 </span>
-        <FeeModeTag mode={goods.feeMode} />
+        {acceptedModesOf(goods).map((m) => (
+          <FeeModeTag key={m} mode={m} />
+        ))}
         <span>{feeModeText(goods)}</span>
       </span>
     </div>
@@ -751,14 +790,7 @@ function EntrustLinesPanel({
     ? "minmax(140px,1fr) 90px 120px 110px 110px"
     : "minmax(140px,1fr) 90px 120px";
   return (
-    <DialogField
-      label="委托明细"
-      hint={
-        isRent
-          ? "原值与押金比例由委托方商品的出租上架设置带出，上架时押金按此约定执行"
-          : "委托方给出的各规格委托数量与委托价"
-      }
-    >
+    <DialogField label="委托明细">
       <div className="overflow-x-auto rounded border border-border">
         <div
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
@@ -780,11 +812,8 @@ function EntrustLinesPanel({
             className="grid items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
             style={{ gridTemplateColumns: cols }}
           >
-            <span className="flex min-w-0 flex-col leading-4">
-              <span className="truncate font-medium" title={r.spec}>
-                {r.spec}
-              </span>
-              <span className="font-mono text-[11px] text-muted-foreground">{r.code}</span>
+            <span className="truncate font-medium" title={r.spec}>
+              {r.spec}
             </span>
             <span className="text-xs tabular-nums">
               {r.quantity.toLocaleString()} {r.unit}
@@ -831,7 +860,7 @@ function EntrustLinesPanel({
 function GoodsRulesPanel({ goods }: { goods: EntrustedGoods }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <DialogField label="区域禁售" hint="委托方商品设置，受理后上架同样受限">
+      <DialogField label="区域禁售">
         <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded border border-dashed border-border px-3 py-2 text-xs">
           {goods.banAreas && goods.banAreas.length > 0 ? (
             goods.banAreas.map((a) => (
@@ -844,7 +873,7 @@ function GoodsRulesPanel({ goods }: { goods: EntrustedGoods }) {
           )}
         </div>
       </DialogField>
-      <DialogField label="运费方式" hint="委托方商品设置，按此约定发货">
+      <DialogField label="运费方式">
         <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
           {goods.freight ? goods.freight : <span className="text-muted-foreground">委托方未设置运费方式</span>}
         </div>
@@ -894,67 +923,76 @@ function ShopPicker({
     );
   }
   const needMode = goods.type === "sale" ? "代售" : "代租";
+  const describe = (s: ProviderShop) => {
+    const okMode = s.services.includes(needMode);
+    const okCat = s.categories.length === 0 || s.categories.includes(goods.subCategory);
+    const reason = !okMode
+      ? `未开通${needMode}服务`
+      : !okCat
+        ? `受理类目不含「${goods.subCategory}」`
+        : "";
+    return { ok: okMode && okCat, reason };
+  };
+  const selected = open.find((s) => s.id === value);
+  const selectable = open.filter((s) => describe(s).ok).length;
   return (
-    <div role="radiogroup" aria-label="受理店铺" className="flex flex-col gap-1.5">
-      {open.map((s) => {
-        const okMode = s.services.includes(needMode);
-        const okCat = s.categories.length === 0 || s.categories.includes(goods.subCategory);
-        const ok = okMode && okCat;
-        const checked = value === s.id;
-        return (
-          <label
-            key={s.id}
-            className={cn(
-              "flex cursor-pointer items-start gap-2.5 rounded border px-3 py-2",
-              checked ? "border-[#1890ff] bg-[#1890ff]/5" : "border-border hover:bg-muted/40",
-              !ok && "cursor-not-allowed opacity-60",
+    <div className="flex flex-col gap-2">
+      <select
+        aria-label="受理店铺"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(
+          "h-9 w-full rounded border border-border bg-background px-2 text-sm sm:max-w-md",
+          !value && "text-muted-foreground",
+        )}
+      >
+        <option value="">请选择受理店铺</option>
+        {open.map((s) => {
+          const { ok, reason } = describe(s);
+          return (
+            <option key={s.id} value={s.id} disabled={!ok}>
+              {s.name}
+              {s.isDefault ? "（默认）" : ""}
+              {ok ? ` · ${s.services.join(" / ")}` : ` · 不可受理：${reason}`}
+            </option>
+          );
+        })}
+      </select>
+      {selected ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-dashed border-border px-3 py-2 text-xs">
+          <span className="flex items-center gap-1.5">
+            <Store className="size-3 text-muted-foreground" aria-hidden />
+            <span className="font-medium">{selected.name}</span>
+            {selected.isDefault && (
+              <span className="rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200">
+                默认
+              </span>
             )}
-          >
-            <input
-              type="radio"
-              name="accept-shop"
-              className="mt-1 accent-[#1890ff]"
-              checked={checked}
-              disabled={!ok}
-              onChange={() => onChange(s.id)}
-            />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex flex-wrap items-center gap-1.5 text-sm">
-                <span className="font-medium">{s.name}</span>
-                {s.isDefault && (
-                  <span className="rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200">
-                    默认
-                  </span>
-                )}
-                {s.services.map((m) => (
-                  <Tag
-                    key={m}
-                    className={
-                      m === "代售"
-                        ? "bg-sky-50 text-sky-700 ring-sky-200"
-                        : "bg-violet-50 text-violet-700 ring-violet-200"
-                    }
-                  >
-                    {m}
-                  </Tag>
-                ))}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {s.serviceAreas.join("、")} ·{" "}
-                {s.categories.length ? s.categories.join("、") : "不限类目"}
-              </span>
-              {!ok && (
-                <span className="text-xs text-amber-700">
-                  {!okMode
-                    ? `该店铺未开通${needMode}服务`
-                    : `受理类目不含「${goods.subCategory}」`}
-                  ，可在店铺管理中调整后再受理
-                </span>
-              )}
-            </span>
-          </label>
-        );
-      })}
+          </span>
+          {selected.services.map((m) => (
+            <Tag
+              key={m}
+              className={
+                m === "代售"
+                  ? "bg-sky-50 text-sky-700 ring-sky-200"
+                  : "bg-violet-50 text-violet-700 ring-violet-200"
+              }
+            >
+              {m}
+            </Tag>
+          ))}
+          <span className="text-muted-foreground">
+            {selected.serviceAreas.join("、")} ·{" "}
+            {selected.categories.length ? selected.categories.join("、") : "不限类目"}
+          </span>
+        </div>
+      ) : (
+        <span className="text-xs text-muted-foreground">
+          {selectable > 0
+            ? `共 ${open.length} 家运营中店铺，其中 ${selectable} 家可受理本委托`
+            : "运营中店铺均不满足服务方式 / 类目要求，可在店铺管理中调整后再受理"}
+        </span>
+      )}
     </div>
   );
 }
@@ -974,9 +1012,15 @@ function AcceptDialog({
   shops: ProviderShop[];
   backLabel?: string;
   onClose: () => void;
-  onConfirm: (shopId: string, feeMode: EntrustFeeMode) => void;
+  onConfirm: (shopId: string, feeModes: EntrustFeeMode[]) => void;
 }) {
-  const [feeMode, setFeeMode] = useState<EntrustFeeMode>(goods.feeModes[0] ?? "markup");
+  const [feeModes, setFeeModes] = useState<EntrustFeeMode[]>(() =>
+    goods.feeModes.length > 0 ? [goods.feeModes[0]] : ["markup"],
+  );
+  const toggleFeeMode = (m: EntrustFeeMode) =>
+    setFeeModes((cur) =>
+      cur.includes(m) ? cur.filter((x) => x !== m) : goods.feeModes.filter((x) => x === m || cur.includes(x)),
+    );
   const [shopId, setShopId] = useState(() => {
     const def = defaultProviderShop(shops);
     if (def && shopCanAccept(def, goods.type, goods.subCategory)) return def.id;
@@ -996,9 +1040,13 @@ function AcceptDialog({
       footer={
         <>
           <span className="mr-auto text-xs text-muted-foreground">
-            {shopId
-              ? `受理后将在「${providerShopName(shopId)}」下上架`
-              : "请选择受理店铺"}
+            {!shopId
+              ? "请选择受理店铺"
+              : feeModes.length === 0
+                ? "请至少勾选一种收益方式"
+                : `受理后将在「${providerShopName(shopId)}」下上架，上架时可选 ${feeModes
+                    .map((m) => feeModeMeta[m].short)
+                    .join(" / ")}`}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -1006,8 +1054,8 @@ function AcceptDialog({
           <Button
             size="sm"
             className={PRIMARY_BTN}
-            disabled={!shopId}
-            onClick={() => onConfirm(shopId, feeMode)}
+            disabled={!shopId || feeModes.length === 0}
+            onClick={() => onConfirm(shopId, feeModes)}
           >
             确认受理
           </Button>
@@ -1018,11 +1066,7 @@ function AcceptDialog({
       <BasePriceRow goods={goods} />
       <EntrustLinesPanel goods={goods} siblings={siblings} />
       <GoodsRulesPanel goods={goods} />
-      <DialogField
-        label="受理店铺"
-        required
-        hint="受托商品归属该店铺，上架、订单与结算均按店铺归集；受理后不可更换"
-      >
+      <DialogField label="受理店铺" required>
         <ShopPicker goods={goods} shops={shops} value={shopId} onChange={setShopId} />
       </DialogField>
       <DialogField
@@ -1030,47 +1074,37 @@ function AcceptDialog({
         required
         hint={
           goods.feeModes.length > 1
-            ? "委托方允许两种方式，请选择其一；受理后不可更换"
-            : "委托方仅允许该方式"
+            ? "委托方允许多种收益方式，可多选；上架时按上架单在已勾选方式中选择其一"
+            : "委托方仅允许该收益方式"
         }
       >
-        <div role="radiogroup" aria-label="收益方式" className="grid gap-2 sm:grid-cols-2">
+        <div role="group" aria-label="收益方式" className="grid gap-2 sm:grid-cols-2">
           {goods.feeModes.map((m) => {
-            const active = feeMode === m;
+            const active = feeModes.includes(m);
+            const { title, desc } = FEE_MODE_OPTION[m](goods);
             return (
-              <button
+              <label
                 key={m}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setFeeMode(m)}
                 className={cn(
-                  "flex flex-col items-start gap-0.5 rounded border px-3 py-2 text-left transition-colors",
-                  active
-                    ? "border-[#1890ff] bg-[#1890ff]/5"
-                    : "border-border hover:border-[#1890ff]/50",
+                  "flex cursor-pointer items-start gap-2.5 rounded border px-3 py-2 text-left transition-colors",
+                  active ? "border-[#1890ff] bg-[#1890ff]/5" : "border-border hover:border-[#1890ff]/50",
                 )}
               >
-                <span className={cn("text-sm font-medium", active && "text-[#1890ff]")}>
-                  {m === "markup" ? "加价销售" : "按原价上架、收取服务费"}
+                <input
+                  type="checkbox"
+                  className="mt-1 accent-[#1890ff]"
+                  checked={active}
+                  onChange={() => toggleFeeMode(m)}
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className={cn("text-sm font-medium", active && "text-[#1890ff]")}>{title}</span>
+                  <span className="text-xs leading-4 text-muted-foreground">{desc}</span>
                 </span>
-                <span className="text-xs leading-4 text-muted-foreground">
-                  {m === "markup"
-                    ? `加价不超过委托价的 ${goods.markupLimit ?? 0}%，差价为服务收益`
-                    : `按委托价原价上架，按成交额 × ${goods.serviceFeeRate ?? 0}% 收取服务费`}
-                </span>
-              </button>
+              </label>
             );
           })}
         </div>
       </DialogField>
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        受理后该商品进入「待上架」，
-        {feeMode === "markup"
-          ? `可在委托价基础上加价（不超过 ${goods.markupLimit ?? 0}%）上架${bizMeta[goods.type].label}，加价差额为您的服务收益，委托价部分结算给委托方。`
-          : `按委托价原价上架${bizMeta[goods.type].label}，成交后按成交金额 × ${goods.serviceFeeRate ?? 0}% 向委托方收取服务费，其余货款结算给委托方。`}
-        上架数量合计不得超过受托数量 {goods.quantity.toLocaleString()} {goods.unit}。
-      </p>
     </Modal>
   );
 }
@@ -1176,7 +1210,8 @@ function ListDialog({
   const head = items[0];
   const type = head.type;
   const relist = items.every((g) => g.status === "off");
-  const feeMode: EntrustFeeMode = head.feeMode ?? "markup";
+  const acceptedModes = acceptedModesOf(head);
+  const [feeMode, setFeeMode] = useState<EntrustFeeMode>(head.feeMode ?? acceptedModes[0] ?? "markup");
   const byFee = feeMode === "serviceFee";
   const [markupMode, setMarkupMode] = useState<MarkupMode>("percent");
   const [minDays, setMinDays] = useState("");
@@ -1231,6 +1266,9 @@ function ListDialog({
     listingRulesOk(rules);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
   const totalProfit = included.reduce((s, x) => s + x.profit * x.qty, 0);
+  const totalBase = included.reduce((s, x) => s + x.g.basePrice * x.qty, 0);
+  const totalPrice = included.reduce((s, x) => s + x.price * x.qty, 0);
+  const totalDeposit = included.reduce((s, x) => s + (x.g.deposit ?? 0) * x.qty, 0);
 
   const submit = () => {
     if (!ok) return;
@@ -1256,6 +1294,7 @@ function ListDialog({
           price,
           quantity: qty,
           used: 0,
+          rules,
         };
         const listing: ProviderListing =
           type === "sale"
@@ -1267,7 +1306,7 @@ function ListDialog({
   };
 
   const unitSuffix = priceSuffix(head);
-  const cols = `24px minmax(130px,1fr) 72px 90px 110px 110px minmax(140px,1fr) 110px${type === "sale" ? " 100px" : ""}`;
+  const cols = `24px minmax(130px,1fr) 72px 90px${type === "rent" ? " 96px" : ""} 110px 110px minmax(140px,1fr) 110px${type === "sale" ? " 100px" : ""}`;
 
   return (
     <Modal
@@ -1329,10 +1368,32 @@ function ListDialog({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {byFee ? (
+        {acceptedModes.length > 1 && (
           <DialogField
             label="收益方式"
-            hint="受理时选定为服务费模式：对外价 = 委托价，成交后按成交金额 × 费率向委托方收取服务费"
+            required
+            hint="受理时勾选了多种收益方式，本张上架单选择其一；切换后下方明细按所选方式重新计算"
+          >
+            <div role="radiogroup" aria-label="收益方式" className="flex h-9 items-center gap-4 text-sm">
+              {acceptedModes.map((m) => (
+                <label key={m} className="flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="listing-fee-mode"
+                    checked={feeMode === m}
+                    onChange={() => setFeeMode(m)}
+                    className="accent-[#1890ff]"
+                  />
+                  {FEE_MODE_OPTION[m](head).title}
+                </label>
+              ))}
+            </div>
+          </DialogField>
+        )}
+        {byFee ? (
+          <DialogField
+            label={acceptedModes.length > 1 ? "服务费" : "收益方式"}
+            hint="服务费模式：对外价 = 委托价，成交后按成交金额 × 费率向委托方收取服务费"
           >
             <div className="flex h-9 items-center gap-2 rounded border border-emerald-200 bg-emerald-50 px-3 text-sm text-emerald-700">
               <FeeModeTag mode="serviceFee" />
@@ -1410,6 +1471,7 @@ function ListDialog({
             <span>规格型号</span>
             <span>库存</span>
             <span>委托价</span>
+            {type === "rent" && <span>单件原值</span>}
             <span>市场单价</span>
             <span>{byFee ? "服务费率" : markupMode === "percent" ? "加价比例" : "加价金额"}</span>
             <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
@@ -1432,25 +1494,32 @@ function ListDialog({
                 onChange={(e) => setLine(g.id, { on: e.target.checked })}
                 className="accent-[#1890ff]"
               />
-              <span className="flex min-w-0 flex-col leading-4">
-                <span className="truncate font-medium" title={g.spec}>
-                  {g.spec}
+              <span className="truncate font-medium" title={g.spec}>
+                {g.spec}
+              </span>
+              <span className="flex flex-col text-xs leading-4 tabular-nums">
+                <span>
+                  {g.quantity.toLocaleString()} {g.unit}
                 </span>
                 <span
-                  className={cn("font-mono text-[11px]", available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground")}
+                  className={cn("text-[11px]", available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground")}
                   title={available <= 0 ? "数量已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
                 >
-                  {g.code} · 可上架 {available.toLocaleString()} {g.unit}
-                  {available <= 0 && "（已被上架单占用）"}
+                  可上架 {available.toLocaleString()}
                 </span>
-              </span>
-              <span className="text-xs tabular-nums">
-                {g.quantity.toLocaleString()} {g.unit}
               </span>
               <span className="flex flex-col text-xs leading-4 tabular-nums">
                 <span>¥ {fmtPrice(g.basePrice)}</span>
                 <span className="text-[11px] text-muted-foreground">{unitSuffix}</span>
               </span>
+              {type === "rent" && (
+                <span className="flex flex-col text-xs leading-4 tabular-nums">
+                  <span>{g.originalValue !== undefined ? `¥ ${fmtPrice(g.originalValue)}` : "—"}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {g.depositRatio !== undefined ? `押金比例 ${g.depositRatio}%` : `/ ${g.unit}`}
+                  </span>
+                </span>
+              )}
               <DialogInput
                 label={`${g.spec} 市场单价`}
                 type="number"
@@ -1529,6 +1598,41 @@ function ListDialog({
               )}
             </div>
           ))}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-3 py-2 text-xs">
+            <span className="text-muted-foreground">上架汇总</span>
+            <span>
+              <span className="text-muted-foreground">已选规格 </span>
+              <span className="tabular-nums">
+                {included.length} / {items.length}
+              </span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">上架数量合计 </span>
+              <span className="tabular-nums">
+                {totalQty.toLocaleString()} {head.unit}
+              </span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">委托价合计 </span>
+              <span className="tabular-nums">¥ {fmtPrice(round2(totalBase))}</span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">{type === "sale" ? "对外销售额合计 " : "对外日租金合计 "}</span>
+              <span className="tabular-nums">¥ {fmtPrice(round2(totalPrice))}</span>
+            </span>
+            <span>
+              <span className="text-muted-foreground">{byFee ? "预计服务费 " : "预计服务收益 "}</span>
+              <span className={cn("tabular-nums font-medium", byFee ? "text-emerald-700" : "text-[#1890ff]")}>
+                ¥ {fmtPrice(round2(totalProfit))}
+              </span>
+            </span>
+            {type === "rent" && (
+              <span>
+                <span className="text-muted-foreground">押金合计 </span>
+                <span className="tabular-nums">¥ {fmtPrice(round2(totalDeposit))}</span>
+              </span>
+            )}
+          </div>
         </div>
       </DialogField>
 
@@ -1831,7 +1935,7 @@ function OffDialog({
     >
       <p className="text-sm leading-relaxed text-muted-foreground">
         「{goods.name}」的 {onCount}{" "}
-        条上架中记录将同步下架，买/租方无法浏览和下单；委托关系保留，可随时重新上架。
+        条上架中记录将同步下��，买/租方无法浏览和下单；委托关系保留，可随时重新上架。
       </p>
       <DialogField label="下架原因" required>
         <Select
@@ -1910,11 +2014,11 @@ function Actions({
 }
 
 const columns =
-  "36px 100px minmax(170px,1.4fr) minmax(110px,1fr) minmax(120px,1fr) 72px 92px 92px 90px 90px 88px 100px minmax(140px,1fr)";
+  "100px minmax(170px,1.4fr) minmax(110px,1fr) minmax(120px,1fr) 72px 92px 92px 90px 90px 88px 100px minmax(140px,1fr)";
 const specSummaryColumns =
   "108px minmax(150px,1.2fr) 64px 130px 100px 100px 100px 110px";
-const listingColumns =
-  "118px 118px minmax(120px,1fr) minmax(140px,1fr) minmax(150px,1fr) 100px 96px 120px";
+const listingColumns = (rent: boolean) =>
+  `minmax(130px,1fr) minmax(150px,1.1fr)${rent ? " 110px" : ""} minmax(160px,1fr) 110px 96px 120px`;
 
 const approvalMeta: Record<ApprovalStatus, { label: string; className: string }> = {
   pending: {
@@ -1927,7 +2031,19 @@ const approvalMeta: Record<ApprovalStatus, { label: string; className: string }>
   },
 };
 
-/** 一组同名受托商品的全部上架记录：按规格逐条展示，待审批记录可编辑；readonly 时仅查看 */
+/** 上架单的区域禁售 / 运费说明：优先取上架时填写的规则，历史记录沿用委托方商品设置 */
+function listingRulesText(l: ProviderListing, g: EntrustedGoods) {
+  if (l.rules) return listingRulesDetail(l.rules);
+  return {
+    ban: g.banAreas && g.banAreas.length > 0 ? g.banAreas.join("、") : "无禁售区域，全国可售 / 可租",
+    freight: g.freight ?? "沿用委托方运费方式",
+  };
+}
+
+/**
+ * 一组同名受托商品的全部上架记录：按上架单分组，单头展示上架时间、审批状态与区域禁售 / 运费；
+ * 单内按规格逐条列出上架明细（出租时含单件原值），待审批记录可编辑；readonly 时仅查看
+ */
 function GroupListingTable({
   items,
   readonly,
@@ -1941,14 +2057,15 @@ function GroupListingTable({
   onOff?: (goodsId: string, listingId: string) => void;
   onRelist?: () => void;
 }) {
-  const rows = items
-    .flatMap((g) => g.listings.map((l) => ({ g, l })))
-    .sort((a, b) => b.l.listedAt.localeCompare(a.l.listedAt));
-  const cols = listingColumns;
-  const types = new Set(rows.map((r) => r.l.type));
-  const onlyRent = types.size === 1 && types.has("rent");
-  const onlySale = types.size === 1 && types.has("sale");
-  const batches = new Set(rows.map((r) => r.l.batch)).size;
+  const rows = items.flatMap((g) => g.listings.map((l) => ({ g, l })));
+  const batches = Array.from(new Set(rows.map((r) => r.l.batch)))
+    .map((batch) => {
+      const lines = rows
+        .filter((r) => r.l.batch === batch)
+        .sort((a, b) => a.g.spec.localeCompare(b.g.spec, "zh-CN"));
+      return { batch, lines, head: lines[0] };
+    })
+    .sort((a, b) => b.head.l.listedAt.localeCompare(a.head.l.listedAt));
   if (rows.length === 0)
     return (
       <div className="rounded border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
@@ -1956,117 +2073,148 @@ function GroupListingTable({
       </div>
     );
   return (
-    <div className="overflow-hidden rounded border border-border bg-card">
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs">
-        <span className="font-medium">上架记录</span>
-        <span className="text-muted-foreground">
-          共 {batches} 张上架单 · {rows.length} 条规格记录
-          {rows.some((r) => r.l.approval === "pending") ? " · 待审批记录可编辑" : ""}
-        </span>
-      </div>
-      <div
-        className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
-        style={{ gridTemplateColumns: cols }}
-      >
-        <span>上架单号</span>
-        <span>上架时间</span>
-        <span>规格型号</span>
-        <span>{onlyRent ? "对外租金" : onlySale ? "对外售价" : "对外价格"}</span>
-        <span>
-          {onlyRent ? "押金 / 最短租期" : onlySale ? "起订量" : "交易条件"}
-        </span>
-        <span>{onlyRent ? "已租 / 上架" : onlySale ? "已售 / 上架" : "成交 / 上架"}</span>
-        <span>状态</span>
-        <span>{readonly ? "审批" : "操作"}</span>
-      </div>
-      {rows.map(({ g, l }) => {
-        const suffix =
-          l.type === "sale" ? `/ ${g.unit}` : `/ ${g.unit} / ${l.period}`;
-        const ap = approvalMeta[l.approval];
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-muted-foreground">
+        共 {batches.length} 张上架单 · {rows.length} 条规格记录
+        {!readonly && rows.some((r) => r.l.approval === "pending") ? " · 待审批记录可编辑" : ""}
+      </p>
+      {batches.map(({ batch, lines, head }) => {
+        const type = head.l.type;
+        const rent = type === "rent";
+        const cols = listingColumns(rent);
+        const unit = head.g.unit;
+        const ap = approvalMeta[head.l.approval];
+        const rules = listingRulesText(head.l, head.g);
+        const allOff = lines.every((r) => r.l.status === "off");
         return (
-          <div
-            key={l.id}
-            className="grid items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
-            style={{ gridTemplateColumns: cols }}
-          >
-            <span className="flex flex-col font-mono text-xs leading-4 text-muted-foreground">
-              <span>{l.batch}</span>
-              <span className="text-[11px]">{l.id}</span>
-            </span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {l.listedAt}
-            </span>
-            <span className="flex min-w-0 flex-col leading-4">
-              <span className="truncate text-xs font-medium" title={g.spec}>
-                {g.spec}
+          <div key={batch} className="overflow-hidden rounded border border-border bg-card">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted/30 px-3 py-2 text-xs">
+              <span className="font-mono font-medium">{batch}</span>
+              <Tag className={bizMeta[type].className}>{bizMeta[type].label}</Tag>
+              <Tag className={ap.className}>{ap.label}</Tag>
+              {allOff && <Tag className="bg-muted text-muted-foreground ring-border">已下架</Tag>}
+              <span className="font-mono text-muted-foreground">{head.l.listedAt}</span>
+              <span className="text-muted-foreground">
+                {head.l.feeMode === "serviceFee"
+                  ? `原价上架 · 服务费率 ${head.l.serviceFeeRate ?? 0}%`
+                  : head.l.markupMode === "percent"
+                    ? "按比例加价"
+                    : "按固定金额加价"}
               </span>
-              <span className="flex">
-                <Tag className={bizMeta[l.type].className}>
-                  {bizMeta[l.type].label}
-                </Tag>
+              {rent && <span className="text-muted-foreground">最短租期 {head.l.minDays ?? 0} 天</span>}
+              <span className="ml-auto text-muted-foreground">
+                {lines.length} 个规格 · 上架{" "}
+                {lines.reduce((s, r) => s + r.l.quantity, 0).toLocaleString()} {unit}
               </span>
-            </span>
-            <span className="flex flex-col leading-tight">
-              <span className="tabular-nums">
-                ¥ {fmtPrice(l.price)} {suffix}
-              </span>
-              <span className="text-[11px] text-muted-foreground tabular-nums">
-                委托价 ¥ {fmtPrice(l.basePrice)} ·{" "}
-                {l.feeMode === "serviceFee"
-                  ? `原价上架 · 服务费率 ${l.serviceFeeRate ?? 0}%`
-                  : l.markupMode === "percent"
-                    ? `加价 ${l.markupValue}%`
-                    : `加价 ¥ ${fmtPrice(l.markupValue)}`}
-              </span>
-            </span>
-            <span className="text-xs tabular-nums">
-              {l.type === "sale"
-                ? l.minOrder
-                  ? `${l.minOrder.toLocaleString()} ${g.unit} 起订`
-                  : "不限"
-                : `押金 ¥ ${fmtPrice(l.deposit ?? 0)} / ${g.unit} · ${l.minDays ?? 0} 天起租`}
-            </span>
-            <span className="tabular-nums">
-              {l.used.toLocaleString()} / {l.quantity.toLocaleString()} {g.unit}
-            </span>
-            <span className="flex flex-wrap gap-1">
-              <Tag
-                className={
-                  l.status === "on"
-                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                    : "bg-muted text-muted-foreground ring-border"
-                }
-              >
-                {l.status === "on" ? "上架中" : "已下架"}
-              </Tag>
-              {!readonly && l.status === "on" && l.approval === "pending" && (
-                <Tag className={ap.className}>{ap.label}</Tag>
-              )}
-            </span>
-            {readonly ? (
-              <span className="flex">
-                <Tag className={ap.className}>{ap.label}</Tag>
-              </span>
-            ) : (
-              <span className="flex items-center gap-3">
-                {l.status === "on" && l.approval === "pending" && (
-                  <ActionLink onClick={() => onEdit?.(g.id, l.id)}>编辑</ActionLink>
-                )}
-                {l.status === "on" ? (
-                  <ActionLink tone="danger" onClick={() => onOff?.(g.id, l.id)}>
-                    下架
-                  </ActionLink>
-                ) : (
-                  <ActionLink onClick={onRelist}>��新上架</ActionLink>
-                )}
-              </span>
-            )}
+            </div>
+            <div
+              className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
+              style={{ gridTemplateColumns: cols }}
+            >
+              <span>规格型号</span>
+              <span>{rent ? "对外租金" : "对外售价"}</span>
+              {rent && <span>单件原值</span>}
+              <span>{rent ? "押金" : "起订量"}</span>
+              <span>{rent ? "已租 / 上架" : "已售 / 上架"}</span>
+              <span>状态</span>
+              <span>{readonly ? "审批" : "操作"}</span>
+            </div>
+            {lines.map(({ g, l }) => {
+              const suffix = l.type === "sale" ? `/ ${g.unit}` : `/ ${g.unit} / ${l.period}`;
+              const lineAp = approvalMeta[l.approval];
+              return (
+                <div
+                  key={l.id}
+                  className="grid items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-0"
+                  style={{ gridTemplateColumns: cols }}
+                >
+                  <span className="flex min-w-0 flex-col leading-4">
+                    <span className="truncate text-xs font-medium" title={g.spec}>
+                      {g.spec}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{l.id}</span>
+                  </span>
+                  <span className="flex flex-col leading-tight">
+                    <span className="tabular-nums">
+                      ¥ {fmtPrice(l.price)} {suffix}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      委托价 ¥ {fmtPrice(l.basePrice)} ·{" "}
+                      {l.feeMode === "serviceFee"
+                        ? `服务费率 ${l.serviceFeeRate ?? 0}%`
+                        : l.markupMode === "percent"
+                          ? `加价 ${l.markupValue}%`
+                          : `加价 ¥ ${fmtPrice(l.markupValue)}`}
+                      {l.marketPrice !== undefined ? ` · 市场价 ¥ ${fmtPrice(l.marketPrice)}` : ""}
+                    </span>
+                  </span>
+                  {rent && (
+                    <span className="flex flex-col text-xs leading-4 tabular-nums">
+                      <span>{g.originalValue !== undefined ? `¥ ${fmtPrice(g.originalValue)}` : "—"}</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {g.depositRatio !== undefined ? `押金比例 ${g.depositRatio}%` : `/ ${g.unit}`}
+                      </span>
+                    </span>
+                  )}
+                  <span className="text-xs tabular-nums">
+                    {l.type === "sale"
+                      ? l.minOrder
+                        ? `${l.minOrder.toLocaleString()} ${g.unit} 起订`
+                        : "不限"
+                      : `¥ ${fmtPrice(l.deposit ?? 0)} / ${g.unit}`}
+                  </span>
+                  <span className="tabular-nums">
+                    {l.used.toLocaleString()} / {l.quantity.toLocaleString()} {g.unit}
+                  </span>
+                  <span className="flex flex-wrap gap-1">
+                    <Tag
+                      className={
+                        l.status === "on"
+                          ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                          : "bg-muted text-muted-foreground ring-border"
+                      }
+                    >
+                      {l.status === "on" ? "上架中" : "已下架"}
+                    </Tag>
+                  </span>
+                  {readonly ? (
+                    <span className="flex">
+                      <Tag className={lineAp.className}>{lineAp.label}</Tag>
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-3">
+                      {l.status === "on" && l.approval === "pending" && (
+                        <ActionLink onClick={() => onEdit?.(g.id, l.id)}>编辑</ActionLink>
+                      )}
+                      {l.status === "on" ? (
+                        <ActionLink tone="danger" onClick={() => onOff?.(g.id, l.id)}>
+                          下架
+                        </ActionLink>
+                      ) : (
+                        <ActionLink onClick={onRelist}>重新上架</ActionLink>
+                      )}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+            <dl className="grid gap-x-6 gap-y-1 border-t border-border bg-muted/20 px-3 py-2 text-xs sm:grid-cols-2">
+              <div className="flex gap-2">
+                <dt className="shrink-0 text-muted-foreground">区域禁售</dt>
+                <dd className="min-w-0 break-words">{rules.ban}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="shrink-0 text-muted-foreground">运费方式</dt>
+                <dd className="min-w-0 break-words">{rules.freight}</dd>
+              </div>
+            </dl>
           </div>
         );
       })}
     </div>
   );
 }
+
 
 /** status 仅由列表上方的状态页签控制，不再出现在条件区 */
 type Filters = {
@@ -2123,13 +2271,19 @@ function FilterRow({
   );
 }
 
-/** 受托商品详情页：只读��—委托信息、委托明细（各规格委托价 / 数量 / 运营状态）与全部上架记录；受理 / 退回 / 上架 / 下架等业务操作在列表与上架记录中进行 */
+/** 受托商品详情页：只读——委托信息、委托明细（各规格委托价 / 数量 / 运营状态）与全部上架记录；受理 / 退回 / 上架 / 下架等业务操作在列表与上架记录中进行 */
 function EntrustDetail({
   group,
   onBack,
+  onEditListing,
+  onOffListing,
+  onRelist,
 }: {
   group: SpecGroup<EntrustedGoods>;
   onBack: () => void;
+  onEditListing: (goodsId: string, listingId: string) => void;
+  onOffListing: (goodsId: string, listingId: string) => void;
+  onRelist: () => void;
 }) {
   const items = group.items;
   const head = items[0];
@@ -2192,7 +2346,7 @@ function EntrustDetail({
         }
         actions={
           <span className="text-xs text-muted-foreground">
-            详情仅供查看，受理 / 退回 / 上架 / 下架请回到列表操作
+            受理 / 退回 / 整单上架请回到列表操作；待审批的上架记录可在下方「上架记录」中编辑或按规格下架
           </span>
         }
       />
@@ -2287,7 +2441,7 @@ function EntrustDetail({
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
             style={{ gridTemplateColumns: specSummaryColumns }}
           >
-            <span>明细编码</span>
+            <span>规格编码</span>
             <span>规格型号</span>
             <span>方式</span>
             <span>委托价</span>
@@ -2354,11 +2508,16 @@ function EntrustDetail({
 
       <DetailSection
         title="上架记录"
-        extra="加价模式在委托价基础上加价上架、差额为服务收益；服务费模式按委托价原价上架、按成交额收取服务费。提交后待平台审批，审批通过前可在列表的上架记录中编辑"
+        extra="按上架单展示上架明细（出租含单件原值）与该单的区域禁售、运费规则；加价模式差额为服务收益，服务费模式按成交额收取服务费。提交后待平台审批，审批通过前可编辑"
         flush
       >
         <div className="p-3">
-          <GroupListingTable items={items} readonly />
+          <GroupListingTable
+            items={items}
+            onEdit={onEditListing}
+            onOff={onOffListing}
+            onRelist={onRelist}
+          />
         </div>
       </DetailSection>
     </div>
@@ -2376,7 +2535,6 @@ export function ProviderGoods({
   const goods = mergeRows(local, records);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [applied, setApplied] = useState<Filters>(emptyFilters);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<{
     action: Exclude<Action, "detail">;
     id: string;
@@ -2441,6 +2599,7 @@ export function ProviderGoods({
               providerShop:
                 status === "accepted" && g.shopId ? providerShopName(g.shopId) : r.providerShop,
               acceptedFeeMode: status === "accepted" ? g.feeMode : r.acceptedFeeMode,
+              acceptedFeeModes: status === "accepted" ? acceptedModesOf(g) : r.acceptedFeeModes,
             },
       );
     }
@@ -2457,8 +2616,6 @@ export function ProviderGoods({
     setDraft((d) => ({ ...d, status: s }));
     setApplied((a) => ({ ...a, status: s }));
   };
-  const toggle = (key: string) =>
-    setExpanded((e) => ({ ...e, [key]: !e[key] }));
   const handleAction = (g: EntrustedGoods, action: Action) => {
     if (action === "detail") setDetailKey(orderKey(g));
     else setDialog({ action, id: g.id });
@@ -2548,7 +2705,7 @@ export function ProviderGoods({
           shops={providerShops}
           backLabel={detailGroup ? "返回委托详情" : "返回商品列表"}
           onClose={() => setDialog(null)}
-          onConfirm={(shopId, feeMode) =>
+          onConfirm={(shopId, feeModes) =>
             update(
               orderIds(dialogGoods),
               (g) => ({
@@ -2556,12 +2713,13 @@ export function ProviderGoods({
                 status: "accepted",
                 acceptedAt: nowStamp(),
                 shopId,
-                feeMode,
+                feeMode: feeModes[0],
+                acceptedFeeModes: feeModes,
                 statusNote: undefined,
               }),
-              `已受理委托单 ${dialogGoods.id}：${dialogGoods.name}，归属「${providerShopName(shopId)}」，${
-                feeMode === "markup" ? "可加价上架" : "可按原价上架、按成交额收取服务费"
-              }`,
+              `已受理委托单 ${dialogGoods.id}：${dialogGoods.name}，归属「${providerShopName(shopId)}」，收益方式：${feeModes
+                .map((m) => (m === "markup" ? "可加价上架" : "可按原价上架、按成交额收取服务费"))
+                .join("；")}`,
             )
           }
         />
@@ -2569,6 +2727,9 @@ export function ProviderGoods({
         <EntrustDetail
           group={detailGroup}
           onBack={() => setDetailKey(null)}
+          onEditListing={editListing}
+          onOffListing={offListing}
+          onRelist={() => handleAction(detailGroup.items[0], "list")}
         />
       ) : (
         <>
@@ -2704,17 +2865,16 @@ export function ProviderGoods({
                 );
               })}
               <span className="ml-auto pr-2 text-muted-foreground">
-                同一委托单的多个规格归为一行，点击编码前的角标展开查看上架记录；待审批的上架记录可在其中编辑
+                同一委托单的多个规格归为一行，上架明细与区域禁售 / 运费在商品详情中查看；待审批的上架记录可在详情中编辑
               </span>
             </div>
 
             <div className="overflow-x-auto">
-              <div className="min-w-[1400px]">
+              <div className="min-w-[1360px]">
                 <div
                   className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground"
                   style={{ gridTemplateColumns: columns }}
                 >
-                  <span className="text-center">展开</span>
                   <span>商品编码</span>
                   <span>商品名称</span>
                   <span>委托方</span>
@@ -2738,12 +2898,6 @@ export function ProviderGoods({
                 {groups.map((grp) => {
                   const items = grp.items;
                   const head = items[0];
-                  const single = items.length === 1;
-                  const open = expanded[grp.key] ?? false;
-                  const listingCount = items.reduce(
-                    (n, g) => n + g.listings.length,
-                    0,
-                  );
                   const entrustedAt = items.map((g) => g.entrustedAt).sort()[0];
                   const acceptedAt = items
                     .map((g) => g.acceptedAt)
@@ -2754,49 +2908,13 @@ export function ProviderGoods({
                     ? acceptMeta.accepted
                     : acceptMeta.pending;
                   return (
-                    <Fragment key={grp.key}>
-                      <div
-                        className={cn(
-                          "grid items-center gap-3 border-b border-border px-4 py-3 text-sm hover:bg-muted/30",
-                          open && "bg-muted/20",
-                        )}
-                        style={{ gridTemplateColumns: columns }}
-                      >
-                        <span className="flex justify-center">
-                          <button
-                            type="button"
-                            onClick={() => toggle(grp.key)}
-                            aria-expanded={open}
-                            aria-controls={`provider-listings-${head.id}`}
-                            aria-label={
-                              open
-                                ? `收起 ${grp.name} 上架记录`
-                                : `展开 ${grp.name} 上架记录`
-                            }
-                            className="relative flex size-6 items-center justify-center rounded border border-border bg-background text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]"
-                          >
-                            <ChevronRight
-                              className={cn(
-                                "size-3.5 transition-transform",
-                                open && "rotate-90",
-                              )}
-                              aria-hidden
-                            />
-                            <span className="absolute -right-1 -top-1 flex size-3.5 items-center justify-center rounded-full bg-[#1890ff] text-[9px] leading-none text-white">
-                              {listingCount}
-                            </span>
-                          </button>
-                        </span>
+                    <div
+                      key={grp.key}
+                      className="grid items-center gap-3 border-b border-border px-4 py-3 text-sm hover:bg-muted/30"
+                      style={{ gridTemplateColumns: columns }}
+                    >
                         <GroupCode codes={items.map((g) => g.code)} />
-                        <GroupName
-                          name={grp.name}
-                          size={items.length}
-                          sub={
-                            single
-                              ? `${head.subCategory} · ${head.spec}`
-                              : head.subCategory
-                          }
-                        />
+                        <GroupName name={grp.name} size={items.length} />
                         <span className="truncate text-xs" title={head.seller}>
                           {head.seller}
                         </span>
@@ -2858,21 +2976,7 @@ export function ProviderGoods({
                           items={items}
                           onAction={(action) => handleAction(head, action)}
                         />
-                      </div>
-                      {open && (
-                        <div
-                          id={`provider-listings-${head.id}`}
-                          className="border-b border-border bg-muted/20 px-4 py-3 pl-[84px]"
-                        >
-                          <GroupListingTable
-                            items={items}
-                            onEdit={editListing}
-                            onOff={offListing}
-                            onRelist={() => handleAction(head, "list")}
-                          />
-                        </div>
-                      )}
-                    </Fragment>
+                    </div>
                   );
                 })}
               </div>

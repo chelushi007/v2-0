@@ -18,8 +18,6 @@ import {
   type SaleOrder,
 } from '@/lib/orders-data'
 
-const TODAY = '2024-10-28'
-
 type SignMode = NonNullable<SaleOrder['contractSign']>
 
 /** 合同模板按上架单约定的履约方式区分：先款后货 / 货到付款的付款与交付条款不同 */
@@ -52,9 +50,13 @@ export type ContractSubmit = {
   no: string
   mode: SignMode
   template: string
+  /** 线上电子签：签署由电子签平台完成，不在此登记签署人 */
   signer: string
   phone: string
+  /** 线下纸质签：不再登记签署日期，保留字段兼容旧数据 */
   signedAt: string
+  /** 线下纸质签：双方纸质合同上的自定义合同编号（选填） */
+  customNo?: string
   file: string
   note: string
 }
@@ -91,9 +93,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
   const [no, setNo] = useState(`HT${o.id.slice(2)}`)
   const [mode, setMode] = useState<SignMode>('线上')
   const [templateId, setTemplateId] = useState(matched.id)
-  const [signer, setSigner] = useState('')
-  const [phone, setPhone] = useState('')
-  const [signedAt, setSignedAt] = useState(TODAY)
+  const [customNo, setCustomNo] = useState('')
   const [file, setFile] = useState('')
   const [note, setNote] = useState('')
   const [ackMinOrder, setAckMinOrder] = useState(false)
@@ -109,7 +109,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
   const valid =
     no.trim() &&
     (below.length === 0 || ackMinOrder) &&
-    (mode === '线上' ? signer.trim() && phone.trim() : signedAt && file.trim())
+    (mode === '线上' || file.trim())
 
   return (
     <div className="flex flex-col gap-4">
@@ -141,32 +141,34 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
 
           <Card title="签署方式">
             <div role="radiogroup" aria-label="签署方式" className="flex flex-col gap-3 sm:flex-row">
-              <ModeOption active={mode === '线上'} icon={FileSignature} title="线上电子签" desc="由平台生成电子合同并发送给买方签署人，双方在线完成电子签章，签署完成后自动归档。" onClick={() => setMode('线上')} />
-              <ModeOption active={mode === '线下'} icon={FileText} title="线下纸质签" desc="双方线下签订纸质合同，商家上传盖章扫描件并登记签署日期，买方在线确认后合同生效。" onClick={() => setMode('线下')} />
+              <ModeOption active={mode === '线上'} icon={FileSignature} title="线上电子签" desc="由平台生成电子合同，双方通过电子签署入口在线完成电子签章，签署完成后自动归档。" onClick={() => setMode('线上')} />
+              <ModeOption active={mode === '线下'} icon={FileText} title="线下纸质签" desc="双方线下签订纸质合同，商家上传盖章扫描件并可登记纸质合同编号，买方在线确认后合同生效。" onClick={() => setMode('线下')} />
             </div>
             <p className="text-xs leading-5 text-muted-foreground">
               合同编号 <span className="font-mono text-foreground">{no}</span> 由系统生成，合同模板「{template.name}」按订单履约方式自动匹配，金额、税率、标的均取自订单，无需重复填写。
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {mode === '线上' ? (
-                <>
-                  <DialogField label="甲方签署人" required hint="买方负责签署合同的联系人">
-                    <DialogInput label="甲方签署人" value={signer} onChange={setSigner} placeholder="请输入姓名" />
+                <div className="sm:col-span-2">
+                  <DialogField label="电子签署入口" hint="发起后双方签署人在电子签平台完成实名与签章，签署人信息由平台在签署时采集">
+                    <div className="flex flex-col gap-3 rounded border border-dashed border-[#1890ff]/40 bg-[#1890ff]/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <span className="flex items-start gap-2 text-sm">
+                        <FileSignature className="mt-0.5 size-4 shrink-0 text-[#1890ff]" aria-hidden />
+                        <span className="flex flex-col gap-0.5">
+                          <span className="font-medium">电子合同 {no}</span>
+                          <span className="text-xs text-muted-foreground">点击右侧「发起线上签署」后，签署入口将同步推送给买方 {o.buyer}</span>
+                        </span>
+                      </span>
+                      <Button className={PRIMARY_BTN} size="sm" disabled={!valid} onClick={() => onSubmit({ no: no.trim(), mode, template: template.name, signer: '', phone: '', signedAt: '', file: '', note })}>
+                        发起线上签署
+                      </Button>
+                    </div>
                   </DialogField>
-                  <DialogField label="签署人手机号" required hint="电子签署链接与验证码将发送至该手机号">
-                    <DialogInput label="签署人手机号" value={phone} onChange={setPhone} placeholder="请输入手机号" />
-                  </DialogField>
-                </>
+                </div>
               ) : (
                 <>
-                  <DialogField label="签署日期" required>
-                    <input
-                      type="date"
-                      aria-label="签署日期"
-                      value={signedAt}
-                      onChange={(e) => setSignedAt(e.target.value)}
-                      className="h-9 rounded border border-border bg-background px-3 text-sm focus:border-[#1890ff] focus:outline-none"
-                    />
+                  <DialogField label="自定义合同编号" hint="选填：双方纸质合同上的编号，便于与系统编号对照">
+                    <DialogInput label="自定义合同编号" value={customNo} onChange={setCustomNo} placeholder="如 GS-2024-1028-01" />
                   </DialogField>
                   <DialogField label="合同扫描件" required hint="支持 PDF / JPG / PNG，需含双方盖章页">
                     {file ? (
@@ -199,19 +201,6 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
               </div>
             </div>
           </Card>
-
-          <Card title="主要条款预览" extra={<span className="text-xs text-muted-foreground">{template.name}</span>}>
-            <p className="text-xs text-muted-foreground">{template.desc}</p>
-            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed">
-              {template.clauses.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-              <li>
-                商品以上架单约定的规格、税率（{taxText}）为准；数量、单价以本订单明细为准
-                {o.freight ? `，运费 ${fmtMoney(o.freight)} 由买方承担` : '，免运费'}。
-              </li>
-            </ol>
-          </Card>
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
@@ -221,6 +210,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
               rows={[
                 ['合同编号', <span key="no" className="font-mono">{no || '—'}</span>],
                 ['签署方式', mode === '线上' ? '线上电子签' : '线下纸质签'],
+                ...(mode === '线下' ? ([['自定义编号', customNo.trim() || '—']] as [string, React.ReactNode][]) : []),
                 ['合同模板', template.name],
                 ['标的', lines.length > 1 ? `${lines[0].name} 等 ${lines.length} 项` : `${o.goods.name} ${o.quantity.toLocaleString()} ${o.goods.unit}`],
                 ['履约方式', o.payTerm],
@@ -244,7 +234,23 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
               {mode === '线上' ? '发起后合同状态为「待签署」，买方完成电子签后自动变为「已签署」。' : '登记后合同状态为「待签署」，买方核对扫描件并确认后变为「已签署」。'}
             </p>
             <div className="flex flex-col gap-2">
-              <Button className={PRIMARY_BTN} disabled={!valid} onClick={() => onSubmit({ no: no.trim(), mode, template: template.name, signer, phone, signedAt, file, note })}>
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() =>
+                  onSubmit({
+                    no: no.trim(),
+                    mode,
+                    template: template.name,
+                    signer: '',
+                    phone: '',
+                    signedAt: '',
+                    customNo: mode === '线下' ? customNo.trim() || undefined : undefined,
+                    file: mode === '线下' ? file : '',
+                    note,
+                  })
+                }
+              >
                 {mode === '线上' ? '发起线上签署' : '登记线下合同'}
               </Button>
               <Button variant="outline" onClick={onBack}>

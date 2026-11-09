@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { CategoryPicker, LogoUploader, RegionCascader, regionTree, type Region } from '@/components/shop-form-fields'
 import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
-import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage } from '@/components/shop-deposit-page'
+import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, ShopDepositSummary } from '@/components/shop-deposit-page'
 import { KpiStrip, OrderTable, StatusTabs, Toast, type Column } from '@/components/orders-shared'
 import { Tag, PRIMARY_BTN } from '@/components/goods-list'
 import { useEntrusts } from '@/lib/entrust-store'
@@ -170,83 +170,47 @@ function ShopList({
 
   const columns: Column<ProviderShop>[] = [
     {
-      key: 'shop',
-      label: '店铺',
-      width: 'minmax(240px,1.6fr)',
+      key: 'id',
+      label: '店铺编号',
+      width: '140px',
+      render: (s) => <span className="font-mono text-xs">{s.id}</span>,
+    },
+    {
+      key: 'name',
+      label: '店铺名称',
+      width: 'minmax(200px,1.4fr)',
       render: (s) => (
-        <span className="flex min-w-0 items-start gap-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
-            <Store className="size-4" aria-hidden />
-          </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="flex items-center gap-1.5">
-              <button type="button" onClick={() => onDetail(s)} className="truncate text-left font-medium hover:text-[#1890ff] hover:underline">
-                {s.name}
-              </button>
-              {s.isDefault && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200" title="受理委托时默认选中">
-                  <Star className="size-2.5 fill-current" aria-hidden />
-                  默认受理
-                </span>
-              )}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <button type="button" onClick={() => onDetail(s)} className="truncate text-left font-medium hover:text-[#1890ff] hover:underline">
+            {s.name}
+          </button>
+          {s.isDefault && (
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200" title="受理委托时默认选中">
+              <Star className="size-2.5 fill-current" aria-hidden />
+              默认受理
             </span>
-            <span className="font-mono text-[11px] text-muted-foreground">{s.id}</span>
-          </span>
+          )}
         </span>
       ),
     },
     {
       key: 'service',
-      label: '服务方式 / 受理类目',
-      width: 'minmax(180px,1.2fr)',
+      label: '服务方式',
+      width: '120px',
+      render: (s) => <ServiceTags services={s.services} />,
+    },
+    {
+      key: 'categories',
+      label: '受理类目',
+      width: 'minmax(150px,1.2fr)',
       render: (s) => (
-        <span className="flex flex-col gap-1">
-          <ServiceTags services={s.services} />
-          <span className="truncate text-xs text-muted-foreground" title={s.categories.join('、')}>
-            {s.categories.length ? s.categories.join('、') : '不限类目'}
-          </span>
+        <span className="truncate text-xs" title={s.categories.join('、')}>
+          {s.categories.length ? s.categories.join('、') : <span className="text-muted-foreground">不限类目</span>}
         </span>
       ),
     },
-    {
-      key: 'area',
-      label: '服务区域',
-      width: 'minmax(130px,1fr)',
-      render: (s) => (
-        <span className="flex flex-col text-xs">
-          <span>{s.serviceAreas.join('、')}</span>
-          <span className="text-muted-foreground">{fmtRegion(s)}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'contact',
-      label: '联系人',
-      width: '130px',
-      render: (s) => (
-        <span className="flex flex-col text-xs">
-          <span>{s.contact}</span>
-          <span className="text-muted-foreground tabular-nums">{s.phone}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'goods',
-      label: '受托 / 在架',
-      width: '110px',
-      align: 'right',
-      render: (s) => {
-        const st = statsOf(s.id)
-        return (
-          <span className="flex flex-col items-end tabular-nums">
-            <span>
-              {st.accepted} / {st.listed}
-            </span>
-            {st.pending > 0 && <span className="text-xs text-amber-700">待受理 {st.pending}</span>}
-          </span>
-        )
-      },
-    },
+    { key: 'contact', label: '联系人', width: '90px', render: (s) => <span className="text-xs">{s.contact}</span> },
+    { key: 'phone', label: '电话', width: '120px', render: (s) => <span className="text-xs tabular-nums">{s.phone}</span> },
     { key: 'opened', label: '开通时间', width: '110px', render: (s) => <span className="text-xs tabular-nums text-muted-foreground">{s.openedAt ? s.openedAt.slice(0, 10) : '—'}</span> },
     { key: 'status', label: '状态', width: '90px', render: (s) => <StatusBadge status={s.status} /> },
     {
@@ -636,6 +600,8 @@ function ShopDetail({
         </div>
       </div>
 
+      <ShopDepositSummary deposit={shop.deposit} />
+
       <div className="rounded-md border border-border bg-card px-5 py-4">
         <h3 className="mb-3 text-sm font-medium">状态记录</h3>
         <ol className="flex flex-col gap-3">
@@ -747,7 +713,7 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="请输入店铺名称" className={cn(inputCls, 'max-w-md')} />
           </FormRow>
 
-          <FormRow label="服务方式" required hint="决定该店铺可��理的委托类型：仅勾选「代租」的店铺不能受理出售委托">
+          <FormRow label="服务方式" required hint="决定该店铺可受理的委托类型：仅勾选「代租」的店铺不能受理出售委托">
             <div className="flex gap-2">
               {SERVICE_MODES.map((m) => {
                 const on = services.includes(m)
@@ -774,7 +740,7 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
             <CategoryPicker value={categories} onChange={setCategories} />
           </FormRow>
 
-          <FormRow label="服务区域" required hint="可多选，按省级划分；委托方按服务区域筛选服务商店铺">
+          <FormRow label="服务区域" required hint="可多选，按省级划分；委托方按服务区域筛选服务���店铺">
             <div className="flex flex-wrap gap-2">
               {provinces.map((p) => {
                 const on = areas.includes(p)

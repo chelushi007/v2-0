@@ -276,7 +276,7 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
         c.state === "draft" ? (
           <IdCell id="— 待发起 —" sub={`${c.kind} · 发起时生成编号`} />
         ) : (
-          <IdCell id={c.id} sub={`${c.kind} · ${c.signMode}签`} />
+          <IdCell id={c.id} sub={`${c.kind} · ${c.signMode}签${c.customNo ? ` · 自定义 ${c.customNo}` : ""}`} />
         ),
     },
     { key: "orderKind", label: "订单类型", width: "92px", render: (c) => <OrderKindTag order={c.order} /> },
@@ -476,6 +476,14 @@ function ContractInfoCard({ contract: c }: { contract: Contract }) {
         rows={[
           ["合同类型", c.kind],
           ["签署方式", c.state === "draft" ? <span className="text-muted-foreground">发起时选择</span> : `${c.signMode}${c.signMode === "线上" ? "电子签" : "纸质签"}`],
+          [
+            "自定义合同编号",
+            c.signMode === "线下" && c.state !== "draft" ? (
+              c.customNo ? <span key="cn" className="font-mono">{c.customNo}</span> : <span className="text-muted-foreground">未登记</span>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            ),
+          ],
           ["签署时间", c.signedAt ?? <span className="text-amber-600">{c.state === "draft" ? "待发起" : "待签署"}</span>],
           ["甲方（买/租方）", c.partyA],
           ["乙方（出卖/出租方）", c.partyB],
@@ -645,7 +653,7 @@ function ContractDetailPage({
               </div>
             ) : (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {c.signMode === "线上" ? "电子合同将在双方签署完成后自动生成��归档。" : "待出租 / 出卖方上传盖章扫描件。"}
+                {c.signMode === "线上" ? "电子合同将在双方签署完成后自动生成并归档。" : "待出租 / 出卖方上传盖章扫描件。"}
               </p>
             )}
           </Card>

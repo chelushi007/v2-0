@@ -32,7 +32,6 @@ import {
   orderLines,
   reconciledQty,
   saleAmount,
-  statementCycles,
   taxLabel,
   taxOf,
   type OrderLine,
@@ -147,13 +146,6 @@ function periodLabel(cycle: StatementCycle, r: PeriodRange) {
   if (cycle === "自定义") return `${r.start} ~ ${r.end}`;
   return `${TODAY} 一次性对账`;
 }
-
-const cycleHint: Record<StatementCycle, string> = {
-  一次性: "一次性对账：按订单全部未对账数量一次对账，不分期",
-  按月: "按月分期：默认带入本月未对账数量，可按实际到货调整",
-  按季度: "按季度分期：每季度对账一次，选择所属季度后自动带出起止日期",
-  自定义: "自定义周期：自行设定起止日期，可多次对账，各期首尾相接",
-};
 
 /** 按季度：季度选择器 + 已对账季度时间轴 */
 function QuarterPicker({
@@ -689,7 +681,7 @@ function StatementLinesEditor({
   /** 一次性对账时数量固定为全部剩余，不可编辑 */
   readOnly?: boolean;
 }) {
-  const cols = "minmax(210px,1.6fr) 96px 96px 96px 132px 118px";
+  const cols = "minmax(180px,1.6fr) 110px 96px 96px 96px 132px 118px";
   const total = rows.reduce(
     (s, r) => s + (Number(qty[r.code]) || 0) * r.unitPrice,
     0,
@@ -705,7 +697,8 @@ function StatementLinesEditor({
           className="grid items-center gap-x-3 bg-muted/50 px-4 py-2 text-xs text-muted-foreground"
           style={{ gridTemplateColumns: cols }}
         >
-          <span>商品</span>
+          <span>规格</span>
+          <span className="text-right">单价 / 税率</span>
           <span className="text-right">订单总数量</span>
           <span className="text-right">已对账</span>
           <span className="text-right">剩余可对账</span>
@@ -722,25 +715,22 @@ function StatementLinesEditor({
                 className="grid items-center gap-x-3 px-4 py-2.5 text-sm"
                 style={{ gridTemplateColumns: cols }}
               >
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{r.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {r.spec} · ¥{" "}
+                <span className="truncate font-medium" title={r.spec}>
+                  {r.spec}
+                </span>
+                <span className="flex flex-col items-end text-xs tabular-nums">
+                  <span>
+                    ¥{" "}
                     {r.unitPrice.toLocaleString("zh-CN", {
                       maximumFractionDigits: 2,
                     })}{" "}
-                    / {r.unit} · {taxLabel(r.taxRate)}
+                    / {r.unit}
                   </span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {r.code}
-                    {r.listingNo && ` · 上架单 ${r.listingNo}`}
-                  </span>
+                  <span className="text-[11px] text-muted-foreground">{taxLabel(r.taxRate)}</span>
                 </span>
-                <span className="text-right tabular-nums">
-                  {r.quantity.toLocaleString()} {r.unit}
-                </span>
+                <span className="text-right tabular-nums">{r.quantity.toLocaleString()}</span>
                 <span className="text-right tabular-nums text-muted-foreground">
-                  {r.done.toLocaleString()} {r.unit}
+                  {r.done.toLocaleString()}
                 </span>
                 <span
                   className={cn(
@@ -748,7 +738,7 @@ function StatementLinesEditor({
                     r.remain === 0 && "text-emerald-700",
                   )}
                 >
-                  {r.remain.toLocaleString()} {r.unit}
+                  {r.remain.toLocaleString()}
                 </span>
                 <span className="flex items-center justify-end gap-1.5">
                   <input
@@ -876,8 +866,6 @@ export function SaleReconcilePage({
   const oneOff = cycle === "一次性";
   const quarterly = cycle === "按季度";
   const custom = cycle === "自定义";
-  /** 已发出过分期对账单后，对账方式随首期固定，不可再切换 */
-  const cycleLocked = history.length > 0 && !!latest?.cycle;
   /** 按月沿用可编辑文本，其余方式由起止日期推导 */
   const period = cycle === "按月" ? periodText : periodLabel(cycle, range);
   const minCustomStart = latest?.periodEnd
@@ -885,7 +873,7 @@ export function SaleReconcilePage({
     : undefined;
   const rangeError = custom
     ? !range.start || !range.end
-      ? "请填写周期开始与结束日期"
+      ? "请填写周期开始��结束日期"
       : range.end < range.start
         ? "结束日期不能早于开始日期"
         : minCustomStart && range.start < minCustomStart
@@ -932,15 +920,6 @@ export function SaleReconcilePage({
     setCycle(c);
     setRange(r);
     setPeriodText(periodLabel(c, r));
-  };
-
-  const changeCycle = (c: StatementCycle) => {
-    if (cycleLocked) return;
-    applyCycle(c);
-    if (c === "一次性") {
-      fillRemain();
-      setFreightIncluded(o.freight > 0);
-    }
   };
 
   const resetForm = () => {
@@ -1022,9 +1001,7 @@ export function SaleReconcilePage({
 
           {creating && (
             <Card
-              title={
-                oneOff ? "创建对账单 · 一次性对账" : `创建对账单 · 第 ${seq} 期`
-              }
+              title={oneOff ? "创建对账单" : `创建对账单 · 第 ${seq} 期`}
               extra={
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
                   {confirmed.length > 0 && (
@@ -1048,56 +1025,6 @@ export function SaleReconcilePage({
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <DialogField
-                  label="对账方式"
-                  required
-                  hint={
-                    cycleLocked
-                      ? `首期已按「${cycle}」对账，后续各期沿用该方式`
-                      : cycleHint[cycle]
-                  }
-                >
-                  <div
-                    role="radiogroup"
-                    aria-label="对账方式"
-                    className="grid grid-cols-4 gap-2"
-                  >
-                    {statementCycles.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        role="radio"
-                        aria-checked={cycle === c}
-                        disabled={cycleLocked && cycle !== c}
-                        onClick={() => changeCycle(c)}
-                        className={cn(
-                          "h-9 rounded border text-sm transition-colors",
-                          cycle === c
-                            ? "border-[#1890ff] bg-[#1890ff]/5 font-medium text-[#1890ff]"
-                            : "border-border bg-background text-muted-foreground hover:border-[#1890ff]/50 hover:text-foreground",
-                          cycleLocked &&
-                            cycle !== c &&
-                            "cursor-not-allowed opacity-50 hover:border-border hover:text-muted-foreground",
-                        )}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-                </DialogField>
-                {oneOff && (
-                  <DialogField
-                    label="对账范围"
-                    hint="一次性对账覆盖订单全部商品数量，无需分期"
-                  >
-                    <div className="flex h-9 items-center justify-between rounded border border-border bg-muted/40 px-3 text-sm">
-                      <span className="text-xs text-muted-foreground">
-                        全部未对账数量
-                      </span>
-                      <span className="tabular-nums">{period}</span>
-                    </div>
-                  </DialogField>
-                )}
                 {cycle === "按月" && (
                   <DialogField
                     label="所属期 / 范围"

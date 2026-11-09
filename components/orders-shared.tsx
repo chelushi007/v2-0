@@ -461,9 +461,11 @@ export function GoodsCell({
   extraCount,
 }: {
   name: string
-  spec: string
-  qty: number
-  unit: string
+  /** 规格型号；订单列表中仅显示商品名称时不传 */
+  spec?: string
+  /** 数量；不传时只显示商品名称 */
+  qty?: number
+  unit?: string
   /** 商品编码 */
   code?: string
   /** 上架单号 */
@@ -473,19 +475,42 @@ export function GoodsCell({
 }) {
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="truncate font-medium">
+      <span className="truncate font-medium" title={name}>
         {name}
         {extraCount ? <span className="ml-1 text-xs font-normal text-[#1890ff]">等 {extraCount + 1} 项</span> : null}
       </span>
-      <span className="truncate text-xs text-muted-foreground">
-        {spec} · {qty.toLocaleString()} {unit}
-      </span>
+      {(spec || qty !== undefined) && (
+        <span className="truncate text-xs text-muted-foreground">
+          {spec ? `${spec}${qty !== undefined ? ' · ' : ''}` : ''}
+          {qty !== undefined ? `${qty.toLocaleString()} ${unit ?? ''}` : ''}
+        </span>
+      )}
       {(code || listingNo) && (
         <span className="truncate font-mono text-[11px] text-muted-foreground" title={listingNo ? `上架单 ${listingNo}` : undefined}>
           {code}
           {listingNo && ` · ${listingNo}`}
         </span>
       )}
+    </span>
+  )
+}
+
+/** 订单详情「物流信息」行：逐批展示承运方、单号与状态；未发货时给出占位说明 */
+export function LogisticsValue({ items, emptyText = '尚未发货' }: { items: { label: string; detail: string; state?: string }[]; emptyText?: string }) {
+  if (items.length === 0) return <span className="text-muted-foreground">{emptyText}</span>
+  return (
+    <span className="flex flex-col gap-1">
+      {items.map((it, i) => (
+        <span key={`${it.label}-${i}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="text-xs text-muted-foreground">{it.label}</span>
+          <span className="font-mono text-xs">{it.detail}</span>
+          {it.state && (
+            <Tag className={it.state === '已签收' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-sky-50 text-sky-700 ring-sky-200'}>
+              {it.state}
+            </Tag>
+          )}
+        </span>
+      ))}
     </span>
   )
 }
@@ -526,6 +551,30 @@ export function ActionCell<T>({
         <ActionLink key={a.id} tone={a.tone} onClick={() => onAction(a)}>
           {a.label}
         </ActionLink>
+      ))}
+    </span>
+  )
+}
+
+/** 订单详情页头的操作按钮组：与列表操作共用同一套 ActionDef，由调用方负责分发 */
+export function DetailActions<T>({ actions, onAction }: { actions: ActionDef<T>[]; onAction: (a: ActionDef<T>) => void }) {
+  if (actions.length === 0) return null
+  return (
+    <span className="flex flex-wrap items-center justify-end gap-2">
+      {actions.map((a) => (
+        <Button
+          key={a.id}
+          size="sm"
+          variant={a.tone === 'primary' ? 'default' : 'outline'}
+          className={cn(
+            'h-8 text-xs',
+            a.tone === 'primary' && PRIMARY_BTN,
+            a.tone === 'danger' && 'border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700',
+          )}
+          onClick={() => onAction(a)}
+        >
+          {a.label}
+        </Button>
       ))}
     </span>
   )

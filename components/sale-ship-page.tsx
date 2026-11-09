@@ -15,11 +15,15 @@ import {
   ReadonlyField,
   TEXTAREA_CLS,
 } from "@/components/sale-page-shared";
+import { Select } from "@/components/shop-form-fields";
 import {
+  FREIGHT_TYPES,
   TODAY,
   fmtMoney,
   orderLines,
+  shipmentFreightType,
   shippedQty,
+  type FreightType,
   type SaleOrder,
   type ShipMode,
   type ShipmentLine,
@@ -28,6 +32,8 @@ import {
 export type ShipSubmit = {
   no: string;
   mode: ShipMode;
+  freightType: FreightType;
+  freightAmount?: number;
   company: string;
   logisticsNo: string;
   shippedAt: string;
@@ -66,6 +72,12 @@ export function SaleShipPage({
   );
   const [mode, setMode] = useState<ShipMode>(
     o.pickupNo ? "买方自提" : "物流配送",
+  );
+  const [freightType, setFreightType] = useState<FreightType>(() =>
+    shipmentFreightType({ mode: o.pickupNo ? "买方自提" : "物流配送" }, o),
+  );
+  const [freightAmount, setFreightAmount] = useState(() =>
+    seq === 1 && o.freight > 0 ? String(o.freight) : "",
   );
   const [company, setCompany] = useState("");
   const [logisticsNo, setLogisticsNo] = useState("");
@@ -106,6 +118,8 @@ export function SaleShipPage({
     );
 
   const isPickup = mode === "买方自提";
+  const freightHasAmount =
+    !isPickup && freightType !== "包邮" && freightType !== "到付";
   const valid =
     no.trim().length > 0 &&
     company.trim().length > 0 &&
@@ -114,7 +128,7 @@ export function SaleShipPage({
     shipLines.length > 0 &&
     overflow.length === 0;
 
-  const cols = "grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_140px_1fr]";
+  const cols = "grid-cols-[minmax(0,1.6fr)_0.8fr_0.8fr_0.8fr_140px_1fr]";
 
   return (
     <div className="flex flex-col gap-4">
@@ -147,8 +161,8 @@ export function SaleShipPage({
                   cols,
                 )}
               >
-                <span>商品</span>
-                <span className="text-right">订购数量</span>
+                <span>规格</span>
+                <span className="text-right">订购数量（{o.goods.unit}）</span>
                 <span className="text-right">已发货</span>
                 <span className="text-right">待发货</span>
                 <span className="text-right">本次发货</span>
@@ -165,24 +179,14 @@ export function SaleShipPage({
                       key={l.code}
                       className={cn("grid items-center px-4 py-3 text-sm", cols)}
                     >
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate">{l.name}</span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {l.spec}
-                        </span>
-                        <span className="truncate font-mono text-[11px] text-muted-foreground">
-                          {l.code}
-                        </span>
+                      <span className="truncate font-medium" title={l.spec}>
+                        {l.spec}
                       </span>
-                      <span className="text-right tabular-nums">
-                        {l.quantity.toLocaleString()} {l.unit}
-                      </span>
+                      <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
                       <span className="text-right tabular-nums text-muted-foreground">
-                        {shipped.toLocaleString()} {l.unit}
+                        {shipped.toLocaleString()}
                       </span>
-                      <span className="text-right tabular-nums">
-                        {rem.toLocaleString()} {l.unit}
-                      </span>
+                      <span className="text-right tabular-nums">{rem.toLocaleString()}</span>
                       <span className="flex items-center justify-end gap-1">
                         <input
                           type="number"
@@ -305,7 +309,30 @@ export function SaleShipPage({
                   placeholder={isPickup ? "请输入提货单号" : "请输入物流运单号"}
                 />
               </DialogField>
-              <DialogField label="发货联系人" hint="随车 / 仓库联系人，便于买方收货对接">
+              {!isPickup && (
+                <DialogField label="运费类型" required>
+                  <Select
+                    label="运费类型"
+                    placeholder="选择运费类型"
+                    options={FREIGHT_TYPES}
+                    value={freightType}
+                    onChange={(v) => setFreightType(v as FreightType)}
+                  />
+                </DialogField>
+              )}
+              {freightHasAmount && (
+                <DialogField label="本批运费">
+                  <DialogInput
+                    label="本批运费"
+                    type="number"
+                    value={freightAmount}
+                    onChange={setFreightAmount}
+                    placeholder="0.00"
+                    prefix="¥"
+                  />
+                </DialogField>
+              )}
+              <DialogField label="发货联系人">
                 <DialogInput
                   label="发货联系人"
                   value={contact}
@@ -359,6 +386,14 @@ export function SaleShipPage({
                 ],
                 ["批次", `第 ${seq} 批`],
                 ["发货方式", mode],
+                [
+                  "运费",
+                  isPickup
+                    ? "自提 · 无运费"
+                    : freightHasAmount && freightAmount
+                      ? `${freightType} · ¥ ${Number(freightAmount).toLocaleString("zh-CN")}`
+                      : freightType,
+                ],
                 ["发货日期", shippedAt || "—"],
                 [
                   isPickup ? "提货仓库" : "物流公司",
@@ -394,11 +429,6 @@ export function SaleShipPage({
                 </span>
               </div>
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {afterThisAllDone
-                ? "确认后订单状态变为「已发货」，买方确认收货后进入下一环节。"
-                : "确认后生成本批发货单，订单仍为「待发货」，剩余数量可继续发货。"}
-            </p>
             <div className="flex flex-col gap-2">
               <Button
                 className={PRIMARY_BTN}
@@ -407,6 +437,11 @@ export function SaleShipPage({
                   onSubmit({
                     no: no.trim(),
                     mode,
+                    freightType: isPickup ? "包邮" : freightType,
+                    freightAmount:
+                      freightHasAmount && Number(freightAmount) > 0
+                        ? Number(freightAmount)
+                        : undefined,
                     company: company.trim(),
                     logisticsNo: logisticsNo.trim(),
                     shippedAt,

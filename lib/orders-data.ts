@@ -41,6 +41,8 @@ export type OrderGoods = {
   marketPrice?: number;
   /** 上架时登记的市场参考日租金（出租，含税） */
   marketRent?: number;
+  /** 出租上架设置中的单件原值（押金 = 原值 × 押金比例） */
+  originalValue?: number;
 };
 
 /** 税率字符串转小数，不含税 / 未设置返回 0 */
@@ -119,11 +121,40 @@ export type ShipMode = "物流配送" | "买方自提";
 export type ShipmentState = "运输中" | "已签收";
 
 /** 一次发货形成一张发货单，支持分批发货 */
+/** 运费类型：与商品上架运费设置一致，发货时随发货单带给收货方 */
+export type FreightType = "包邮" | "固定运费" | "按数量计费" | "按距离计费" | "到付";
+export const FREIGHT_TYPES: FreightType[] = ["包邮", "固定运费", "按数量计费", "按距离计费", "到付"];
+
+/** 发货单运费类型；未登记时按订单运费推断（自提无运费） */
+export function shipmentFreightType(
+  s: { mode: ShipMode; freightType?: FreightType },
+  o: { freight: number },
+): FreightType {
+  if (s.freightType) return s.freightType;
+  if (s.mode === "买方自提") return "包邮";
+  return o.freight > 0 ? "按数量计费" : "包邮";
+}
+
+/** 发货单运费展示：类型 + 本批运费金额（到付 / 包邮无金额） */
+export function shipmentFreightLabel(
+  s: { mode: ShipMode; freightType?: FreightType; freightAmount?: number },
+  o: { freight: number },
+) {
+  const t = shipmentFreightType(s, o);
+  if (s.mode === "买方自提") return "买方自提 · 无运费";
+  if (t === "包邮" || t === "到付") return t;
+  return s.freightAmount !== undefined ? `${t} · ¥ ${s.freightAmount.toLocaleString("zh-CN")}` : t;
+}
+
 export type Shipment = {
   no: string;
   /** 第几批 */
   seq: number;
   mode: ShipMode;
+  /** 运费类型（来自上架运费设置，发货时确认） */
+  freightType?: FreightType;
+  /** 本批运费金额（固定 / 按数量 / 按距离计费时登记） */
+  freightAmount?: number;
   /** 物流公司 / 车辆 */
   company: string;
   /** 物流单号 / 提货单号 */
@@ -220,7 +251,7 @@ export type RentOrder = OrderBase & {
   status: RentStatus;
   /** 商家所属店铺 */
   shop: string;
-  /** 押金单价（元/单位） */
+  /** ���金单价（元/单位） */
   deposit: number;
   /** 押金环节状态；未设置时按订单状态推断（见 depositStateOf） */
   depositState?: DepositState;
@@ -230,7 +261,7 @@ export type RentOrder = OrderBase & {
   depositRefundedAt?: string;
   /** 押金结算结果（订单完成后由收款方退还或扣除） */
   depositSettlement?: DepositSettlement;
-  /** 出场发货单（支持分批���场，按批次升序） */
+  /** 出场发货单（支持分批出场，按批次升序） */
   shipments?: RentShipment[];
   /** 委托租赁：商家按底价向服务商发起的租金结算单（服务商确认后支付） */
   sellerSettle?: SellerSettlement;
@@ -262,7 +293,7 @@ export type RentOrder = OrderBase & {
   contractState?: "待签署" | "已签署";
   /** 线下签署：纸质合同签署日期 */
   contractSignedAt?: string;
-  /** 线下签署：出租方上传的��章扫描件 */
+  /** 线下签署：出租方上传的盖章扫描件 */
   contractFile?: Attachment;
   /** 历史对账单（按创建时间升序，租赁按期对账） */
   statements?: Statement[];
@@ -306,6 +337,10 @@ export type RentShipment = {
   /** 第几批 */
   seq: number;
   mode: ShipMode;
+  /** 运费类型（来自上架运费设置，发货时确认） */
+  freightType?: FreightType;
+  /** 本批运费金额 */
+  freightAmount?: number;
   /** 物流公司 / 车辆 / 提货仓库 */
   company: string;
   /** 物流单号 / 车牌 / 提货单号 */
@@ -407,7 +442,7 @@ export type Attachment = {
   uploadedAt?: string;
 };
 
-/** 线下支付上传的凭证（银行回单 / 转账截图 / 承兑汇票扫描件） */
+/** 线下支付上传的凭证（银行回单 / 转账截�� / 承兑汇票扫描件） */
 export type PaymentVoucher = Attachment;
 
 /** 一笔支付记录 */
@@ -628,12 +663,23 @@ export function rentDays(o: RentOrder) {
   return Math.max(1, daysBetween(o.startDate, o.returnDate ?? o.dueDate));
 }
 
+/** 总租金：各规格 日租金 × 数量 × 租期 之和 */
 export function rentAmount(o: RentOrder) {
-  return o.unitPrice * o.quantity * rentDays(o);
+  const days = rentDays(o);
+  return rentOrderLines(o).reduce((s, l) => s + l.unitPrice * l.quantity * days, 0);
 }
 
+/** 总押金：各规格 押金单价 × 数量 之和 */
 export function depositTotal(o: RentOrder) {
-  return o.deposit * o.quantity;
+  return rentOrderLines(o).reduce((s, l) => s + (l.deposit ?? o.deposit) * l.quantity, 0);
+}
+
+/** 租赁订单全部商品明细的原值合计：单件原值 × 数量，未登记原值时按市场参考单价估算 */
+export function rentOriginalValue(o: RentOrder) {
+  return rentOrderLines(o).reduce(
+    (s, l) => s + (l.originalValue ?? l.marketPrice ?? 0) * l.quantity,
+    0,
+  );
 }
 
 /** 逾期天数：租赁中 / 归还中且已过约定到期日 */
@@ -656,6 +702,29 @@ export function shippedQty(o: SaleOrder, code: string) {
       s + (sh.lines.find((l) => l.code === code)?.quantity ?? 0),
     0,
   );
+}
+
+/**
+ * 订单详情「物流信息」行：有发货单时按批次列出承运方与单号及状态，
+ * 老数据没有发货单时回退到订单上的物流字段；尚未发货时返回空数组。
+ */
+export function logisticsSummary(o: SaleOrder | RentOrder): { label: string; detail: string; state?: string }[] {
+  const shipments = (o.shipments ?? []) as { seq: number; mode: ShipMode; company: string; logisticsNo: string; shippedAt: string; state: string }[];
+  if (shipments.length > 0) {
+    const multi = shipments.length > 1;
+    return shipments.map((s) => ({
+      label: multi ? `第 ${s.seq} 批` : s.mode,
+      detail: `${s.company} ${s.logisticsNo} · ${s.shippedAt}`,
+      state: s.state,
+    }));
+  }
+  if (o.kind === "sale") {
+    if (o.pickupNo) return [{ label: "买方自提", detail: `提货单 ${o.pickupNo}` }];
+    if (o.shipCompany || o.logistics) return [{ label: "物流配送", detail: [o.shipCompany, o.logistics].filter(Boolean).join(" ") }];
+    return [];
+  }
+  if (o.shipCompany || o.logistics) return [{ label: "物流配送", detail: [o.shipCompany, o.logistics].filter(Boolean).join(" ") }];
+  return [];
 }
 
 /** 在途（买方待签收）的发货单 */
@@ -737,10 +806,26 @@ export function isServiceFeeOrder(o: Pick<RentOrder | SaleOrder, "feeMode">) {
 }
 
 /** 代理订单的成交货款（不含运费）：出售为成交价 × 数量，出租为成交价 × 数量 × 租期 */
-function dealGoodsAmount(o: RentOrder | SaleOrder) {
+export function dealGoodsAmount(o: RentOrder | SaleOrder) {
   return o.kind === "rent"
     ? o.unitPrice * o.quantity * rentDays(o)
     : o.unitPrice * o.quantity;
+}
+
+/** 代理订单按底价计的货款汇总（服务费模式底价即成交价） */
+export function baseGoodsAmount(o: RentOrder | SaleOrder) {
+  const base = o.basePrice ?? o.unitPrice;
+  return o.kind === "rent"
+    ? base * o.quantity * rentDays(o)
+    : base * o.quantity;
+}
+
+/** 服务商实际费率（%）：服务费模式取约定费率，加价模式按加价幅度折算 */
+export function providerFeeRate(o: RentOrder | SaleOrder) {
+  if (isServiceFeeOrder(o)) return o.serviceFeeRate ?? 0;
+  const base = o.basePrice ?? o.unitPrice;
+  if (!base) return 0;
+  return Math.round(((o.unitPrice - base) / base) * 1000) / 10;
 }
 
 /**
@@ -797,7 +882,7 @@ export type ProviderSettleSide = {
 };
 
 /**
- * 服务商视角的双边结算概览：
+ * 服务商视角的双���结算概览：
  * 买方侧 = 对账 / 收款进度；商家侧 = 与委托商家的结算进度。
  */
 export function providerSettleView(o: SaleOrder): {
@@ -897,6 +982,7 @@ const G = {
     minOrder: 5,
     marketPrice: 4650,
     marketRent: 11.8,
+    originalValue: 4200,
   },
   hBeam: {
     code: "G2024020002",
@@ -908,6 +994,7 @@ const G = {
     minOrder: 10,
     marketPrice: 4350,
     marketRent: 9.6,
+    originalValue: 3900,
   },
   scaffold: {
     code: "G2024040003",
@@ -919,6 +1006,7 @@ const G = {
     minOrder: 500,
     marketPrice: 25,
     marketRent: 0.03,
+    originalValue: 22,
   },
   fence: {
     code: "G2024060004",
@@ -930,6 +1018,7 @@ const G = {
     minOrder: 50,
     marketPrice: 350,
     marketRent: 0.9,
+    originalValue: 320,
   },
   box: {
     code: "G2024070006",
@@ -941,6 +1030,7 @@ const G = {
     minOrder: 2,
     marketPrice: 15200,
     marketRent: 34,
+    originalValue: 14000,
   },
   formwork: {
     code: "G2024080105",
@@ -952,6 +1042,7 @@ const G = {
     minOrder: 200,
     marketPrice: 180,
     marketRent: 0.4,
+    originalValue: 160,
   },
   hoist: {
     code: "G2024090011",
@@ -963,6 +1054,7 @@ const G = {
     minOrder: 1,
     marketPrice: 275000,
     marketRent: 860,
+    originalValue: 250000,
   },
 } satisfies Record<string, OrderGoods>;
 
@@ -978,7 +1070,7 @@ const P = {
 const ADDR = {
   shanghai: "上海市浦东新区临港新片区 两港大道 1588 号 项目部",
   suzhou: "江苏省苏州市工业园区 星湖街 328 号 施工现场",
-  hangzhou: "浙江省杭��市萧山区 机场高速 K12 项目部",
+  hangzhou: "浙江省杭州市萧山区 机场高速 K12 项目部",
   nanjing: "江苏省南京市江北新区 浦珠北路 商业综合体工地",
 };
 
@@ -1607,6 +1699,30 @@ export const rentOrdersData: RentOrder[] = [
     unitPrice: 0.052,
     bidPrice: 0.045,
     deposit: 18,
+    // 多规格议价：立杆对租金两轮出价待商家处理；横杆租金已成交；斜拉杆对押金发起议价待商家处理
+    lines: [
+      { ...G.scaffold, spec: "Q355 / 热镀锌 立杆 2.0m", quantity: 3000, unitPrice: 0.052, deposit: 18 },
+      {
+        ...G.scaffold,
+        code: "G2024040003-2",
+        spec: "Q355 / 热镀锌 横杆 1.2m",
+        quantity: 4800,
+        unitPrice: 0.028,
+        deposit: 10,
+        marketRent: 0.032,
+        originalValue: 12,
+      },
+      {
+        ...G.scaffold,
+        code: "G2024040003-3",
+        spec: "Q355 / 热镀锌 斜拉杆 1.7m",
+        quantity: 1200,
+        unitPrice: 0.035,
+        deposit: 14,
+        marketRent: 0.036,
+        originalValue: 16,
+      },
+    ],
     freight: 4200,
     startDate: "2024-11-15",
     dueDate: "2025-05-14",
@@ -1622,34 +1738,66 @@ export const rentOrdersData: RentOrder[] = [
         by: "买/租方",
         action: "出价",
         price: 0.042,
-        note: "3000 根租满 6 个月，希望按 ¥0.042/根/天 成交",
+        code: "G2024040003",
+        target: "单价",
+        note: "立杆 3000 根租满 6 个月，希望按 ¥0.042/根/天 成交",
+      },
+      {
+        at: "2024-11-02 09:22",
+        by: "买/租方",
+        action: "出价",
+        price: 0.028,
+        code: "G2024040003-2",
+        target: "单价",
+        note: "横杆租金按 ¥0.028/根/天",
+      },
+      {
+        at: "2024-11-02 09:25",
+        by: "买/租方",
+        action: "出价",
+        price: 10,
+        code: "G2024040003-3",
+        target: "押金",
+        note: "斜拉杆押金希望降至 ¥10/根",
       },
       {
         at: "2024-11-02 11:10",
         by: "商家",
         action: "还价",
         price: 0.048,
-        note: "半年期可让至 ¥0.048/根/天，押金与运费不变",
+        code: "G2024040003",
+        target: "单价",
+        note: "半年期立杆可让至 ¥0.048/根/天，运费不变",
+      },
+      {
+        at: "2024-11-02 11:12",
+        by: "商家",
+        action: "接受",
+        price: 0.028,
+        code: "G2024040003-2",
+        target: "单价",
+        note: "横杆按 ¥0.028/根/天 成交",
       },
       {
         at: "2024-11-02 15:05",
         by: "买/租方",
         action: "出价",
         price: 0.045,
-        note: "后续二期项目可继续合作，希望再让一点",
+        code: "G2024040003",
+        target: "单价",
+        note: "后续二期项目可继续合作，希望立杆再让一点",
       },
     ],
     timeline: [
-      { at: "2024-11-02 09:20", label: "承租方提交订单并发起议价", by: "买/租方" },
+      { at: "2024-11-02 09:20", label: "承租方提交订单并对立杆、横杆租金及斜拉杆押金分别发起议价", by: "买/租方" },
       {
         at: "2024-11-02 11:10",
-        label: "商家还价 ¥0.048/根/天",
+        label: "商家对立杆租金还价 ¥0.048/根/天，接受横杆租金 ¥0.028/根/天",
         by: "商家",
-        note: "半年期可让至 ¥0.048/根/天，押金与运费不变",
       },
       {
         at: "2024-11-02 15:05",
-        label: "承租方再次出价 ¥0.045/根/天，待商家处理",
+        label: "承租方对立杆租金再次出价 ¥0.045/根/天，待商家处理",
         by: "买/租方",
       },
     ],
@@ -1842,7 +1990,7 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-09-20 11:00",
         label: "服务商发送首期对账单 ¥206,700",
         by: "服务商",
-        note: "首期租金 + 押金 + 进场运费",
+        note: "首期租金 + 押金 + 进场��费",
       },
       { at: "2024-09-20 14:20", label: "买/租方确认对账", by: "买/租方" },
       {
@@ -2121,6 +2269,8 @@ export const rentOrdersData: RentOrder[] = [
         no: "FH2024102011-01",
         seq: 1,
         mode: "物流配送",
+        freightType: "按距离计费",
+        freightAmount: 5400,
         company: "自有车队",
         logisticsNo: "苏E·G7721",
         shippedAt: "2024-10-26",
@@ -2143,6 +2293,8 @@ export const rentOrdersData: RentOrder[] = [
         no: "FH2024102011-02",
         seq: 2,
         mode: "物流配送",
+        freightType: "按距离计费",
+        freightAmount: 3600,
         company: "自有车队",
         logisticsNo: "苏E·G7721 / 苏E·H3306",
         shippedAt: "2024-10-29",
@@ -2940,7 +3092,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-30 15:00",
-        label: "商家确���收回并验收",
+        label: "商家确认收回并验收",
         by: "商家",
         note: "逾期 28 天；4 根端部切割、2 根弯曲变形",
       },
@@ -3754,7 +3906,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-14 11:00", label: "商家开具发票 ¥169,500", by: "商家", note: "03100024100000318001" },
     ],
   },
-  // 对账单有异议：结算管理「有异议」状态示例
+  // 对账单有异���：结算管理「有异议」状态示例
   {
     kind: "sale",
     id: "SO2024100919",
@@ -3921,6 +4073,28 @@ export const saleOrdersData: SaleOrder[] = [
     buyer: DEMO.buyer,
     unitPrice: 186,
     bidPrice: 172,
+    // 多规格议价：平模规格买方两轮出价待商家处理；阴角模规格商家已还价待买方回应；连接件按挂牌价未议价
+    lines: [
+      { ...G.formwork, quantity: 600, unitPrice: 186 },
+      {
+        ...G.formwork,
+        code: "G2024080105-2",
+        spec: "Q235 / 5mm 阴角模 150×150",
+        quantity: 120,
+        unitPrice: 215,
+        marketPrice: 210,
+      },
+      {
+        ...G.formwork,
+        code: "G2024080105-3",
+        spec: "U 型卡 / 对拉螺栓 连接件",
+        unit: "套",
+        quantity: 2000,
+        unitPrice: 3.2,
+        marketPrice: 3.5,
+        minOrder: 500,
+      },
+    ],
     freight: 1800,
     address: ADDR.shanghai,
     payMethod: "线下支付",
@@ -3933,31 +4107,55 @@ export const saleOrdersData: SaleOrder[] = [
         by: "买/租方",
         action: "出价",
         price: 165,
-        note: "批量采购 600 块，希望按 ¥165/块 成交",
+        code: "G2024080105",
+        target: "单价",
+        note: "批量采购 600 块平模，希望按 ¥165/块 成交",
+      },
+      {
+        at: "2024-10-28 10:15",
+        by: "买/租方",
+        action: "出价",
+        price: 200,
+        code: "G2024080105-2",
+        target: "单价",
+        note: "阴角模 120 块按 ¥200/块",
       },
       {
         at: "2024-10-28 11:30",
         by: "商家",
         action: "还价",
         price: 180,
-        note: "近期铝材上涨，最低 ¥180/块，含标准配件",
+        code: "G2024080105",
+        target: "单价",
+        note: "近期钢材上涨，平模最低 ¥180/块，含标准配件",
+      },
+      {
+        at: "2024-10-28 11:32",
+        by: "商家",
+        action: "还价",
+        price: 208,
+        code: "G2024080105-2",
+        target: "单价",
+        note: "阴角模可让至 ¥208/块",
       },
       {
         at: "2024-10-28 15:40",
         by: "买/租方",
         action: "出价",
         price: 172,
-        note: "¥172/块 可接受，运费按原报价",
+        code: "G2024080105",
+        target: "单价",
+        note: "平模 ¥172/块 可接受，运费按原报价",
       },
     ],
     timeline: [
       {
         at: "2024-10-28 10:12",
-        label: "买方提交订单并出价 ¥165/块",
+        label: "买方提交订单并对平模、阴角模分别出价",
         by: "买/租方",
       },
-      { at: "2024-10-28 11:30", label: "商家还价 ¥180/块", by: "商家" },
-      { at: "2024-10-28 15:40", label: "买方再次出价 ¥172/块", by: "买/租方" },
+      { at: "2024-10-28 11:30", label: "商家对平模、阴角模分别还价", by: "商家" },
+      { at: "2024-10-28 15:40", label: "买方对平模再次出价 ¥172/块", by: "买/租方" },
     ],
   },
   // 商家自营 · 货到付款 · 分两批发货：第 1 批买方已签收（平模短少 4 块），第 2 批在途待签收（有历史收货记录示例）
@@ -3992,7 +4190,9 @@ export const saleOrdersData: SaleOrder[] = [
         no: "FH2024102601-01",
         seq: 1,
         mode: "物流配送",
-        company: "自有车队",
+        freightType: "按数量计费",
+        freightAmount: 1800,
+        company: "自��车队",
         logisticsNo: "沪B·M2283",
         shippedAt: "2024-10-28",
         contact: "孙师傅",
@@ -4028,16 +4228,48 @@ export const saleOrdersData: SaleOrder[] = [
         no: "FH2024102601-02",
         seq: 2,
         mode: "物流配送",
+        freightType: "按数量计费",
+        freightAmount: 1200,
         company: "自有车队",
         logisticsNo: "沪B·N0571",
+        shippedAt: "2024-10-30",
+        contact: "孙师傅",
+        phone: "137 0000 9012",
+        lines: [
+          { code: G.formwork.code, quantity: 204 },
+          { code: G.scaffold.code, quantity: 1000 },
+        ],
+        note: "第 2 批平模 204 块（含补发 4 块）+ 横杆 1000 根",
+        state: "已签收",
+        createdAt: "2024-10-30 07:50",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139 0000 4410",
+          receivedAt: "2024-10-30",
+          intact: true,
+          lines: [
+            { code: G.formwork.code, quantity: 204 },
+            { code: G.scaffold.code, quantity: 1000 },
+          ],
+          note: "数量一致，补发 4 块已到",
+        },
+      },
+      {
+        no: "FH2024102601-03",
+        seq: 3,
+        mode: "物流配送",
+        freightType: "按数量计费",
+        freightAmount: 600,
+        company: "自有车队",
+        logisticsNo: "沪B·K8830",
         shippedAt: "2024-10-31",
         contact: "孙师傅",
         phone: "137 0000 9012",
         lines: [
-          { code: G.formwork.code, quantity: 304 },
-          { code: G.scaffold.code, quantity: 1500 },
+          { code: G.formwork.code, quantity: 100 },
+          { code: G.scaffold.code, quantity: 500 },
         ],
-        note: "末批平模 304 块（含补发 4 块）+ 横杆 1500 根",
+        note: "末批平模 100 块 + 横杆 500 根",
         state: "运输中",
         createdAt: "2024-10-31 08:20",
       },
@@ -4068,10 +4300,22 @@ export const saleOrdersData: SaleOrder[] = [
         note: "收货人 刘材料员 · 平模短少 4 块，随第 2 批补发",
       },
       {
-        at: "2024-10-31 08:20",
-        label: "商家发货（第 2 批，全部发货完成）",
+        at: "2024-10-30 07:50",
+        label: "商家发货（第 2 批）",
         by: "商家",
-        note: "FH2024102601-02 · 自有车队 沪B·N0571 · 平模 304 块（含补发 4 块）、横杆 1,500 根",
+        note: "FH2024102601-02 · 自有车队 沪B·N0571 · 平模 204 块（含补发 4 块）、横杆 1,000 根",
+      },
+      {
+        at: "2024-10-30 17:05",
+        label: "买方签收第 2 批，实收平模 204 块、横杆 1,000 根，数量一致",
+        by: "买/租方",
+        note: "收货人 刘材料员",
+      },
+      {
+        at: "2024-10-31 08:20",
+        label: "商家发货（第 3 批，全部发货完成）",
+        by: "商家",
+        note: "FH2024102601-03 · 自有车队 沪B·K8830 · 平模 100 块、横杆 500 根",
       },
     ],
   },
@@ -4667,7 +4911,7 @@ export const saleOrdersData: SaleOrder[] = [
   {
     kind: "sale",
     id: "SO2024102502",
-    shop: "苏州分公司模板租赁店",
+    shop: "苏州分��司模板租赁店",
     status: "toShip",
     payTerm: "先款后货",
     reconcile: "已对账",
@@ -5057,7 +5301,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-14 09:00", label: "买方确认收货", by: "买/租方" },
       {
         at: "2024-10-26 15:00",
-        label: "买方申请全部退货，待服��商受理",
+        label: "买方申请全部退货，待服务商受理",
         by: "买/租方",
         note: "TH2024100806-01 · 12,000 根 · 应退货款 ¥92,600",
       },

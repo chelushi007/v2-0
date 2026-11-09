@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   ImageIcon,
   Plus,
   Search,
@@ -20,7 +19,6 @@ import {
   addEntrusts,
   entrustStatusLabel,
   feeModeMeta,
-  feeTermsText,
   nextEntrustId,
   entrustNoFor,
   removeEntrust,
@@ -31,12 +29,14 @@ import {
   type EntrustStatus,
 } from "@/lib/entrust-store";
 import { Select, categoryTree } from "@/components/shop-form-fields";
+import { materialCategories } from "@/lib/materials-data";
 import { RichTextView } from "@/components/rich-text-editor";
 import {
   DEFAULT_LISTING_RULES,
   ListingRulesSections,
   listingRulesOk,
   type ListingRules,
+  type GoodsPublishDraft,
 } from "@/components/goods-publish";
 
 export type BizType = "sale" | "rent";
@@ -159,6 +159,8 @@ const goodsData: Goods[] = [
         price: 0.6,
         period: "天",
         deposit: 60,
+        originalValue: 200,
+        depositRatio: 30,
         minDays: 30,
         quantity: 1800,
         used: 1260,
@@ -190,6 +192,8 @@ const goodsData: Goods[] = [
         price: 0.045,
         period: "天",
         deposit: 85,
+        originalValue: 283,
+        depositRatio: 30,
         minDays: 90,
         quantity: 12000,
         used: 9800,
@@ -206,6 +210,8 @@ const goodsData: Goods[] = [
         price: 0.05,
         period: "天",
         deposit: 85,
+        originalValue: 283,
+        depositRatio: 30,
         minDays: 90,
         quantity: 8000,
         used: 8000,
@@ -257,6 +263,8 @@ const goodsData: Goods[] = [
         price: 12,
         period: "天",
         deposit: 3000,
+        originalValue: 10000,
+        depositRatio: 30,
         minDays: 180,
         quantity: 420,
         used: 410,
@@ -288,6 +296,8 @@ const goodsData: Goods[] = [
         price: 12,
         period: "天",
         deposit: 3000,
+        originalValue: 10000,
+        depositRatio: 30,
         minDays: 180,
         quantity: 260,
         used: 180,
@@ -377,6 +387,8 @@ const goodsData: Goods[] = [
         price: 280,
         period: "月",
         deposit: 6000,
+        originalValue: 20000,
+        depositRatio: 30,
         minDays: 90,
         quantity: 60,
         used: 18,
@@ -422,6 +434,8 @@ const goodsData: Goods[] = [
         price: 9.5,
         period: "天",
         deposit: 2500,
+        originalValue: 8333,
+        depositRatio: 30,
         minDays: 60,
         quantity: 300,
         used: 120,
@@ -483,6 +497,8 @@ const goodsData: Goods[] = [
         price: 0.35,
         period: "天",
         deposit: 45,
+        originalValue: 150,
+        depositRatio: 30,
         minDays: 30,
         quantity: 8000,
         used: 7900,
@@ -497,7 +513,7 @@ const goodsData: Goods[] = [
     name: "打包箱式活动房",
     spec: "含门窗 / 不含电",
     category: "循环物资",
-    subCategory: "房屋��筑类",
+    subCategory: "房屋建筑类",
     unit: "个",
     stock: 64,
     status: "active",
@@ -530,6 +546,8 @@ const goodsData: Goods[] = [
         price: 980,
         period: "月",
         deposit: 5000,
+        originalValue: 16667,
+        depositRatio: 30,
         minDays: 180,
         quantity: 40,
         used: 33,
@@ -553,7 +571,7 @@ const goodsData: Goods[] = [
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
     freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
     description:
-      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞，配套方案可按图纸深化。",
+      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞��配套方案可按图纸��化。",
     listings: [
       {
         id: "L241028001",
@@ -583,8 +601,83 @@ const goodsData: Goods[] = [
         price: 1.8,
         period: "天",
         deposit: 300,
+        originalValue: 1000,
+        depositRatio: 30,
         minDays: 60,
         quantity: 2700,
+        used: 0,
+      },
+      {
+        id: "L241030001",
+
+        batch: "S241030001",
+        createdAt: "2024-10-30",
+        taxRate: "13%",
+        payTerm: "货到付款",
+        type: "rent",
+        status: "rejected",
+        reviewNote: "日租金低于平台限价，且未上传出厂合格证，请补充后重新提交",
+        marketPrice: 2.2,
+        price: 1.2,
+        period: "天",
+        deposit: 300,
+        originalValue: 1000,
+        depositRatio: 30,
+        minDays: 30,
+        quantity: 600,
+        used: 0,
+      },
+    ],
+    createdAt: "2024-10-28 15:40",
+    updatedAt: "2024-10-30 10:12",
+  },
+  {
+    code: "G2024100010",
+    shop: "华东建设工程有限公司周转材料店",
+    name: "铝合金模板",
+    spec: "5mm 面板 / 65mm 边框",
+    category: "循环物资",
+    subCategory: "模板类",
+    unit: "㎡",
+    stock: 1800,
+    status: "pending",
+    location: "上海市 松江区 车墩镇 北松公路 1688 号堆场",
+    images: ["/images/goods-aluminum-formwork.png"],
+    banAreas: ["西藏自治区", "新疆维吾尔自治区"],
+    freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
+    listings: [
+      {
+        id: "L241028003",
+
+        batch: "S241028001",
+        createdAt: "2024-10-28",
+        taxRate: "13%",
+        payTerm: "先款后货",
+        type: "sale",
+        status: "reviewing",
+        marketPrice: 1380,
+        price: 1320,
+        minOrder: 100,
+        quantity: 600,
+        used: 0,
+      },
+      {
+        id: "L241028004",
+
+        batch: "S241028002",
+        createdAt: "2024-10-28",
+        taxRate: "13%",
+        payTerm: "货到付款",
+        type: "rent",
+        status: "reviewing",
+        marketPrice: 2.5,
+        price: 2.1,
+        period: "天",
+        deposit: 360,
+        originalValue: 1200,
+        depositRatio: 30,
+        minDays: 60,
+        quantity: 1000,
         used: 0,
       },
     ],
@@ -1201,7 +1294,7 @@ function fuzzyMatch(text: string, query: string) {
   return i >= q.length;
 }
 
-/** 服务商选择：文本框 + 下拉融合组件，输入模糊匹配，可勾选一家或多家，已选以标签形式留在输入框内 */
+/** 服务商选择：文本框 + 下拉融合组件，输入模糊匹配，可勾选一家或多家���已选以标签形式留在输入框内 */
 function ProviderCombobox({
   value,
   onChange,
@@ -1381,6 +1474,8 @@ type EntrustDraftLine = {
   quantity: string;
   salePrice: string;
   rentPrice: string;
+  /** 出租单件原值，默认自上架设置带出，委托时可修改 */
+  originalValue: string;
   rentDeposit: string;
 };
 
@@ -1438,6 +1533,7 @@ function EntrustDialog({
             rentPrice: rent
               ? String(round2(rent.period === "月" ? rent.price / 30 : rent.price))
               : "",
+            originalValue: rent?.originalValue !== undefined ? String(rent.originalValue) : "",
             rentDeposit: rent?.deposit !== undefined ? String(rent.deposit) : "",
           },
         ];
@@ -1453,11 +1549,23 @@ function EntrustDialog({
   };
   const setLine = (code: string, patch: Partial<EntrustDraftLine>) =>
     setLines((m) => ({ ...m, [code]: { ...m[code], ...patch } }));
-  /** 商品出租上架设置中的单件原值与押金比例，委托时原样带出 */
-  const originalValueOf = (g: Goods) => defaultPrice(g, "rent")?.originalValue;
   const depositRatio = items
     .map((g) => defaultPrice(g, "rent")?.depositRatio)
     .find((r) => r !== undefined);
+  /** 出租单件原值：默认自上架设置带出，可在委托时修改；修改后按押金比例联动押金 */
+  const originalValueOf = (g: Goods) => {
+    const v = lines[g.code]?.originalValue;
+    return v !== undefined && v !== "" ? Number(v) : undefined;
+  };
+  const setOriginalValue = (code: string, v: string) =>
+    setLines((m) => {
+      const n = Number(v);
+      const deposit =
+        depositRatio !== undefined && v !== "" && n > 0
+          ? String(round2((n * depositRatio) / 100))
+          : m[code].rentDeposit;
+      return { ...m, [code]: { ...m[code], originalValue: v, rentDeposit: deposit } };
+    });
 
   const k = Math.max(providers.length, 1);
   const allOn = items.every((g) => lines[g.code].on);
@@ -1479,7 +1587,10 @@ function EntrustDialog({
     const rentOk =
       !included ||
       !types.includes("rent") ||
-      (Number(d.rentPrice) > 0 && d.rentDeposit !== "" && Number(d.rentDeposit) >= 0);
+      (Number(d.rentPrice) > 0 &&
+        Number(d.originalValue) > 0 &&
+        d.rentDeposit !== "" &&
+        Number(d.rentDeposit) >= 0);
     return { g, d, qty, available, qtyOk, included, saleOk, rentOk };
   });
   const anyIncluded = lineState.some((x) => x.included);
@@ -1594,11 +1705,7 @@ function EntrustDialog({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <DialogField
-          label="委托方式"
-          required
-          hint="每张委托单对应一种租售方式；服务商按下方约定的收益方式受理并上架"
-        >
+        <DialogField label="委托方式" required>
           <div
             role="radiogroup"
             aria-label="委托方式"
@@ -1627,15 +1734,7 @@ function EntrustDialog({
             })}
           </div>
         </DialogField>
-        <DialogField
-          label="服务商"
-          required
-          hint={
-            providers.length > 1
-              ? `已选 ${providers.length} 家，每家各生成一张委托单，委托数量按家数占用库存`
-              : "可选择一家或多家服务商"
-          }
-        >
+        <DialogField label="服务商" required>
           <ProviderCombobox value={providers} onChange={setProviders} />
         </DialogField>
       </div>
@@ -1643,13 +1742,7 @@ function EntrustDialog({
       <DialogField
         label="服务商收益方式"
         required
-        hint={
-          feeModes.length === 0
-            ? "请至少允许一种收益方式"
-            : feeModes.length === 2
-              ? "两种方式均允许，由服务商受理时二选一；平台将按您设定的幅度与费率校验服务商的上架价"
-              : feeModeMeta[feeModes[0]].desc
-        }
+        hint={feeModes.length === 0 ? "请至少允许一种收益方式" : undefined}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           {(["markup", "serviceFee"] as EntrustFeeMode[]).map((m) => {
@@ -1705,11 +1798,7 @@ function EntrustDialog({
         </div>
       </DialogField>
 
-      <DialogField
-        label="委托明细"
-        required
-        hint={`勾选需要委托的规格，可全部委托或部分委托；委托价默认取该规格的发布价，可按规格修改。已选 ${lineState.filter((x) => x.included).length} / ${items.length} 个规格`}
-      >
+      <DialogField label="委托明细" required>
         <div className="overflow-x-auto rounded border border-border">
           <div
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
@@ -1813,9 +1902,16 @@ function EntrustDialog({
                     suffix={`/ ${g.unit} / 天`}
                     invalid={included && !rentOk && Number(d.rentPrice) <= 0}
                   />
-                  <OriginalPrice
-                    value={originalValueOf(g) ?? null}
+                  <DialogInput
+                    label={`${g.spec} 单件原值`}
+                    disabled={!d.on}
+                    type="number"
+                    value={d.originalValue}
+                    onChange={(v) => setOriginalValue(g.code, v)}
+                    placeholder="0.00"
+                    prefix="¥"
                     suffix={`/ ${g.unit}`}
+                    invalid={included && !(Number(d.originalValue) > 0)}
                   />
                   <DialogInput
                     label={`${g.spec} 押金`}
@@ -1847,7 +1943,7 @@ function EntrustDialog({
                 <span className="tabular-nums">¥ {fmtPrice(rentTotals.deposit)}</span>
               </span>
               <span className="text-muted-foreground">
-                共 {totalQty.toLocaleString()} {head.unit}；原值与押金比例取自商品出租上架设置，服务商受理时同步显示
+                共 {totalQty.toLocaleString()} {head.unit}
               </span>
             </div>
           )}
@@ -1855,7 +1951,7 @@ function EntrustDialog({
       </DialogField>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <DialogField label="区域禁售" hint="自商品设置带出，服务商受理后上架同样受限">
+        <DialogField label="区域禁售">
           <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded border border-dashed border-border px-3 py-2 text-xs">
             {head.banAreas && head.banAreas.length > 0 ? (
               head.banAreas.map((a) => (
@@ -1868,7 +1964,7 @@ function EntrustDialog({
             )}
           </div>
         </DialogField>
-        <DialogField label="运费方式" hint="自商品设置带出，受理方按此约定发货">
+        <DialogField label="运费方式">
           <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
             {head.freight ? head.freight : <span className="text-muted-foreground">未设置运费方式</span>}
           </div>
@@ -2072,8 +2168,8 @@ function ListDialog({
         <>
           <span className="mr-auto text-xs text-muted-foreground">
             {included.length > 0
-              ? `将生成 1 张上架单提交平台审核：${bizMeta[type].label} ${included.length} 个规格，共 ${totalQty.toLocaleString()} ${head.unit}`
-              : "上架以整个商品为单位，按规格分别定价、定量；提交后需平台审核"}
+              ? `${bizMeta[type].label} ${included.length} 个规格，共 ${totalQty.toLocaleString()} ${head.unit}`
+              : ""}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -2089,12 +2185,6 @@ function ListDialog({
         </>
       }
     >
-      <div className="flex items-start gap-2 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800">
-        <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        <span>
-          商品上架需经平台审核：提交后上架单进入「上架审核中」，平台一般在 1 个工作日内完成；审核通过后自动上架，驳回后可修改后重新提交。审核期间上架数量占用库存，可随时撤回。
-        </span>
-      </div>
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
         <span className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
           <span className="text-muted-foreground">商品</span>
@@ -2112,11 +2202,7 @@ function ListDialog({
         </span>
       </div>
 
-      <DialogField
-        label="租售方式"
-        required
-        hint="每张上架单对应一种租售方式；同一商品可多次上架"
-      >
+      <DialogField label="租售方式" required>
         <div
           role="radiogroup"
           aria-label="租售方式"
@@ -2132,34 +2218,20 @@ function ListDialog({
                 aria-checked={active}
                 onClick={() => setType(t)}
                 className={cn(
-                  "flex h-12 flex-col items-center justify-center rounded border text-sm transition-colors",
+                  "flex h-10 items-center justify-center rounded border text-sm font-medium transition-colors",
                   active
                     ? "border-[#1890ff] bg-[#1890ff]/5 text-[#1890ff]"
                     : "border-border hover:border-[#1890ff]/50",
                 )}
               >
-                <span className="font-medium">{bizMeta[t].label}</span>
-                <span
-                  className={cn(
-                    "text-[11px]",
-                    active ? "text-[#1890ff]/80" : "text-muted-foreground",
-                  )}
-                >
-                  {t === "sale"
-                    ? "按单价一次性售出，库存随成交扣减"
-                    : "按天或按月计租，归还后库存回收"}
-                </span>
+                {bizMeta[t].label}
               </button>
             );
           })}
         </div>
       </DialogField>
 
-      <DialogField
-        label="上架明细"
-        required
-        hint={`引用商品明细，勾选需要上架的规格并分别填写价格与数量；价格默认取该规格最近一次${bizMeta[type].label}的发布价。已选 ${included.length} / ${items.length} 个规格`}
-      >
+      <DialogField label="上架明细" required>
         <div className="overflow-x-auto rounded border border-border">
           <div
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
@@ -2215,7 +2287,6 @@ function ListDialog({
                 title={available <= 0 ? "库存已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
               >
                 {available.toLocaleString()} {g.unit}
-                {available <= 0 && <span className="text-[11px]">已被上架单占用</span>}
               </span>
               <DialogInput
                 label={`${g.spec} 市场单价`}
@@ -2281,11 +2352,7 @@ function ListDialog({
         </div>
         {type === "rent" && (
           <div className="mt-2 grid gap-3 rounded border border-border bg-muted/30 px-3 py-2 text-xs sm:grid-cols-3">
-            <DialogField
-              label="押金比例"
-              required
-              hint="按所有上架商品原值之和的比例收取押金"
-            >
+            <DialogField label="押金比例" required>
               <DialogInput
                 label="押金比例"
                 type="number"
@@ -2482,7 +2549,7 @@ const SELECT_CLS =
 
 const editLineColumns = "118px minmax(160px,1fr) 110px 140px";
 
-/** 编辑商品：基于商品详情以整个商品为单位编辑，名称 / 品类 / 单位 / ���在地共用，商品明细按规格修改规格型号与库存；编码、店铺与上架记录不可改 */
+/** 编辑商品：基于商品详情以整个商品为单位编辑，名称 / 品类 / 单位 / 所在地共用，商品明细按规格修改规格型号与库存；编码、店铺与上架记录不可改 */
 function EditDialog({
   items,
   onClose,
@@ -2570,7 +2637,7 @@ function EditDialog({
     >
       <div className="grid gap-3 rounded bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
         <span className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground">商品���码</span>
+          <span className="text-muted-foreground">商品编码</span>
           <span className="font-mono">
             {head.code}
           </span>
@@ -2668,7 +2735,7 @@ function EditDialog({
             className="grid items-center gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
             style={{ gridTemplateColumns: editLineColumns }}
           >
-            <span>明细编码</span>
+            <span>规格编码</span>
             <span>规格型号</span>
             <span>上架占用</span>
             <span>总库存</span>
@@ -2712,7 +2779,7 @@ function EditDialog({
 
       {head.statusNote && (
         <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          {statusMeta.label}说明��{head.statusNote}
+          {statusMeta.label}说明：{head.statusNote}
         </div>
       )}
     </Modal>
@@ -2794,7 +2861,7 @@ function OffDialog({
   );
 }
 
-/** 发布商品：草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
+/** 发布商品��草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
 function PublishDialog({
   items,
   onClose,
@@ -2902,7 +2969,7 @@ type Filters = {
   category: string;
   status: GoodsStatus | "";
   entrust: EntrustFilter;
-  /** 创建时间范围（YYYY-MM-DD，含边界） */
+  /** 创建时间范围��YYYY-MM-DD，含边界） */
   createdFrom: string;
   createdTo: string;
 };
@@ -3091,7 +3158,7 @@ function matches(g: Goods, f: Filters, records: EntrustRecord[]) {
 }
 
 const columns =
-  "48px 118px minmax(170px,1.5fr) minmax(130px,1fr) 120px 90px minmax(100px,0.8fr) 80px 92px minmax(150px,1fr)";
+  "118px minmax(170px,1.5fr) minmax(130px,1fr) 120px 90px minmax(100px,0.8fr) 80px 92px minmax(150px,1fr)";
 const listingColumns =
   "116px 92px 72px minmax(170px,1.2fr) 110px 110px 84px 120px";
 const specSummaryColumns =
@@ -3119,15 +3186,10 @@ const entrustStatusMeta: Record<
   },
 };
 
-function fmtLinePrice(l: EntrustLine, unit: string, types: BizType[]) {
-  const parts: string[] = [];
-  if (types.includes("sale") && l.salePrice !== undefined)
-    parts.push(`售 ¥ ${fmtPrice(l.salePrice)} / ${unit}`);
-  if (types.includes("rent") && l.rentPrice !== undefined)
-    parts.push(
-      `租 ¥ ${fmtPrice(l.rentPrice)} / ${unit} / 天${l.rentDeposit !== undefined ? `，押金 ¥ ${fmtPrice(l.rentDeposit)}` : ""}`,
-    );
-  return parts.join("；");
+/** 委托记录价格列：只显示该委托方式的委托价 */
+function fmtLinePriceOnly(l: EntrustLine, unit: string, t: BizType) {
+  if (t === "sale") return l.salePrice !== undefined ? `¥ ${fmtPrice(l.salePrice)} / ${unit}` : "—";
+  return l.rentPrice !== undefined ? `¥ ${fmtPrice(l.rentPrice)} / ${unit} / 天` : "—";
 }
 
 /** 委托记录：每张委托单一行，对应一家服务商；委托以整个商品为单位，行内按规格列出数量与委托价 */
@@ -3171,17 +3233,6 @@ function EntrustTable({
       {records.flatMap((r) => {
         const meta = entrustStatusMeta[r.status];
         const total = r.lines.reduce((s, l) => s + l.quantity, 0);
-        const multi = r.lines.length > 1;
-        const feeText = r.acceptedFeeMode
-          ? `${feeModeMeta[r.acceptedFeeMode].short} · ${
-              r.acceptedFeeMode === "markup"
-                ? `≤ ${r.markupLimit ?? 0}%`
-                : `${r.serviceFeeRate ?? 0}%`
-            }`
-          : feeTermsText(r);
-        const feeTitle = r.acceptedFeeMode
-          ? `服务商已选：${feeModeMeta[r.acceptedFeeMode].short}`
-          : feeTermsText(r);
         // 同一次委托含出售 + 出租时按委托方式拆成两张单：各自独立单号（-S 出售 / -R 出租），价格列只显示该方式的委托价
         return r.types.map((t) => {
           return (
@@ -3196,43 +3247,19 @@ function EntrustTable({
               <span className="font-mono text-xs text-muted-foreground">
                 {r.createdAt}
               </span>
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate" title={r.provider}>
-                  {r.provider}
-                </span>
-                {r.providerShop && (
-                  <span
-                    className="truncate text-xs text-muted-foreground"
-                    title={`受理店铺：${r.providerShop}`}
-                  >
-                    受理店铺：{r.providerShop}
-                  </span>
-                )}
+              <span className="truncate" title={r.provider}>
+                {r.provider}
               </span>
-              <span className="flex flex-col items-start gap-1">
+              <span>
                 <Tag className={bizMeta[t].className}>{bizMeta[t].label}</Tag>
-                <span className="text-[11px] leading-4 text-muted-foreground" title={feeTitle}>
-                  {feeText}
-                </span>
               </span>
-              <span className="flex flex-col text-xs leading-5 tabular-nums">
-                <span className="text-sm">
-                  {total.toLocaleString()} {unit}
-                </span>
-                {multi &&
-                  r.lines.map((l) => (
-                    <span key={l.code} className="text-muted-foreground">
-                      {l.spec}：{l.quantity.toLocaleString()}
-                    </span>
-                  ))}
+              <span className="text-sm tabular-nums">
+                {total.toLocaleString()} {unit}
               </span>
               <span className="flex flex-col text-xs leading-5 tabular-nums">
                 {r.lines.map((l) => (
                   <span key={l.code} className="truncate">
-                    {multi && (
-                      <span className="text-muted-foreground">{l.spec}：</span>
-                    )}
-                    {fmtLinePrice(l, unit, [t])}
+                    {fmtLinePriceOnly(l, unit, t)}
                   </span>
                 ))}
               </span>
@@ -3272,7 +3299,7 @@ function listingUsedHeader(listings: Listing[]) {
   return "已售 / 已租";
 }
 
-/** 一组同名商品的全部上架记录：多规格时在行内标注编码与规格，记录按规格顺序排列 */
+/** 一��同名商品的全部上架记录：多规格时在行内标注编码与规格，记录按规格顺序排列 */
 type ListingBatch = {
   id: string;
   type: BizType;
@@ -3383,12 +3410,11 @@ function GroupListingTable({
         <span>上架数量</span>
         <span>{listingUsedHeader(rows)}</span>
         <span>状态</span>
-        <span>��作</span>
+        <span>操作</span>
       </div>
       {batches.map((b) => {
         const meta = bizMeta[b.type];
         const st = batchStatusMeta[batchStatus(b)];
-        const multi = b.rows.length > 1;
         const qty = b.rows.reduce((s, r) => s + r.l.quantity, 0);
         const used = b.rows.reduce((s, r) => s + r.l.used, 0);
         const first = b.rows[0].l;
@@ -3408,21 +3434,12 @@ function GroupListingTable({
             <span className="flex min-w-0 flex-col text-xs leading-5 tabular-nums">
               {b.rows.map(({ g, l }) => (
                 <span key={l.id} className="truncate">
-                  {multi && <span className="text-muted-foreground">{g.spec}：</span>}
                   {fmtListingPrice(l, g.unit)}
                 </span>
               ))}
             </span>
-            <span className="flex flex-col text-xs leading-5 tabular-nums">
-              <span className="text-sm">
-                {qty.toLocaleString()} {head.unit}
-              </span>
-              {multi &&
-                b.rows.map(({ g, l }) => (
-                  <span key={l.id} className="text-muted-foreground">
-                    {g.spec}：{l.quantity.toLocaleString()}
-                  </span>
-                ))}
+            <span className="text-sm tabular-nums">
+              {qty.toLocaleString()} {head.unit}
             </span>
             <span className="tabular-nums">
               {mixed && (
@@ -3591,7 +3608,7 @@ function ListingDetail({
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
           style={{ gridTemplateColumns: batchLineColumns }}
         >
-          <span>明细编码</span>
+          <span>规格编码</span>
           <span>规格型号</span>
           <span>库存</span>
           <span>市场单价</span>
@@ -3847,7 +3864,7 @@ function GoodsDetail({
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
           style={{ gridTemplateColumns: specSummaryColumns }}
         >
-          <span>明细编码</span>
+          <span>规格编码</span>
           <span>规格型号</span>
           <span>总库存</span>
           <span>上架占用</span>
@@ -3913,7 +3930,7 @@ function GoodsDetail({
 
       <DetailSection
         title="上架记录"
-        extra="每次上架生成一张上架单，引用商品明细按规格定价、定量；点击详情��看上架后的完整信息"
+        extra="每次上架生成一张上架单，引用商品明细按规格定价、定量；点击详情查看上架后的完整信息"
         flush
       >
         <div className="p-3">
@@ -3944,18 +3961,49 @@ function GoodsDetail({
   );
 }
 
+/** 草稿商品 → 发布表单预填数据：同名各规格映射为商品明细行 */
+function toPublishDraft(items: Goods[]): GoodsPublishDraft {
+  const head = items[0];
+  const [regionPart = "", address = ""] = (head.location ?? "").split(" · ");
+  const [province = "", city = "", district = ""] = regionPart
+    .split(/\s*\/\s*/)
+    .map((v) => v.trim());
+  return {
+    code: head.code,
+    name: head.name,
+    shop: head.shop,
+    images: head.images?.length ?? 0,
+    region: { province, city, district },
+    address,
+    description: head.description ?? "",
+    lines: items.map((g) => ({
+      material: {
+        code: g.code,
+        categoryCode: materialCategories.find((c) => c.name === g.subCategory)?.code ?? "",
+        subCategory: g.subCategory,
+        name: g.name,
+        spec: g.spec,
+        unit: g.unit,
+      },
+      stock: String(g.stock),
+    })),
+  };
+}
+
 export function GoodsList({
   onCreate,
+  onEditDraft,
   onTitleChange,
 }: {
   onCreate: () => void;
+  /** 草稿「继续编辑」：在当前页打开发布表单并预填草稿内容 */
+  onEditDraft?: (draft: GoodsPublishDraft) => void;
   /** 页内打开上架 / 委托时同步页面标题 */
   onTitleChange?: (title: string | null) => void;
 }) {
   const [goods, setGoods] = useState<Goods[]>(goodsData);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [applied, setApplied] = useState<Filters>(emptyFilters);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<{
     action: Exclude<GoodsAction, "detail">;
     code: string;
@@ -4017,6 +4065,12 @@ export function GoodsList({
   const handleAction = (g: Goods, action: GoodsAction) => {
     if (action === "detail") {
       setDetailName(g.name);
+      return;
+    }
+    if (action === "edit" && g.status === "draft" && onEditDraft) {
+      onEditDraft(
+        toPublishDraft(goods.filter((x) => x.name === g.name && x.status === "draft")),
+      );
       return;
     }
     setDialog({ action, code: g.code });
@@ -4084,9 +4138,6 @@ export function GoodsList({
     setDraft((d) => ({ ...d, status: s }));
     setApplied((a) => ({ ...a, status: s }));
   };
-
-  const toggle = (name: string) =>
-    setExpanded((e) => ({ ...e, [name]: !e[name] }));
 
   const groups = groupSpecs(visible);
   const detailGroup = detailName
@@ -4244,7 +4295,7 @@ export function GoodsList({
               })}
               <span className="ml-auto pr-2 text-muted-foreground">
                 {isFiltered ? `筛选结果 ${visible.length} 条 · ` : ""}
-                同一商品的多个规格归为一行，点击编码前的角标展开查看上架记录
+                同一商品的多个规格归为一行，上架 / 委托记录在商品详情中查看
               </span>
             </div>
 
@@ -4254,7 +4305,6 @@ export function GoodsList({
                   className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground"
                   style={{ gridTemplateColumns: columns }}
                 >
-                  <span className="text-center">展开</span>
                   <span>商品编码</span>
                   <span>商品名称</span>
                   <span>所属店铺</span>
@@ -4275,11 +4325,6 @@ export function GoodsList({
                 {groups.map((grp) => {
                   const items = grp.items;
                   const head = items[0];
-                  const open = expanded[grp.name] ?? false;
-                  const listingCount = items.reduce(
-                    (n, g) => n + g.listings.length,
-                    0,
-                  );
                   const entrusts = entrustsOf(grp.name, records);
                   const activeEntrusts = entrusts.filter(
                     (e) => e.status !== "returned",
@@ -4289,43 +4334,11 @@ export function GoodsList({
                   return (
                     <Fragment key={grp.name}>
                       <div
-                        className={cn(
-                          "grid items-center gap-3 border-b border-border px-4 py-3 text-sm hover:bg-muted/30",
-                          open && "bg-muted/20",
-                        )}
+                        className="grid items-center gap-3 border-b border-border px-4 py-3 text-sm hover:bg-muted/30"
                         style={{ gridTemplateColumns: columns }}
                       >
-                        <span className="flex justify-center">
-                          <button
-                            type="button"
-                            onClick={() => toggle(grp.name)}
-                            aria-expanded={open}
-                            aria-controls={`listings-${head.code}`}
-                            aria-label={
-                              open
-                                ? `收起 ${grp.name} 上架 / 委托记录`
-                                : `展开 ${grp.name} 上架 / 委托记录`
-                            }
-                            className="relative flex size-6 items-center justify-center rounded border border-border bg-background text-muted-foreground hover:border-[#1890ff] hover:text-[#1890ff]"
-                          >
-                            <ChevronRight
-                              className={cn(
-                                "size-3.5 transition-transform",
-                                open && "rotate-90",
-                              )}
-                              aria-hidden
-                            />
-                            <span className="absolute -right-1 -top-1 flex size-3.5 items-center justify-center rounded-full bg-[#1890ff] text-[9px] leading-none text-white">
-                              {listingCount + entrusts.length}
-                            </span>
-                          </button>
-                        </span>
                         <GroupCode codes={items.map((g) => g.code)} />
-                        <GroupName
-                          name={grp.name}
-                          size={items.length}
-                          sub={single ? head.spec : undefined}
-                        />
+                        <GroupName name={grp.name} size={items.length} />
                         <span className="truncate text-xs" title={head.shop}>
                           {head.shop}
                         </span>
@@ -4385,27 +4398,6 @@ export function GoodsList({
                           onAction={(a) => handleAction(head, a)}
                         />
                       </div>
-                      {open && (
-                        <div
-                          id={`listings-${head.code}`}
-                          className="flex flex-col gap-3 border-b border-border bg-muted/20 px-4 py-3 pl-[84px]"
-                        >
-                          <GroupListingTable
-                            items={items}
-                            onDetail={setDetailBatch}
-                            onOff={offBatch}
-                            onRelist={() => handleAction(head, "list")}
-                            onWithdraw={withdrawBatch}
-                          />
-                          {entrusts.length > 0 && (
-                            <EntrustTable
-                              records={entrusts}
-                              unit={head.unit}
-                              onCancel={cancelEntrust}
-                            />
-                          )}
-                        </div>
-                      )}
                     </Fragment>
                   );
                 })}

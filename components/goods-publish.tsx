@@ -650,17 +650,37 @@ function TemplatePicker({
 
 /* ---------- 页面 ---------- */
 
-export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSubmitted?: () => void }) {
-  const [name, setName] = useState('')
-  const [shop, setShop] = useState(SHOPS[0])
-  const [images, setImages] = useState(0)
-  const [region, setRegion] = useState<Region>(EMPTY_REGION)
-  const [address, setAddress] = useState('')
+/** 草稿「继续编辑」时预填的商品信息 */
+export type GoodsPublishDraft = {
+  code: string
+  name: string
+  shop: string
+  images: number
+  region: Region
+  address: string
+  lines: GoodsLine[]
+  description: string
+}
 
-  const [lines, setLines] = useState<GoodsLine[]>([])
+export function GoodsPublish({
+  onBack,
+  onSubmitted,
+  draft,
+}: {
+  onBack: () => void
+  onSubmitted?: () => void
+  draft?: GoodsPublishDraft
+}) {
+  const [name, setName] = useState(draft?.name ?? '')
+  const [shop, setShop] = useState(draft?.shop ?? SHOPS[0])
+  const [images, setImages] = useState(draft?.images ?? 0)
+  const [region, setRegion] = useState<Region>(draft?.region ?? EMPTY_REGION)
+  const [address, setAddress] = useState(draft?.address ?? '')
+
+  const [lines, setLines] = useState<GoodsLine[]>(draft?.lines ?? [])
   const [pickerOpen, setPickerOpen] = useState(false)
 
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(draft?.description ?? '')
   const [files, setFiles] = useState<Attachment[]>([])
 
   const addMaterials = (list: Material[]) => {
@@ -693,7 +713,13 @@ export function GoodsPublish({ onBack, onSubmitted }: { onBack: () => void; onSu
           返回商品列表
         </Button>
         <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground ring-1 ring-inset ring-border">
-          商品编码：保存后系统自动生成
+          {draft ? (
+            <>
+              草稿 · 商品编码 <span className="font-mono">{draft.code}</span>
+            </>
+          ) : (
+            '商品编码：保存后系统自动生成'
+          )}
         </span>
       </div>
 
@@ -798,6 +824,24 @@ export function listingRulesSummary(r: ListingRules) {
   return `${ban} · ${freight}`
 }
 
+/** 区域禁售与运费的完整文字说明：商品详情、上架单明细等只读场景使用 */
+export function listingRulesDetail(r: ListingRules): { ban: string; freight: string } {
+  const ban = r.banEnabled && r.banAreas.length > 0 ? r.banAreas.map(banAreaLabel).join('、') : '无禁售区域，全国可售 / 可租'
+  const f = r.freight
+  const unit = (v: string) => (v ? ` ¥ ${fmt(v)}` : '')
+  const freight =
+    f.mode === '包邮'
+      ? '全国包邮，运费由上架方承担'
+      : f.mode === '到付'
+        ? '运费到付，由买方 / 租方承担'
+        : f.mode === '固定运费'
+          ? `固定运费${unit(f.base)} / 单${f.freeOver ? `，订单满 ¥ ${fmt(f.freeOver)} 免运费` : ''}`
+          : f.mode === '按数量计费'
+            ? `按数量计费：首 ${f.firstQty || 0} 件${unit(f.base)}，每增加 ${f.addQty || 0} 件加收${unit(f.addFee)}`
+            : `按距离计费：起步${unit(f.base)}，超出部分每公里${unit(f.perKm)}${f.freeOver ? `，订单满 ¥ ${fmt(f.freeOver)} 免运费` : ''}`
+  return { ban, freight }
+}
+
 export function ListingRulesSections({
   value,
   onChange,
@@ -887,12 +931,12 @@ export function ListingRulesSections({
               <label className="flex items-center gap-2 text-sm">
                 <Switch checked={banEnabled} onChange={setBanEnabled} label="启用区域禁售" />
                 启用区域禁售
-                <span className="text-xs text-muted-foreground">（关闭时全国范围均可下单）</span>
+                
               </label>
 
               {banEnabled && (
                 <>
-                  <Field label="引用模板" hint="引用后会替换当前禁售地区，可继续自定义增减；修改不影响模板本身">
+                  <Field label="引用模板">
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="flex w-64">
                         <Select
@@ -1007,7 +1051,7 @@ export function ListingRulesSections({
             }
           >
             <div className="flex flex-col gap-4">
-              <Field label="选择模板" hint="选择后可在下方微调，修改不影响模板本身">
+              <Field label="选择模板">
                 <TemplatePicker
                   label="运费模板"
                   templates={FREIGHT_TEMPLATES}

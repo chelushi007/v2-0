@@ -78,6 +78,8 @@ export type Contract = {
   dueDays?: number;
   depositTotal?: number;
   signedAt?: string;
+  /** 线下纸质签：双方纸质合同上的自定义合同编号 */
+  customNo?: string;
   file?: Attachment;
   createdAt: string;
   updatedAt: string;
@@ -168,6 +170,10 @@ function rawContractsFor(role: OrderRole): Contract[] {
       dueDays,
       depositTotal: rent ? rent.deposit * rent.quantity : undefined,
       signedAt,
+      customNo:
+        signMode === "线下"
+          ? customNoOf([...o.timeline].reverse().find((t) => t.label.includes("登记线下"))?.note)
+          : undefined,
       file,
       createdAt: o.createdAt,
       updatedAt: o.updatedAt,
@@ -186,9 +192,41 @@ export type ContractInitiate = {
   signer: string;
   phone: string;
   signedAt: string;
+  /** 线下纸质签：自定义合同编号（选填） */
+  customNo?: string;
   file: string;
   note: string;
 };
+
+/** 发起合同的时间线备注：线下登记时带上自定义编号与扫描件，便于买/租方确认页解析 */
+export function initiateNote(v: ContractInitiate) {
+  const online = v.mode === "线上";
+  return [
+    `${v.no} · ${v.template}`,
+    !online && v.customNo ? `自定义编号 ${v.customNo}` : "",
+    !online && v.signedAt ? `签署日期 ${v.signedAt}` : "",
+    !online ? v.file : "",
+    v.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** 发起合同的时间线标题 */
+export function initiateLabel(v: Pick<ContractInitiate, "mode" | "signer">, kind: string, by: string, lessee: string) {
+  if (v.mode === "线上") return v.signer ? `${by}发起线上${kind}，待 ${v.signer} 电子签署` : `${by}发起线上${kind}，待${lessee}电子签署`;
+  return `${by}登记线下签署的${kind}，上传盖章扫描件，待${lessee}确认`;
+}
+
+/** 从时间线备注解析线下登记的自定义合同编号 */
+export function customNoOf(note?: string) {
+  return (note ?? "")
+    .split(" · ")
+    .map((s) => s.trim())
+    .find((p) => p.startsWith("自定义编号"))
+    ?.replace("自定义编号", "")
+    .trim();
+}
 
 type ContractPatch = {
   /** 出租 / 出卖方发起合同（待发起 → 待签署） */
@@ -241,16 +279,13 @@ function stampNow() {
 export function initiateContract(c: Contract, v: ContractInitiate, by: TimelineItem["by"]) {
   const p = patchOf(c.order.id);
   const at = stampNow();
-  const online = v.mode === "线上";
   const lessee = c.kind === "租赁合同" ? "承租方" : "买方";
   p.initiated = { ...v, at };
   p.events.push({
     at,
-    label: online
-      ? `${by}发起线上${c.kind}，待 ${v.signer} 电子签署`
-      : `${by}登记线下签署的${c.kind}，上传盖章扫描件，待${lessee}确认`,
+    label: initiateLabel(v, c.kind, by, lessee),
     by,
-    note: `${v.no} · ${v.template}${online ? "" : ` · 签署日期 ${v.signedAt} · ${v.file}`}${v.note ? ` · ${v.note}` : ""}`,
+    note: initiateNote(v),
   });
   emit();
 }
@@ -323,6 +358,7 @@ function applyPatch(c: Contract, role: OrderRole): Contract {
       state: "toSign",
       // 发起后由买/租方签署 / 确认
       actor: role === "buyer" ? "me" : "them",
+      customNo: offline ? init.customNo || undefined : undefined,
       file: offline ? { name: init.file || `${init.no}-盖章扫描件.pdf`, url: "#", uploadedAt: init.at } : undefined,
       note: init.note || undefined,
     };
