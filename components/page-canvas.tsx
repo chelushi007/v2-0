@@ -32,7 +32,11 @@ const OPS_PAGES: Record<string, React.ComponentType> = {
   'ops-orders-rent': () => <OpsOrderMonitor kind="rent" />,
   'ops-settle': OpsSettleMonitor,
   'ops-contracts': OpsContractMonitor,
-  'ops-fee': OpsFeePage,
+  // 财务管理父级直接呈现下级「服务费管理」
+  'ops-fee': () => <OpsFeePage section="service" />,
+  'ops-fee-service': () => <OpsFeePage section="service" />,
+  'ops-fee-deposit': () => <OpsFeePage section="deposit" />,
+  'ops-fee-invoice': () => <OpsFeePage section="invoice" />,
   'ops-system': OpsSystemPage,
 }
 import type { OrderRole } from '@/lib/orders-data'
