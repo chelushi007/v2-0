@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/components/goods-list";
@@ -51,6 +51,35 @@ export function ActionButtons<T>({
         </Button>
       ))}
     </span>
+  );
+}
+
+/** 页签内单据详情页头：返回列表 + 单据标题，详情在当前页面打开 */
+export function DocPageBar({
+  title,
+  subtitle,
+  onBack,
+  children,
+}: {
+  title: string;
+  subtitle?: React.ReactNode;
+  onBack: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={onBack}>
+          <ArrowLeft data-icon="inline-start" />
+          返回列表
+        </Button>
+        <div className="flex min-w-0 flex-col">
+          <span className="text-sm font-medium">{title}</span>
+          {subtitle && <span className="text-xs text-muted-foreground">{subtitle}</span>}
+        </div>
+      </div>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
   );
 }
 
@@ -146,6 +175,7 @@ export function DetailTable<R>({
   rows,
   rowKey,
   expand,
+  onDetail,
   defaultExpandedKey,
   empty,
   footer,
@@ -155,12 +185,15 @@ export function DetailTable<R>({
   rowKey: (row: R) => string;
   /** 展开行内容；提供后自动在操作列前追加「详情」切换 */
   expand?: (row: R) => React.ReactNode;
+  /** 在当前页面打开单据详情（替代行内展开）；提供后操作列追加「详情」入口 */
+  onDetail?: (row: R) => void;
   defaultExpandedKey?: string | null;
   empty?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
   const [open, setOpen] = useState<string | null>(defaultExpandedKey ?? null);
-  const span = columns.length + (expand ? 1 : 0);
+  const hasDetail = Boolean(expand || onDetail);
+  const span = columns.length + (hasDetail ? 1 : 0);
   return (
     <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full min-w-[600px] border-collapse text-sm">
@@ -179,7 +212,7 @@ export function DetailTable<R>({
                 {c.label}
               </th>
             ))}
-            {expand && <th scope="col" className="w-16 px-3 py-2 font-normal" />}
+            {hasDetail && <th scope="col" className="w-16 px-3 py-2 font-normal" />}
           </tr>
         </thead>
         <tbody>
@@ -207,7 +240,18 @@ export function DetailTable<R>({
                       {c.render(r, i)}
                     </td>
                   ))}
-                  {expand && (
+                  {onDetail ? (
+                    <td className="px-3 py-2.5 text-right align-middle">
+                      <button
+                        type="button"
+                        onClick={() => onDetail(r)}
+                        className="inline-flex items-center gap-0.5 text-xs text-[#1890ff] hover:underline"
+                      >
+                        详情
+                        <ChevronRight className="size-3" />
+                      </button>
+                    </td>
+                  ) : expand ? (
                     <td className="px-3 py-2.5 text-right align-middle">
                       <button
                         type="button"
@@ -219,7 +263,7 @@ export function DetailTable<R>({
                         {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
                       </button>
                     </td>
-                  )}
+                  ) : null}
                 </tr>
                 {expand && expanded && (
                   <tr className="border-t border-dashed border-border bg-muted/10">

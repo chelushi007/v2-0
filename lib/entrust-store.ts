@@ -66,6 +66,8 @@ export type EntrustRecord = EntrustFeeTerms & {
   depositRatio?: number;
   /** 区域禁售：自商品设置带出，服务商受理 / 上架需遵守 */
   banAreas?: string[];
+  /** 发货方式（随商品带入）：商家发货 / 买家自提 */
+  delivery?: "商家发货" | "买家自提";
   /** 运费方式：自商品设置带出 */
   freight?: string;
   status: EntrustStatus;

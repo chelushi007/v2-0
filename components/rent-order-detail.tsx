@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DocDownloadButton } from "@/components/doc-download";
 import { ShipmentLinesTable, ShipmentOrderInfo } from "@/components/shipment-doc";
@@ -18,6 +20,7 @@ import {
   EmptyState,
   GroupTitle,
   InfoPanel,
+  DocPageBar,
   Mono,
   StateTag,
   TabHeader,
@@ -314,10 +317,13 @@ function BargainTab({
                   ? "议价已结束"
                   : "未发起议价"}
             </span>
+            <span>{o.provider ? "委托业务 · 服务商处理议价" : "自营业务 · 商家处理议价"}</span>
             <span>
               {role === "buyer"
                 ? "可在下表「操作」列对租金 / 押金出价或接受还价"
-                : "可在下表「操作」列接受、还价或拒绝"}
+                : role === (o.provider ? "provider" : "seller")
+                  ? "可在下表「操作」列接受、还价或拒绝"
+                  : "仅可查看议价记录"}
             </span>
           </>
         }
@@ -433,6 +439,22 @@ function StatementTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
   const rowActs = pickActions(actionDefs, TAB_ACTIONS.对账行);
   const confirmed = list.filter((s) => s.state === "已确认").length;
   const reconciled = o.reconcile === "已对账" || o.reconcile === "免对账";
+  const [openNo, setOpenNo] = useState<string | null>(null);
+  const opened = openNo ? list.find((s) => s.no === openNo) : undefined;
+  if (opened) {
+    return (
+      <div className="flex flex-col gap-4">
+        <DocPageBar
+          title={`对账单 · 第 ${opened.seq} 期`}
+          subtitle={<Mono>{opened.no}</Mono>}
+          onBack={() => setOpenNo(null)}
+        >
+          {opened.no === latest?.no && <ActionButtons actions={rowActs} onAction={onAction} />}
+        </DocPageBar>
+        <StatementDetail o={o} s={opened} />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-4">
       <TabHeader
@@ -465,8 +487,7 @@ function StatementTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
         <DetailTable<Statement>
           rows={[...list].reverse()}
           rowKey={(s) => s.no}
-          defaultExpandedKey={latest && latest.state !== "已确认" ? latest.no : null}
-          expand={(s) => <StatementDetail o={o} s={s} />}
+          onDetail={(s) => setOpenNo(s.no)}
           columns={[
             {
               key: "no",
@@ -601,8 +622,9 @@ function ShipmentDetail({ o, s }: { o: RentOrder; s: RentShipment }) {
   );
 }
 
-function ShipmentTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
+function ShipmentTab({ o, role, actionDefs, onAction }: { o: RentOrder; role: OrderRole } & Acts) {
   const batches = o.shipments ?? [];
+  const [openNo, setOpenNo] = useState<string | null>(null);
   const legacy = batches.length === 0 && Boolean(o.shipCompany || o.logistics);
   const received = !["toShip", "shipped", "negotiating", "toDeposit", "toReconcile", "unpaid", "cancelled"].includes(
     o.status,
@@ -611,7 +633,11 @@ function ShipmentTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
   const rowActs = pickActions(actionDefs, TAB_ACTIONS.发货行);
   const shipped = rentShippedQty(o);
   const got = rentReceivedQty(o);
-  const latestOpen = [...batches].reverse().find((s) => s.state !== "已签收");
+  const opened = openNo ? batches.find((s) => s.no === openNo) : undefined;
+  const allShipped = shipped >= o.quantity;
+  const shipAct = headActs.find((a) => a.id === "ship");
+  const otherHeadActs = headActs.filter((a) => a.id !== "ship");
+  const shipper = role === "seller" || role === "provider";
   const summaryState =
     !batches.length && !legacy
       ? "未发货"
@@ -624,6 +650,20 @@ function ShipmentTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
         : received
           ? "已到场"
           : "运输中";
+  if (opened) {
+    return (
+      <div className="flex flex-col gap-4">
+        <DocPageBar
+          title={`发货单（第 ${opened.seq} 批）`}
+          subtitle={<Mono>{opened.no}</Mono>}
+          onBack={() => setOpenNo(null)}
+        >
+          {opened.state !== "已签收" && <ActionButtons actions={rowActs} onAction={onAction} />}
+        </DocPageBar>
+        <ShipmentDetail o={o} s={opened} />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-4">
       <TabHeader
@@ -643,7 +683,22 @@ function ShipmentTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
           </>
         }
       >
-        <ActionButtons actions={headActs} onAction={onAction} />
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          <ActionButtons actions={otherHeadActs} onAction={onAction} />
+          {shipper && onAction && (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 bg-[#1890ff] text-xs text-white hover:bg-[#1890ff]/90"
+              disabled={!shipAct || allShipped}
+              title={shipAct && !allShipped ? undefined : allShipped ? "租赁物已全部出场" : "当前环节暂不可发货"}
+              onClick={() => shipAct && onAction(shipAct)}
+            >
+              <Truck data-icon="inline-start" />
+              {allShipped && batches.length > 0 ? "已全部发出" : (shipAct?.label ?? "发货")}
+            </Button>
+          )}
+        </span>
       </TabHeader>
 
       {!batches.length && !legacy ? (
@@ -680,8 +735,7 @@ function ShipmentTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
         <DetailTable<RentShipment>
           rows={[...batches].reverse()}
           rowKey={(s) => s.no}
-          defaultExpandedKey={latestOpen?.no ?? null}
-          expand={(s) => <ShipmentDetail o={o} s={s} />}
+          onDetail={(s) => setOpenNo(s.no)}
           columns={[
             {
               key: "no",
@@ -898,6 +952,14 @@ function RentPaymentSection({ o, actionDefs, onAction }: { o: RentOrder } & Acts
           },
           { label: "付款方", value: o.buyer },
           { label: "收款方", value: `${collectorName(o)}（${o.provider ? "服务商" : "商家"}）` },
+          {
+            label: "与押金关系",
+            value:
+              o.payTerm === "先款后货"
+                ? `押金 ${fmtMoney(depositTotal(o))} 已单独在线缴纳，不计入租金；首期租金对账后支付，两笔到账后发货`
+                : `押金 ${fmtMoney(depositTotal(o))} 已单独在线缴纳，不计入租金；租金待验收计租、对账后另行支付`,
+            wide: true,
+          },
         ]}
       />
       {list.length ? (
@@ -1294,7 +1356,7 @@ export function RentDetailPage({
             {tab === "议价记录" && <BargainTab o={o} role={role} onChange={onChange} />}
             {tab === "租赁合同" && <ContractTab o={o} {...acts} />}
             {tab === "对账单" && <StatementTab o={o} {...acts} />}
-            {tab === "发货单" && <ShipmentTab o={o} {...acts} />}
+            {tab === "发货单" && <ShipmentTab o={o} role={role} {...acts} />}
             {tab === "支付/发票" && <PaymentInvoiceTab o={o} {...acts} />}
             {tab === "售后管理" && (
               <AfterSaleTabContent o={o} role={role} onChange={onChange} {...acts} />

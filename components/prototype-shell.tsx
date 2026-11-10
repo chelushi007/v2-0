@@ -14,8 +14,8 @@ type View = 'portal' | 'entry' | 'workbench'
 // 「工作台入口选择」页暂不对外展示，仅保留 EntryPage 组件与 view 类型以便后续恢复
 const views: { id: View; label: string }[] = [{ id: 'portal', label: '门户首页' }]
 
-/** 用户工作台的「订单管理」「结算管理」本级暂不展示内容，进入时直接落到第一个下级菜单 */
-const REDIRECT_TO_FIRST_CHILD = /^(?:(seller|buyer|provider)-(orders|settle)|ops-(shop|orders))$/
+/** 用户工作台的「订单管理」「结算管理」与运营「财务管理」等本级暂不展示内容，进入时直接落到第一个下级菜单 */
+const REDIRECT_TO_FIRST_CHILD = /^(?:(seller|buyer|provider)-(orders|settle)|ops-(shop|orders|fee))$/
 
 function resolveMenuTarget(id: string) {
   if (!REDIRECT_TO_FIRST_CHILD.test(id)) return id

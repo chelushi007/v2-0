@@ -53,7 +53,8 @@ export function SaleShipPage({
   onSubmit: (v: ShipSubmit) => void;
 }) {
   const lines = orderLines(o);
-  const seq = (o.shipments?.length ?? 0) + 1;
+  const history = o.shipments ?? [];
+  const seq = history.length + 1;
 
   /** 各商品剩余可发数量 */
   const remaining = useMemo(
@@ -137,6 +138,63 @@ export function SaleShipPage({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <OrderInfoCard order={o} />
+
+          {history.length > 0 && (
+            <Card title={`历史发货单（${history.length} 批）`}>
+              <div className="overflow-hidden rounded border border-border">
+                <div className="grid grid-cols-[110px_minmax(0,1.4fr)_minmax(0,1.6fr)_90px] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+                  <span>批次</span>
+                  <span>物流 / 车辆</span>
+                  <span>发货商品</span>
+                  <span className="text-right">状态</span>
+                </div>
+                {history.map((h) => (
+                  <div
+                    key={h.no}
+                    className="grid grid-cols-[110px_minmax(0,1.4fr)_minmax(0,1.6fr)_90px] items-center border-t border-border px-4 py-2.5 text-sm"
+                  >
+                    <span className="flex flex-col">
+                      <span className="font-medium">第 {h.seq} 批</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">{h.no}</span>
+                    </span>
+                    <span className="flex flex-col text-xs">
+                      <span>
+                        {h.mode} · {h.company}
+                      </span>
+                      <span className="font-mono text-muted-foreground">
+                        {h.logisticsNo} · {h.shippedAt}
+                      </span>
+                    </span>
+                    <span className="flex flex-col text-xs">
+                      {h.lines.map((l) => {
+                        const g = lines.find((x) => x.code === l.code);
+                        return (
+                          <span key={l.code}>
+                            {g?.name ?? l.code} {l.quantity.toLocaleString()} {g?.unit ?? ""}
+                          </span>
+                        );
+                      })}
+                    </span>
+                    <span className="text-right">
+                      <span
+                        className={cn(
+                          "inline-flex rounded px-1.5 py-0.5 text-[11px] ring-1",
+                          h.state === "已签收"
+                            ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                            : "bg-amber-50 text-amber-700 ring-amber-200",
+                        )}
+                      >
+                        {h.state}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                本次为第 {seq} 批发货，下方商品明细中「已发货」列已汇总历史批次，仅需填写本次发出的数量。
+              </p>
+            </Card>
+          )}
 
           <Card
             title="商品明细"

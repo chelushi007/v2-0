@@ -120,6 +120,8 @@ type EntrustedGoods = {
   depositRatio?: number;
   /** 商家商品的区域禁售设置 */
   banAreas?: string[];
+  /** 发货方式，随委托商品带入 */
+  delivery?: "商家发货" | "买家自提";
   /** 商家商品的运费方式 */
   freight?: string;
   /** 商家发起委托的时间 */
@@ -168,6 +170,7 @@ function rowsFromRecord(r: EntrustRecord): EntrustedGoods[] {
       originalValue: type === "rent" ? l.originalValue : undefined,
       depositRatio: type === "rent" ? r.depositRatio : undefined,
       banAreas: r.banAreas,
+      delivery: r.delivery,
       freight: r.freight,
       entrustedAt: `${r.createdAt} 00:00`,
       acceptedAt: r.acceptedAt,
@@ -203,6 +206,7 @@ function mergeRows(local: EntrustedGoods[], records: EntrustRecord[]) {
       originalValue: d.originalValue,
       depositRatio: d.depositRatio,
       banAreas: d.banAreas,
+      delivery: d.delivery,
       freight: d.freight,
       feeModes: d.feeModes,
       markupLimit: d.markupLimit,
@@ -870,9 +874,20 @@ function GoodsRulesPanel({ goods }: { goods: EntrustedGoods }) {
           )}
         </div>
       </DialogField>
+      <DialogField label="发货方式">
+        <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
+          {goods.delivery ?? "商家发货"}
+        </div>
+      </DialogField>
       <DialogField label="运费方式">
         <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
-          {goods.freight ? goods.freight : <span className="text-muted-foreground">委托方未设置运费方式</span>}
+          {goods.delivery === "买家自提" ? (
+            "买家自提，不产生运费"
+          ) : goods.freight ? (
+            goods.freight
+          ) : (
+            <span className="text-muted-foreground">委托方未设置运费方式</span>
+          )}
         </div>
       </DialogField>
     </div>
@@ -1258,7 +1273,8 @@ function ListDialog({
   // 区域禁售与运费随委托商品带入，服务商上架时不可修改
   const banText =
     head?.banAreas && head.banAreas.length > 0 ? head.banAreas.join("、") : "无禁售区域，全国可售 / 可租";
-  const freightText = head?.freight ?? "委托方未设置运费方式";
+  const deliveryText = head?.delivery ?? "商家发货";
+  const freightText = deliveryText === "买家自提" ? "买家自提，不产生运费" : (head?.freight ?? "委托方未设置运费方式");
   const ok =
     included.length > 0 &&
     lineState.every((x) => x.qtyOk && x.markupOk) &&
@@ -1639,6 +1655,10 @@ function ListDialog({
           <div className="flex flex-col gap-1">
             <dt className="text-xs text-muted-foreground">区域禁售</dt>
             <dd className="min-w-0 break-words leading-5">{banText}</dd>
+          </div>
+          <div className="flex flex-col gap-1">
+            <dt className="text-xs text-muted-foreground">发货方式</dt>
+            <dd className="min-w-0 break-words leading-5">{deliveryText}</dd>
           </div>
           <div className="flex flex-col gap-1">
             <dt className="text-xs text-muted-foreground">运费方式</dt>
@@ -2039,9 +2059,11 @@ const approvalMeta: Record<ApprovalStatus, { label: string; className: string }>
 /** 上架单的区域禁售 / 运费说明：优先取上架时填写的规则，历史记录沿用委托方商品设置 */
 function listingRulesText(l: ProviderListing, g: EntrustedGoods) {
   if (l.rules) return listingRulesDetail(l.rules);
+  const delivery = g.delivery ?? "商家发货";
   return {
     ban: g.banAreas && g.banAreas.length > 0 ? g.banAreas.join("、") : "无禁售区域，全国可售 / 可租",
-    freight: g.freight ?? "沿用委托方运费方式",
+    delivery,
+    freight: delivery === "买家自提" ? "买家自提，不产生运费" : (g.freight ?? "沿用委托方运费方式"),
   };
 }
 
@@ -2207,6 +2229,10 @@ function GroupListingTable({
               <div className="flex gap-2">
                 <dt className="shrink-0 text-muted-foreground">区域禁售</dt>
                 <dd className="min-w-0 break-words">{rules.ban}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="shrink-0 text-muted-foreground">发货方式</dt>
+                <dd className="min-w-0 break-words">{rules.delivery}</dd>
               </div>
               <div className="flex gap-2">
                 <dt className="shrink-0 text-muted-foreground">运费方式</dt>

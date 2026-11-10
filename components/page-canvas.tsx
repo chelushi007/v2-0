@@ -33,6 +33,7 @@ const OPS_PAGES: Record<string, React.ComponentType> = {
   'ops-settle': OpsSettleMonitor,
   'ops-contracts': OpsContractMonitor,
   // 财务管理父级直接呈现下级「服务费管理」
+  // 「财务管理」本级不展示内容，侧边栏点击时已重定向到「服务费管理」；此处兜底同样渲染服务费
   'ops-fee': () => <OpsFeePage section="service" />,
   'ops-fee-service': () => <OpsFeePage section="service" />,
   'ops-fee-deposit': () => <OpsFeePage section="deposit" />,

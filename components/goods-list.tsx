@@ -34,6 +34,7 @@ import { RichTextView } from "@/components/rich-text-editor";
 import {
   DEFAULT_LISTING_RULES,
   ListingRulesSections,
+  type DeliveryMode,
   listingRulesOk,
   type ListingRules,
   type GoodsPublishDraft,
@@ -109,6 +110,8 @@ type Goods = {
   location?: string;
   images?: string[];
   banAreas?: string[];
+  /** 发货方式，默认商家发货；买家自提时不设置运费 */
+  delivery?: DeliveryMode;
   freight?: string;
   description?: string;
   createdAt: string;
@@ -225,7 +228,8 @@ const goodsData: Goods[] = [
     location: "江苏省 苏州市 吴江区 汾湖高新区 周转材料基地",
     images: ["/images/goods-steel-strut.png"],
     banAreas: [],
-    freight: "按距离计费：50km 内起步 ¥ 1,200 / 车，超出部分 ¥ 12 / km；可自提",
+    delivery: "买家自提",
+    freight: undefined,
     description:
       "Φ609×16 钢支撑采用 Q235B 无缝钢管，配套法兰、活络头与预应力千斤顶，可按 9m / 12m 标准节与 6m 调节节自由组合，适用于地铁车站、深基坑内支撑体系。出租含进出场质检，归还按损耗标准结算。",
     shop: "华东建设工程有限公司周转材料店",
@@ -1639,7 +1643,8 @@ function EntrustDialog({
         lines: recordLines,
         depositRatio: types.includes("rent") ? depositRatio : undefined,
         banAreas: head.banAreas,
-        freight: head.freight,
+        delivery: head.delivery ?? "商家发货",
+        freight: head.delivery === "买家自提" ? undefined : head.freight,
         status: "pending",
         createdAt,
       })),
@@ -1964,11 +1969,18 @@ function EntrustDialog({
             )}
           </div>
         </DialogField>
-        <DialogField label="运费方式">
+        <DialogField label="发货方式">
           <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
-            {head.freight ? head.freight : <span className="text-muted-foreground">未设置运费方式</span>}
+            {head.delivery ?? "商家发货"}
           </div>
         </DialogField>
+        {head.delivery !== "买家自提" && (
+          <DialogField label="运费方式">
+            <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
+              {head.freight ? head.freight : <span className="text-muted-foreground">未设置运费方式</span>}
+            </div>
+          </DialogField>
+        )}
       </div>
     </Modal>
   );

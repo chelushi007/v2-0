@@ -309,7 +309,7 @@ export const auditStateMeta: Record<AuditState, Meta> = {
   rejected: { label: "已驳回", cls: red },
 };
 
-export type ShopAuditType = "入驻���店" | "资质变更" | "店铺信息变更";
+export type ShopAuditType = "入驻开店" | "资质变更" | "店铺信息变更";
 
 export type ShopAudit = {
   id: string;

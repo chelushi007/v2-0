@@ -56,11 +56,6 @@ import {
 
 /* ---------- 通用 ---------- */
 
-const SELLER_BANK = {
-  bank: "中国工商银行上海临港新片区支行",
-  account: "1001 2345 6789 0001 234",
-};
-
 function Th({
   children,
   align = "left",
@@ -126,19 +121,12 @@ export function SaleContractConfirmPage({
 }) {
   const lines = orderLines(o);
   const offline = o.contractSign === "线下";
-  const [signer, setSigner] = useState("");
-  const [phone, setPhone] = useState("");
-  const [note, setNote] = useState("");
   const [agreed, setAgreed] = useState(false);
   const initiated = [...o.timeline]
     .reverse()
     .find((t) => t.label.includes("合同"));
   const sellerContract = parseOfflineContract(initiated?.note);
-  const valid = offline
-    ? agreed
-    : agreed &&
-      signer.trim().length > 0 &&
-      /^\d[\d\s-]{6,}$/.test(phone.trim());
+  const valid = agreed;
 
   return (
     <div className="flex flex-col gap-4">
@@ -187,68 +175,7 @@ export function SaleContractConfirmPage({
                 </p>
               </div>
             )}
-          </Card>
-
-          <Card title="合同条款摘要">
-            <InfoGrid
-              rows={[
-                [
-                  "标的物",
-                  lines.length > 1
-                    ? `${lines[0].name} 等 ${lines.length} 项`
-                    : `${lines[0].name} × ${lines[0].quantity.toLocaleString()} ${lines[0].unit}`,
-                ],
-                ["合同金额（含税）", <Money key="amt" n={saleAmount(o)} />],
-                ["履约方式", o.payTerm],
-                ["支付方式", o.payMethod],
-                ["交付地址", o.address],
-                ["运费", o.freight ? fmtMoney(o.freight) : "免运费"],
-              ]}
-            />
-          </Card>
-
-          <Card title={offline ? "确认合同" : "签署信息"}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {!offline && (
-                <>
-                  <DialogField label="签署人" required>
-                    <DialogInput
-                      label="签署人"
-                      value={signer}
-                      onChange={setSigner}
-                      placeholder="授权代表姓名"
-                    />
-                  </DialogField>
-                  <DialogField label="联系电话" required>
-                    <DialogInput
-                      label="联系电话"
-                      value={phone}
-                      onChange={setPhone}
-                      placeholder="用于接收签署验证码"
-                      invalid={
-                        phone.length > 0 && !/^\d[\d\s-]{6,}$/.test(phone)
-                      }
-                    />
-                  </DialogField>
-                </>
-              )}
-              <div className="sm:col-span-2">
-                <DialogField label={offline ? "确认备注" : "签署备注"}>
-                  <textarea
-                    aria-label={offline ? "确认备注" : "签署备注"}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder={
-                      offline
-                        ? "如：我方合同编号、归档说明等（选填）"
-                        : "如：补充约定、联系人变更等（选填）"
-                    }
-                    className={TEXTAREA_CLS}
-                  />
-                </DialogField>
-              </div>
-            </div>
-            <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <label className="flex cursor-pointer items-start gap-2 border-t border-border pt-3 text-sm">
               <input
                 type="checkbox"
                 checked={agreed}
@@ -262,6 +189,7 @@ export function SaleContractConfirmPage({
               </span>
             </label>
           </Card>
+
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
@@ -281,10 +209,7 @@ export function SaleContractConfirmPage({
                       ["自定义合同编号", sellerContract.customNo ?? "—"],
                       ["确认日期", TODAY],
                     ] as [string, React.ReactNode][])
-                  : ([
-                      ["签署人", signer || "—"],
-                      ["签署日期", TODAY],
-                    ] as [string, React.ReactNode][])),
+                  : ([["签署日期", TODAY]] as [string, React.ReactNode][])),
               ]}
             />
             <div className="flex items-baseline justify-between border-t border-border pt-3">
@@ -303,11 +228,7 @@ export function SaleContractConfirmPage({
                 className={PRIMARY_BTN}
                 disabled={!valid}
                 onClick={() =>
-                  onSubmit({
-                    signer: offline ? "" : signer.trim(),
-                    phone: offline ? "" : phone.trim(),
-                    note: note.trim(),
-                  })
+                  onSubmit({ signer: "", phone: "", note: "" })
                 }
               >
                 <FileSignature data-icon="inline-start" />
@@ -415,6 +336,100 @@ export function SaleReceivePage({
       })
       .join("；");
 
+  const renderShipment = (s: Shipment) => {
+        const pickup = s.mode === "买方自提";
+        const r = s.receipt;
+        return (
+          <div
+            key={s.no}
+            className="flex flex-col gap-3 rounded border border-border px-4 py-3"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">
+                发货单（第 {s.seq} 批）
+                <span className="ml-2 font-mono text-xs text-muted-foreground">
+                  {s.no}
+                </span>
+              </span>
+              <Tag
+                className={
+                  s.state === "已签收"
+                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                    : "bg-amber-50 text-amber-700 ring-amber-200"
+                }
+              >
+                {s.state}
+              </Tag>
+            </div>
+            <InfoGrid
+              rows={[
+                ["发货方式", s.mode],
+                ["运费类型", shipmentFreightLabel(s, o)],
+                [pickup ? "提货仓库" : "物流公司 / 车辆", s.company],
+                [
+                  pickup ? "提货单号" : "物流单号",
+                  <span key="ln" className="font-mono">
+                    {s.logisticsNo}
+                  </span>,
+                ],
+                ["发货日期", s.shippedAt],
+                [
+                  "发货联系人",
+                  s.contact
+                    ? `${s.contact}${s.phone ? ` · ${s.phone}` : ""}`
+                    : "—",
+                ],
+                ["发货商品", fmtLines(s.lines)],
+              ]}
+            />
+            {s.note && (
+              <p className="text-xs text-muted-foreground">
+                备注：{s.note}
+              </p>
+            )}
+            {r && (
+              <div className="flex flex-col gap-3 rounded bg-muted/40 px-3 py-3">
+                <span className="flex items-center gap-1.5 text-xs font-medium">
+                  <PackageCheck className="size-3.5 text-emerald-700" aria-hidden />
+                  签收记录
+                </span>
+                <InfoGrid
+                  rows={[
+                    [
+                      "收货人",
+                      `${r.receiver}${r.phone ? ` · ${r.phone}` : ""}`,
+                    ],
+                    ["收货日期", r.receivedAt],
+                    ["实收商品", fmtLines(r.lines)],
+                    [
+                      "验收结果",
+                      r.intact ? (
+                        <span key="ok" className="text-emerald-700">
+                          货物完好
+                        </span>
+                      ) : (
+                        <span key="warn" className="text-amber-700">
+                          存在差异 / 破损
+                        </span>
+                      ),
+                    ],
+                    ...(r.note ? [["收货备注", r.note] as [string, string]] : []),
+                    ...(r.attachments?.length
+                      ? [
+                          [
+                            "收货附件",
+                            <AttachmentGallery key="att" items={r.attachments} />,
+                          ] as [string, React.ReactNode],
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+        );
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <PageBar
@@ -426,133 +441,20 @@ export function SaleReceivePage({
         <div className="flex flex-col gap-4">
           <OrderInfoCard order={o} />
 
-          <Card
-            title={
-              history.length > 0
-                ? `发货信息（${shipments.length} 批 · 已签收 ${history.length} 批）`
-                : "发货信息"
-            }
-          >
-            {shipments.map((s) => {
-              const pickup = s.mode === "买方自提";
-              const r = s.receipt;
-              return (
-                <div
-                  key={s.no}
-                  className="flex flex-col gap-3 rounded border border-border px-4 py-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium">
-                      发货单（第 {s.seq} 批）
-                      <span className="ml-2 font-mono text-xs text-muted-foreground">
-                        {s.no}
-                      </span>
-                    </span>
-                    <Tag
-                      className={
-                        s.state === "已签收"
-                          ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                          : "bg-amber-50 text-amber-700 ring-amber-200"
-                      }
-                    >
-                      {s.state}
-                    </Tag>
-                  </div>
-                  <InfoGrid
-                    rows={[
-                      ["发货方式", s.mode],
-                      ["运费类型", shipmentFreightLabel(s, o)],
-                      [pickup ? "提货仓库" : "物流公司 / 车辆", s.company],
-                      [
-                        pickup ? "提货单号" : "物流单号",
-                        <span key="ln" className="font-mono">
-                          {s.logisticsNo}
-                        </span>,
-                      ],
-                      ["发货日期", s.shippedAt],
-                      [
-                        "发货联系人",
-                        s.contact
-                          ? `${s.contact}${s.phone ? ` · ${s.phone}` : ""}`
-                          : "—",
-                      ],
-                      ["发货商品", fmtLines(s.lines)],
-                    ]}
-                  />
-                  {s.note && (
-                    <p className="text-xs text-muted-foreground">
-                      备注：{s.note}
-                    </p>
-                  )}
-                  {r && (
-                    <div className="flex flex-col gap-3 rounded bg-muted/40 px-3 py-3">
-                      <span className="flex items-center gap-1.5 text-xs font-medium">
-                        <PackageCheck className="size-3.5 text-emerald-700" aria-hidden />
-                        签收记录
-                      </span>
-                      <InfoGrid
-                        rows={[
-                          [
-                            "收货人",
-                            `${r.receiver}${r.phone ? ` · ${r.phone}` : ""}`,
-                          ],
-                          ["收货日期", r.receivedAt],
-                          ["实收商品", fmtLines(r.lines)],
-                          [
-                            "验收结果",
-                            r.intact ? (
-                              <span key="ok" className="text-emerald-700">
-                                货物完好
-                              </span>
-                            ) : (
-                              <span key="warn" className="text-amber-700">
-                                存在差异 / 破损
-                              </span>
-                            ),
-                          ],
-                          ...(r.note ? [["收货备注", r.note] as [string, string]] : []),
-                          ...(r.attachments?.length
-                            ? [
-                                [
-                                  "收货附件",
-                                  <AttachmentGallery key="att" items={r.attachments} />,
-                                ] as [string, React.ReactNode],
-                              ]
-                            : []),
-                        ]}
-                      />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </Card>
+          {history.length > 0 && (
+            <Card title={`已签收发货单（${history.length} 批）`}>
+              {history.map(renderShipment)}
+            </Card>
+          )}
 
           <Card
             title={
               pending.length > 0
-                ? `收货明细（本次签收 ${pending.map((s) => `第 ${s.seq} 批`).join("、")}）`
+                ? `待签收发货单与收货明细（本次签收 ${pending.map((s) => `第 ${s.seq} 批`).join("、")}）`
                 : "收货明细"
             }
-            extra={
-              <label className="flex cursor-pointer items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={allSigned}
-                  onChange={(e) => {
-                    if (e.target.checked)
-                      setQty(
-                        Object.fromEntries(
-                          lines.map((l) => [l.code, String(shippedOf(l.code))]),
-                        ),
-                      );
-                  }}
-                  className="size-3.5 accent-[#1890ff]"
-                />
-                按发货数量全部签收
-              </label>
-            }
           >
+            {pending.map(renderShipment)}
             <div className="overflow-hidden rounded border border-border">
               <div
                 className={cn(
@@ -1077,7 +979,6 @@ export function SalePayPage({
 
   const [amount, setAmount] = useState(String(due));
   const [method, setMethod] = useState<PayMethod>(o.payMethod);
-  const [ref, setRef] = useState("");
   const [voucher, setVoucher] = useState<PaymentVoucher | null>(null);
   const [paidAt, setPaidAt] = useState(TODAY);
   const [note, setNote] = useState("");
@@ -1085,8 +986,7 @@ export function SalePayPage({
   const amt = Number(amount);
   const amountOk = Number.isFinite(amt) && amt > 0 && amt <= due;
   const transfer = method === "线下支付";
-  const valid =
-    amountOk && (!transfer || (ref.trim().length > 0 && voucher !== null)) && paidAt.length > 0;
+  const valid = amountOk && (!transfer || voucher !== null) && paidAt.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -1115,7 +1015,7 @@ export function SalePayPage({
                   ),
                 ],
                 ["结算期限", fmtSettleDue(statement?.settleDue)],
-                ["收款方", sellerName(o)],
+                ["收款方", `${sellerName(o)}（${o.provider ? "服务商" : "商家"}）`],
                 ["履约方式", o.payTerm],
               ]}
             />
@@ -1164,48 +1064,19 @@ export function SalePayPage({
                 active={transfer}
                 icon={Landmark}
                 title="线下支付"
-                desc="向卖方对公账户汇款，登记转账流水号，卖方确认到账后流转。"
+                desc={`线下向${o.provider ? "服务商" : "商家"}付款后上传支付凭证，收款方确认到账后流转。`}
                 onClick={() => setMethod("线下支付")}
               />
             </div>
 
             {transfer && (
-              <div className="flex flex-col gap-4">
-                <div className="rounded border border-border bg-muted/30 px-4 py-3">
-                  <InfoGrid
-                    rows={[
-                      ["收款户名", sellerName(o)],
-                      ["开户银行", SELLER_BANK.bank],
-                      [
-                        "收款账号",
-                        <span key="acc" className="font-mono">
-                          {SELLER_BANK.account}
-                        </span>,
-                      ],
-                    ]}
-                  />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <DialogField label="转账流水号" required>
-                    <DialogInput
-                      label="转账流水号"
-                      value={ref}
-                      onChange={setRef}
-                      placeholder="银行回单上的流水 / 凭证号"
-                    />
-                  </DialogField>
-                  <DialogField label="付款账户">
-                    <ReadonlyField>{o.buyer}</ReadonlyField>
-                  </DialogField>
-                </div>
-                <DialogField
-                  label="支付凭证"
-                  required
-                  hint="线下支付须上传银行回单或转账截图，卖方将据此核对并确认到账"
-                >
-                  <VoucherUpload value={voucher} onChange={setVoucher} />
-                </DialogField>
-              </div>
+              <DialogField
+                label="支付凭证"
+                required
+                hint={`线下支付须上传银行回单或转账截图，收款方 ${sellerName(o)} 将据此核对并确认到账`}
+              >
+                <VoucherUpload value={voucher} onChange={setVoucher} />
+              </DialogField>
             )}
 
             <DialogField label="付款备注">
@@ -1226,6 +1097,7 @@ export function SalePayPage({
               cols={2}
               rows={[
                 ["支付方式", transfer ? "线下支付" : "在线支付"],
+                ["收款方", sellerName(o)],
                 ["付款日期", paidAt || "—"],
                 [
                   "对账单",
@@ -1233,10 +1105,7 @@ export function SalePayPage({
                     {skipReconcile ? "免对账" : (statement?.no ?? "—")}
                   </span>,
                 ],
-                [
-                  "到账方式",
-                  transfer ? "卖方确认到账" : "即时到账",
-                ],
+                ["到账方式", transfer ? "收款方确认到账" : "即时到账"],
               ]}
             />
             <div className="flex items-baseline justify-between border-t border-border pt-3">
@@ -1258,7 +1127,7 @@ export function SalePayPage({
                   onSubmit({
                     amount: amt,
                     method,
-                    ref: ref.trim(),
+                    ref: "",
                     voucher: transfer ? (voucher ?? undefined) : undefined,
                     paidAt,
                     note: note.trim(),

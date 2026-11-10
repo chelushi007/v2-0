@@ -794,14 +794,19 @@ export function GoodsPublish({
 
 /* ---------- 上架规则：区域禁售 + 运费设置（上架弹窗使用） ---------- */
 
-export type ListingRules = { banEnabled: boolean; banAreas: BanArea[]; freight: FreightRule }
+/** 发货方式：商家发货按运费设置计费；买家自提不产生运费 */
+export type DeliveryMode = '商家发货' | '买家自提'
+export const DELIVERY_MODES: DeliveryMode[] = ['商家发货', '买家自提']
 
-export const DEFAULT_LISTING_RULES: ListingRules = { banEnabled: false, banAreas: [], freight: FREIGHT_TEMPLATES[0].rule }
+export type ListingRules = { banEnabled: boolean; banAreas: BanArea[]; delivery: DeliveryMode; freight: FreightRule }
+
+export const DEFAULT_LISTING_RULES: ListingRules = { banEnabled: false, banAreas: [], delivery: '商家发货', freight: FREIGHT_TEMPLATES[0].rule }
 
 export function listingRulesOk(r: ListingRules) {
   const num = (v: string) => (v === '' ? NaN : Number(v))
   const f = r.freight
   const freightOk =
+    r.delivery === '买家自提' ||
     f.mode === '包邮' ||
     f.mode === '到付' ||
     (f.mode === '固定运费' && num(f.base) >= 0) ||
@@ -814,7 +819,9 @@ export function listingRulesSummary(r: ListingRules) {
   const ban = r.banEnabled && r.banAreas.length > 0 ? `禁售 ${r.banAreas.length} 个地区` : '全国可售'
   const f = r.freight
   const freight =
-    f.mode === '固定运费'
+    r.delivery === '买家自提'
+      ? '买家自提'
+      : f.mode === '固定运费'
       ? `固定运费 ¥${fmt(f.base)}/单`
       : f.mode === '按数量计费'
         ? `按数量计费 首 ${f.firstQty || 0} 件 ¥${fmt(f.base)}`
@@ -825,12 +832,14 @@ export function listingRulesSummary(r: ListingRules) {
 }
 
 /** 区域禁售与运费的完整文字说明：商品详情、上架单明细等只读场景使用 */
-export function listingRulesDetail(r: ListingRules): { ban: string; freight: string } {
+export function listingRulesDetail(r: ListingRules): { ban: string; delivery: DeliveryMode; freight: string } {
   const ban = r.banEnabled && r.banAreas.length > 0 ? r.banAreas.map(banAreaLabel).join('、') : '无禁售区域，全国可售 / 可租'
   const f = r.freight
   const unit = (v: string) => (v ? ` ¥ ${fmt(v)}` : '')
   const freight =
-    f.mode === '包邮'
+    r.delivery === '买家自提'
+      ? '买家自提，不产生运费'
+      : f.mode === '包邮'
       ? '全国包邮，运费由上架方承担'
       : f.mode === '到付'
         ? '运费到付，由买方 / 租方承担'
@@ -839,7 +848,7 @@ export function listingRulesDetail(r: ListingRules): { ban: string; freight: str
           : f.mode === '按数量计费'
             ? `按数量计费：首 ${f.firstQty || 0} 件${unit(f.base)}，每增加 ${f.addQty || 0} 件加收${unit(f.addFee)}`
             : `按距离计费：起步${unit(f.base)}，超出部分每公里${unit(f.perKm)}${f.freeOver ? `，订单满 ¥ ${fmt(f.freeOver)} 免运费` : ''}`
-  return { ban, freight }
+  return { ban, delivery: r.delivery, freight }
 }
 
 export function ListingRulesSections({
@@ -855,7 +864,7 @@ export function ListingRulesSections({
   regionLabel?: string
   compact?: boolean
 }) {
-  const { banEnabled, banAreas, freight } = value
+  const { banEnabled, banAreas, delivery, freight } = value
   const setBanEnabled = (v: boolean) => onChange({ ...value, banEnabled: v })
   const setBanAreas = (updater: BanArea[] | ((l: BanArea[]) => BanArea[])) =>
     onChange({ ...value, banAreas: typeof updater === 'function' ? updater(value.banAreas) : updater })
@@ -1042,6 +1051,37 @@ export function ListingRulesSections({
             </div>
           </Wrap>
 
+          <Wrap title="发货方式">
+            <div role="radiogroup" aria-label="发货方式" className="grid gap-3 sm:grid-cols-2">
+              {DELIVERY_MODES.map((m) => {
+                const active = delivery === m
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onChange({ ...value, delivery: m })}
+                    className={cn(
+                      'flex items-start gap-3 rounded border px-3 py-2.5 text-left transition-colors',
+                      active ? 'border-[#1890ff] bg-[#1890ff]/5' : 'border-border hover:border-[#1890ff]/50',
+                    )}
+                  >
+                    <span className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border', active ? 'border-[#1890ff]' : 'border-muted-foreground/40')}>
+                      {active && <span className="size-2 rounded-full bg-[#1890ff]" />}
+                    </span>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-sm font-medium">{m}</span>
+                      <span className="text-xs leading-5 text-muted-foreground">
+                        {m === '商家发货' ? '由上架方安排物流送达买方 / 租方指定地址，运费按下方运费设置计入订单' : '买方 / 租方到商品所在地自行提货，不产生运费，订单不显示运费设置'}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </Wrap>
+          {delivery === '商家发货' && (
           <Wrap
             title="运费设置"
             extra={
@@ -1132,6 +1172,7 @@ export function ListingRulesSections({
               )}
             </div>
           </Wrap>
+          )}
     </div>
   )
 }
