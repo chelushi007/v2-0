@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { Select } from '@/components/shop-form-fields'
 import { ActionLink, DialogField, DialogInput, Modal, PRIMARY_BTN, Tag } from '@/components/goods-list'
 import type { Actor, OrderRole, TimelineItem } from '@/lib/orders-data'
+import { INDEX_WIDTH, listMinWidth } from '@/components/list-row'
 
 export function nowStamp() {
   const d = new Date()
@@ -350,6 +351,16 @@ export function StatusTabs<S extends string>({
   )
 }
 
+/** 操作列：列表横向滚动时固定在右侧 */
+export const isActionColumn = (c: { key: string; label: string }) =>
+  c.label === '操作' || c.key === 'ops' || c.key === 'actions' || c.key === 'action'
+
+/** 把网格列宽（含 minmax）折算为固定列的像素宽度 */
+export function stickyWidth(width: string) {
+  const m = /^minmax\(\s*([^,]+),/.exec(width)
+  return (m ? m[1] : width).trim()
+}
+
 export function OrderTable<T extends { id: string }>({
   columns,
   rows,
@@ -358,6 +369,8 @@ export function OrderTable<T extends { id: string }>({
   footer,
   expand,
   defaultExpanded,
+  indexed = true,
+  indexStart = 1,
 }: {
   columns: Column<T>[]
   rows: T[]
@@ -368,6 +381,10 @@ export function OrderTable<T extends { id: string }>({
   expand?: (row: T) => React.ReactNode
   /** 默认展开的行 id */
   defaultExpanded?: string[]
+  /** 是否显示首列序号（默认显示） */
+  indexed?: boolean
+  /** 序号起始值（分页时传入当前页首行序号） */
+  indexStart?: number
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpanded ?? []))
   const toggle = (id: string) =>
@@ -377,48 +394,69 @@ export function OrderTable<T extends { id: string }>({
       else n.add(id)
       return n
     })
-  const template = (expand ? '24px ' : '') + columns.map((c) => c.width).join(' ')
+  const actionCol = isActionColumn(columns[columns.length - 1]) ? columns[columns.length - 1] : undefined
+  const bodyCols = actionCol ? columns.slice(0, -1) : columns
+  const template = (expand ? '24px ' : '') + (indexed ? `${INDEX_WIDTH} ` : '') + bodyCols.map((c) => c.width).join(' ')
   const alignClass = (a?: Column<T>['align']) => (a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : '')
+  const stickyCls =
+    'sticky right-0 z-[1] shrink-0 border-l border-border px-4 shadow-[-8px_0_12px_-10px_rgba(0,0,0,0.25)]'
+  const actionStyle = actionCol ? { width: stickyWidth(actionCol.width) } : undefined
   return (
     <>
       <div className="overflow-x-auto">
-        <div style={{ minWidth }}>
-          <div
-            className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground"
-            style={{ gridTemplateColumns: template }}
-          >
-            {expand && <span className="sr-only">展开</span>}
-            {columns.map((c) => (
-              <span key={c.key} className={alignClass(c.align)}>
-                {c.label}
-              </span>
-            ))}
+        <div style={{ minWidth: listMinWidth(bodyCols.map((c) => c.width).join(' ') + (expand ? ' 24px' : ''), actionCol ? stickyWidth(actionCol.width) : '0px', minWidth, indexed) }}>
+          <div className="flex items-stretch border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
+            <div className="grid min-w-0 flex-1 items-center gap-3 px-4 py-2.5" style={{ gridTemplateColumns: template }}>
+              {expand && <span className="sr-only">展开</span>}
+              {indexed && <span className="text-center">序号</span>}
+              {bodyCols.map((c) => (
+                <span key={c.key} className={alignClass(c.align)}>
+                  {c.label}
+                </span>
+              ))}
+            </div>
+            {actionCol && (
+              <div className={cn(stickyCls, 'flex items-center bg-[#f5f6f8] py-2.5', alignClass(actionCol.align))} style={actionStyle}>
+                {actionCol.label}
+              </div>
+            )}
           </div>
           {rows.length === 0 && <div className="px-4 py-12 text-center text-sm text-muted-foreground">{emptyText}</div>}
-          {rows.map((r) => {
+          {rows.map((r, i) => {
             const open = expand ? expanded.has(r.id) : false
             return (
               <div key={r.id} className="border-b border-border last:border-0">
-                <div
-                  className={cn('grid items-center gap-3 px-4 py-3 text-sm hover:bg-muted/30', open && 'bg-muted/20')}
-                  style={{ gridTemplateColumns: template }}
-                >
-                  {expand && (
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-label={open ? '收起商品明细' : '展开商品明细'}
-                      onClick={() => toggle(r.id)}
-                      className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                <div className={cn('group flex items-stretch text-sm', open && 'bg-muted/20')}>
+                  <div
+                    className="grid min-w-0 flex-1 items-center gap-3 px-4 py-3 group-hover:bg-muted/30"
+                    style={{ gridTemplateColumns: template }}
+                  >
+                    {expand && (
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-label={open ? '收起商品明细' : '展开商品明细'}
+                        onClick={() => toggle(r.id)}
+                        className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} aria-hidden />
+                      </button>
+                    )}
+                    {indexed && <span className="text-center text-xs tabular-nums text-muted-foreground">{indexStart + i}</span>}
+                    {bodyCols.map((c) => (
+                      <div key={c.key} className={cn('min-w-0', alignClass(c.align))}>
+                        {c.render(r)}
+                      </div>
+                    ))}
+                  </div>
+                  {actionCol && (
+                    <div
+                      className={cn(stickyCls, 'flex items-center bg-card py-3 group-hover:bg-[#f7f8fa]', open && 'bg-[#f7f8fa]', alignClass(actionCol.align))}
+                      style={actionStyle}
                     >
-                      <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} aria-hidden />
-                    </button>
-                  )}
-                  {columns.map((c) => (
-                    <div key={c.key} className={cn('min-w-0', alignClass(c.align))}>
-                      {c.render(r)}
+                      <div className="min-w-0 flex-1">{actionCol.render(r)}</div>
                     </div>
-                  ))}
+                  )}
                 </div>
                 {open && expand?.(r)}
               </div>
@@ -430,6 +468,7 @@ export function OrderTable<T extends { id: string }>({
     </>
   )
 }
+
 
 /* ---------- 单元格 ---------- */
 

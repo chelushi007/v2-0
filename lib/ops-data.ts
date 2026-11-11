@@ -88,7 +88,6 @@ export type PlatformShop = {
   logs: OpsLog[];
   /** 以下为与商家端店铺档案对齐的补充信息，缺省时由详情页按通用口径展示 */
   address?: string;
-  businessHours?: string;
   email?: string;
   intro?: string;
   hasLogo?: boolean;
@@ -116,7 +115,6 @@ const shopsSeed: PlatformShop[] = [
     createdAt: "2024-01-15 10:20",
     updatedAt: "2024-10-20 10:00",
     address: "上海市浦东新区川沙路 1888 号 3 号库",
-    businessHours: "工作日 08:30 – 17:30",
     email: "shop@demo-sh.com",
     intro: "<p>深耕长三角周转材料租售 10 年，钢支撑 / 脚手架 / 模板全品类现货，支持代为运输与安装。</p>",
     hasLogo: true,
@@ -921,7 +919,7 @@ const feeRulesSeed: FeeRule[] = [
   { biz: "出租", rate: 2.0, min: 50, cap: 20_000 },
 ];
 
-/** 保证金配置：按主体类型设置入驻保证金标准、补缴与退还规则 */
+/** 保证金配置：按主体类型设置入驻保证金标准（一次性缴纳）、扣罚与退还规则 */
 export type DepositRule = {
   ownerType: OwnerType;
   /** 入驻应缴保证金（元） */

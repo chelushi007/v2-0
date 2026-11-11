@@ -193,26 +193,41 @@ export function DetailTable<R>({
 }) {
   const [open, setOpen] = useState<string | null>(defaultExpandedKey ?? null);
   const hasDetail = Boolean(expand || onDetail);
-  const span = columns.length + (hasDetail ? 1 : 0);
+  const last = columns[columns.length - 1];
+  const actionCol = last && last.label === "操作" ? last : undefined;
+  const bodyCols = actionCol ? columns.slice(0, -1) : columns;
+  const hasTrailing = Boolean(actionCol || hasDetail);
+  const span = bodyCols.length + 1 + (hasTrailing ? 1 : 0);
+  const stickyCls = "sticky right-0 z-[1] border-l border-border shadow-[-8px_0_12px_-10px_rgba(0,0,0,0.25)]";
+  const alignCls = (a?: DetailColumn<R>["align"]) =>
+    a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
   return (
     <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full min-w-[600px] border-collapse text-sm">
         <thead>
           <tr className="bg-muted/40 text-xs text-muted-foreground">
-            {columns.map((c) => (
+            <th scope="col" className="w-12 whitespace-nowrap px-3 py-2 text-center font-normal">
+              序号
+            </th>
+            {bodyCols.map((c) => (
               <th
                 key={c.key}
                 scope="col"
                 style={c.width ? { width: c.width } : undefined}
-                className={cn(
-                  "whitespace-nowrap px-3 py-2 font-normal",
-                  c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left",
-                )}
+                className={cn("whitespace-nowrap px-3 py-2 font-normal", alignCls(c.align))}
               >
                 {c.label}
               </th>
             ))}
-            {hasDetail && <th scope="col" className="w-16 px-3 py-2 font-normal" />}
+            {hasTrailing && (
+              <th
+                scope="col"
+                style={actionCol?.width ? { width: actionCol.width } : undefined}
+                className={cn(stickyCls, "whitespace-nowrap bg-[#f5f6f8] px-3 py-2 text-right font-normal")}
+              >
+                操作
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -229,41 +244,39 @@ export function DetailTable<R>({
             return (
               <FragmentRow key={k}>
                 <tr className={cn("border-t border-border", expanded && "bg-muted/10")}>
-                  {columns.map((c) => (
-                    <td
-                      key={c.key}
-                      className={cn(
-                        "px-3 py-2.5 align-middle",
-                        c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left",
-                      )}
-                    >
+                  <td className="px-3 py-2.5 text-center align-middle text-xs tabular-nums text-muted-foreground">{i + 1}</td>
+                  {bodyCols.map((c) => (
+                    <td key={c.key} className={cn("px-3 py-2.5 align-middle", alignCls(c.align))}>
                       {c.render(r, i)}
                     </td>
                   ))}
-                  {onDetail ? (
-                    <td className="px-3 py-2.5 text-right align-middle">
-                      <button
-                        type="button"
-                        onClick={() => onDetail(r)}
-                        className="inline-flex items-center gap-0.5 text-xs text-[#1890ff] hover:underline"
-                      >
-                        详情
-                        <ChevronRight className="size-3" />
-                      </button>
+                  {hasTrailing && (
+                    <td className={cn(stickyCls, "px-3 py-2.5 text-right align-middle", expanded ? "bg-[#f7f8fa]" : "bg-card")}>
+                      <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                        {actionCol?.render(r, i)}
+                        {onDetail ? (
+                          <button
+                            type="button"
+                            onClick={() => onDetail(r)}
+                            className="inline-flex items-center gap-0.5 text-xs text-[#1890ff] hover:underline"
+                          >
+                            详情
+                            <ChevronRight className="size-3" />
+                          </button>
+                        ) : expand ? (
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            onClick={() => setOpen(expanded ? null : k)}
+                            className="inline-flex items-center gap-0.5 text-xs text-[#1890ff] hover:underline"
+                          >
+                            {expanded ? "收起" : "详情"}
+                            {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+                          </button>
+                        ) : null}
+                      </span>
                     </td>
-                  ) : expand ? (
-                    <td className="px-3 py-2.5 text-right align-middle">
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        onClick={() => setOpen(expanded ? null : k)}
-                        className="inline-flex items-center gap-0.5 text-xs text-[#1890ff] hover:underline"
-                      >
-                        {expanded ? "收起" : "详情"}
-                        {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
-                      </button>
-                    </td>
-                  ) : null}
+                  )}
                 </tr>
                 {expand && expanded && (
                   <tr className="border-t border-dashed border-border bg-muted/10">

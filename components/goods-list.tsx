@@ -31,6 +31,7 @@ import {
 import { Select, categoryTree } from "@/components/shop-form-fields";
 import { materialCategories } from "@/lib/materials-data";
 import { RichTextView } from "@/components/rich-text-editor";
+import { ListRow, listMinWidth } from "@/components/list-row";
 import {
   DEFAULT_LISTING_RULES,
   ListingRulesSections,
@@ -1510,15 +1511,14 @@ function EntrustDialog({
     Math.max(g.stock - lockedStock(g) - entrustedQty(g.code, records), 0);
   const [types, setTypes] = useState<BizType[]>(["sale"]);
   const [providers, setProviders] = useState<string[]>([]);
-  const [feeModes, setFeeModes] = useState<EntrustFeeMode[]>(["markup"]);
+  const [feeMode, setFeeMode] = useState<EntrustFeeMode>("markup");
+  const feeModes: EntrustFeeMode[] = [feeMode];
   const [markupLimit, setMarkupLimit] = useState("15");
   const [serviceFeeRate, setServiceFeeRate] = useState("");
-  const toggleFeeMode = (m: EntrustFeeMode) =>
-    setFeeModes((cur) =>
-      cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m],
-    );
-  const allowMarkup = feeModes.includes("markup");
-  const allowFee = feeModes.includes("serviceFee");
+  const allowMarkup = feeMode === "markup";
+  const allowFee = feeMode === "serviceFee";
+  /** 服务费模式：服务商按原价上架，委托价即原价，不可修改 */
+  const priceLocked = allowFee;
   const markupLimitOk =
     !allowMarkup || (markupLimit !== "" && Number(markupLimit) > 0 && Number(markupLimit) <= 100);
   const serviceFeeRateOk =
@@ -1550,6 +1550,27 @@ function EntrustDialog({
     const l = defaultPrice(g, t);
     if (!l) return null;
     return t === "rent" && l.period === "月" ? round2(l.price / 30) : l.price;
+  };
+  const chooseFeeMode = (m: EntrustFeeMode) => {
+    setFeeMode(m);
+    if (m === "serviceFee") {
+      setLines((cur) =>
+        Object.fromEntries(
+          items.map((g) => {
+            const sale = originalPriceOf(g, "sale");
+            const rent = originalPriceOf(g, "rent");
+            return [
+              g.code,
+              {
+                ...cur[g.code],
+                salePrice: sale !== null ? String(sale) : cur[g.code].salePrice,
+                rentPrice: rent !== null ? String(rent) : cur[g.code].rentPrice,
+              },
+            ];
+          }),
+        ),
+      );
+    }
   };
   const setLine = (code: string, patch: Partial<EntrustDraftLine>) =>
     setLines((m) => ({ ...m, [code]: { ...m[code], ...patch } }));
@@ -1747,11 +1768,11 @@ function EntrustDialog({
       <DialogField
         label="服务商收益方式"
         required
-        hint={feeModes.length === 0 ? "请至少允许一种收益方式" : undefined}
+        hint="只能选择一种；选择收取服务费时，委托价即原价，服务商按原价上架"
       >
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label="服务商收益方式" className="grid gap-3 sm:grid-cols-2">
           {(["markup", "serviceFee"] as EntrustFeeMode[]).map((m) => {
-            const active = feeModes.includes(m);
+            const active = feeMode === m;
             const isMarkup = m === "markup";
             return (
               <div
@@ -1763,9 +1784,10 @@ function EntrustDialog({
               >
                 <label className="flex cursor-pointer items-start gap-2">
                   <input
-                    type="checkbox"
+                    type="radio"
+                    name="entrust-fee-mode"
                     checked={active}
-                    onChange={() => toggleFeeMode(m)}
+                    onChange={() => chooseFeeMode(m)}
                     className="mt-0.5 accent-[#1890ff]"
                   />
                   <span className="flex min-w-0 flex-col gap-0.5">
@@ -1822,13 +1844,13 @@ function EntrustDialog({
             {types.includes("sale") && (
               <>
                 <span>原价</span>
-                <span>出售委托价</span>
+                <span>出售委托价{priceLocked ? "（=原价）" : ""}</span>
               </>
             )}
             {isRent && (
               <>
                 <span>原价</span>
-                <span>出租委托价</span>
+                <span>出租委托价{priceLocked ? "（=原价）" : ""}</span>
                 <span>单件原值</span>
                 <span>押金{depositRatio !== undefined ? `（${depositRatio}%）` : ""}</span>
               </>
@@ -1879,7 +1901,7 @@ function EntrustDialog({
                   />
                   <DialogInput
                     label={`${g.spec} 出售委托价`}
-                    disabled={!d.on}
+                    disabled={!d.on || priceLocked}
                     type="number"
                     value={d.salePrice}
                     onChange={(v) => setLine(g.code, { salePrice: v })}
@@ -1898,7 +1920,7 @@ function EntrustDialog({
                   />
                   <DialogInput
                     label={`${g.spec} 出租委托价`}
-                    disabled={!d.on}
+                    disabled={!d.on || priceLocked}
                     type="number"
                     value={d.rentPrice}
                     onChange={(v) => setLine(g.code, { rentPrice: v })}
@@ -3170,7 +3192,8 @@ function matches(g: Goods, f: Filters, records: EntrustRecord[]) {
 }
 
 const columns =
-  "118px minmax(170px,1.5fr) minmax(130px,1fr) 120px 90px minmax(100px,0.8fr) 80px 92px minmax(150px,1fr)";
+  "118px minmax(170px,1.5fr) minmax(130px,1fr) 120px 90px minmax(100px,0.8fr) 80px 92px";
+const ACTION_WIDTH = "170px";
 const listingColumns =
   "116px 92px 72px minmax(170px,1.2fr) 110px 110px 84px 120px";
 const specSummaryColumns =
@@ -4312,11 +4335,8 @@ export function GoodsList({
             </div>
 
             <div className="overflow-x-auto">
-              <div className="min-w-[1200px]">
-                <div
-                  className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground"
-                  style={{ gridTemplateColumns: columns }}
-                >
+              <div style={{ minWidth: listMinWidth(columns, ACTION_WIDTH, "1200px") }}>
+                <ListRow template={columns} index="header" action="操作" actionWidth={ACTION_WIDTH} header>
                   <span>商品编码</span>
                   <span>商品名称</span>
                   <span>所属店铺</span>
@@ -4325,8 +4345,7 @@ export function GoodsList({
                   <span>状态</span>
                   <span>委托情况</span>
                   <span>创建时间</span>
-                  <span>操作</span>
-                </div>
+                </ListRow>
 
                 {visible.length === 0 && (
                   <p className="px-4 py-12 text-center text-sm text-muted-foreground">
@@ -4334,7 +4353,7 @@ export function GoodsList({
                   </p>
                 )}
 
-                {groups.map((grp) => {
+                {groups.map((grp, gi) => {
                   const items = grp.items;
                   const head = items[0];
                   const entrusts = entrustsOf(grp.name, records);
@@ -4345,9 +4364,16 @@ export function GoodsList({
                   const single = items.length === 1;
                   return (
                     <Fragment key={grp.name}>
-                      <div
-                        className="grid items-center gap-3 border-b border-border px-4 py-3 text-sm hover:bg-muted/30"
-                        style={{ gridTemplateColumns: columns }}
+                      <ListRow
+                        template={columns}
+                        index={gi + 1}
+                        actionWidth={ACTION_WIDTH}
+                        action={
+                          <GoodsActions
+                            items={items}
+                            onAction={(a) => handleAction(head, a)}
+                          />
+                        }
                       >
                         <GroupCode codes={items.map((g) => g.code)} />
                         <GroupName name={grp.name} size={items.length} />
@@ -4405,11 +4431,7 @@ export function GoodsList({
                             {createdAt.slice(11)}
                           </span>
                         </span>
-                        <GoodsActions
-                          items={items}
-                          onAction={(a) => handleAction(head, a)}
-                        />
-                      </div>
+                      </ListRow>
                     </Fragment>
                   );
                 })}

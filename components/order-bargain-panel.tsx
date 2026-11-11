@@ -439,6 +439,7 @@ export function BargainPanel({
         negotiating={o.status === "negotiating"}
         fmt={(n) => `¥ ${fmtNum(n)} ${lines[0] ? unitOf(lines[0], "单价") : ""}`}
         buyerLabel={buyerLabel}
+        handlerLabel={sellerLabel}
         emptyText={allowed && isBuyer ? "尚无议价记录，可在上方对任一规格出价" : "尚无议价记录"}
       />
     </div>

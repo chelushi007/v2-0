@@ -23,6 +23,7 @@ export function BargainHistory({
   negotiating,
   fmt,
   buyerLabel = "买方",
+  handlerLabel = "商家",
   emptyText,
 }: {
   list: Bargain[];
@@ -35,6 +36,8 @@ export function BargainHistory({
   /** 单价格式化（含单位，如 ¥ 4,600 / 吨 或 ¥ 11.5 / 吨 / 天） */
   fmt: (price: number) => string;
   buyerLabel?: string;
+  /** 议价处理方：自营为商家，委托业务为服务商 */
+  handlerLabel?: string;
   emptyText?: string;
 }) {
   if (list.length === 0)
@@ -74,7 +77,7 @@ export function BargainHistory({
               : rejected
                 ? `已拒绝 · ${rejected.at}`
                 : latest.by === "买/租方"
-                  ? "待商家处理"
+                  ? `待${handlerLabel}处理`
                   : `待${buyerLabel}回应`,
           ],
         ]}

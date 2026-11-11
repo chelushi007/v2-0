@@ -594,7 +594,6 @@ function ShopDetail({
           <Field label="受理类目" value={shop.categories.length ? shop.categories.join('、') : '不限类目'} />
           <Field label="服务区域" value={shop.serviceAreas.join('、')} />
           <Field label="店铺地址" value={`${fmtRegion(shop)} ${shop.detailAddress}`} full />
-          <Field label="营业时间" value={shop.businessHours} />
           <Field label="最近更新" value={shop.updatedAt} />
           <Field label="店铺简介" value={<RichTextView html={shop.intro} empty="—" />} full />
         </div>
@@ -655,7 +654,6 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
   const [detail, setDetail] = useState(shop?.detailAddress ?? '')
   const [contact, setContact] = useState(shop?.contact ?? '')
   const [phone, setPhone] = useState(shop?.phone ?? '')
-  const [hours, setHours] = useState(shop?.businessHours ?? '周一至周六 08:30 - 18:00')
   const [intro, setIntro] = useState(shop?.intro ?? '')
   const [hasLogo, setHasLogo] = useState(shop?.hasLogo ?? false)
   const [isDefault, setIsDefault] = useState(shop?.isDefault ?? false)
@@ -685,7 +683,6 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
       region,
       detailAddress: detail.trim(),
       intro: intro.trim(),
-      businessHours: hours.trim(),
       hasLogo,
       createdAt: shop?.createdAt ?? at,
       updatedAt: at,
@@ -771,10 +768,6 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
               <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="姓名" className={cn(inputCls, 'w-40')} />
               <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="手机号" className={cn(inputCls, 'w-48')} />
             </div>
-          </FormRow>
-
-          <FormRow label="营业时间">
-            <input value={hours} onChange={(e) => setHours(e.target.value)} className={cn(inputCls, 'max-w-md')} />
           </FormRow>
 
           <FormRow label="店铺 Logo">

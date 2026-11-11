@@ -28,7 +28,7 @@ type View = 'banned' | 'fee' | 'deposit' | 'params' | 'dict' | 'notice'
 const views: [View, string, string][] = [
   ['banned', '违禁词管理', '商品标题 / 描述、议价与售后留言中的敏感词拦截与提示'],
   ['fee', '服务费率', '平台服务费按业务类型设置费率、最低与封顶金额'],
-  ['deposit', '保证金配置', '商家 / 服务商入驻保证金标准、补缴预警、扣罚上限与退还时限'],
+  ['deposit', '保证金配置', '商家 / 服务商入驻保证金标准、扣罚上限与退还时限'],
   ['params', '业务参数', '订单超时、审核时限、通知等平台运行参数'],
   ['dict', '数据字典', '类目、单位、支付方式等基础枚举'],
   ['notice', '系统公告', '面向商家 / 服务商 / 买租方的公告发布'],
@@ -369,20 +369,10 @@ function DepositRules({ onDone }: { onDone: (m: string) => void }) {
                 </span>
                 <ActionLink onClick={() => setEditing(r)}>修改</ActionLink>
               </div>
-              <dl className="grid grid-cols-3 gap-3 text-sm">
+              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm">
                 <div className="flex flex-col">
                   <dt className="text-xs text-muted-foreground">入驻应缴</dt>
                   <dd className="whitespace-nowrap text-lg font-semibold tabular-nums">{money(r.amount)}</dd>
-                </div>
-                <div className="flex flex-col">
-                  <dt className="text-xs text-muted-foreground">补缴预警线</dt>
-                  <dd className="tabular-nums">
-                    {r.warnRatio}% <span className="text-xs text-muted-foreground">（{money((r.amount * r.warnRatio) / 100)}）</span>
-                  </dd>
-                </div>
-                <div className="flex flex-col">
-                  <dt className="text-xs text-muted-foreground">补缴期限</dt>
-                  <dd className="tabular-nums">{r.topUpDays} 天</dd>
                 </div>
                 <div className="flex flex-col">
                   <dt className="text-xs text-muted-foreground">单次扣罚上限</dt>
@@ -395,8 +385,8 @@ function DepositRules({ onDone }: { onDone: (m: string) => void }) {
                 <div className="flex flex-col">
                   <dt className="text-xs text-muted-foreground">当前店铺</dt>
                   <dd className="tabular-nums">
-                    已缴足 {paid}
-                    {short > 0 && <span className="text-amber-600"> · 待补缴 {short}</span>}
+                    已缴纳 {paid}
+                    {short > 0 && <span className="text-amber-600"> · 余额不足 {short}</span>}
                   </dd>
                 </div>
               </dl>
@@ -414,7 +404,7 @@ function DepositRules({ onDone }: { onDone: (m: string) => void }) {
         })}
       </div>
       <p className="mt-4 text-xs text-muted-foreground">
-        保证金标准变更后：新入驻店铺按新标准缴纳；已缴纳店铺的应缴额同步调整，余额低于新标准的自动转为「待补缴」并发送补缴通知，高于新标准的差额在店铺申请时退还。
+        保证金在店铺开店审核通过后一次性缴纳，不支持补缴；标准变更仅对变更后新入驻的店铺生效，已缴纳店铺按入驻时标准执行。
       </p>
       {editing && (
         <DepositRuleDialog
@@ -441,26 +431,17 @@ function DepositRuleDialog({
   onSubmit: (p: Partial<Omit<DepositRule, 'ownerType' | 'logs' | 'updatedAt' | 'updatedBy'>>, note: string) => void
 }) {
   const [amount, setAmount] = useState(String(rule.amount))
-  const [warnRatio, setWarnRatio] = useState(String(rule.warnRatio))
-  const [topUpDays, setTopUpDays] = useState(String(rule.topUpDays))
   const [refundDays, setRefundDays] = useState(String(rule.refundDays))
   const [maxDeduct, setMaxDeduct] = useState(rule.maxDeduct ? String(rule.maxDeduct) : '')
   const [methods, setMethods] = useState<DepositRule['methods']>(rule.methods)
   const [note, setNote] = useState('')
   const a = Number(amount)
-  const w = Number(warnRatio)
-  const t = Number(topUpDays)
   const rf = Number(refundDays)
   const md = maxDeduct ? Number(maxDeduct) : undefined
   const amountChanged = a !== rule.amount
   const invalid =
     !Number.isFinite(a) ||
     a <= 0 ||
-    !Number.isFinite(w) ||
-    w < 0 ||
-    w > 100 ||
-    !Number.isInteger(t) ||
-    t <= 0 ||
     !Number.isInteger(rf) ||
     rf <= 0 ||
     (md !== undefined && (!Number.isFinite(md) || md <= 0 || md > a)) ||
@@ -482,7 +463,7 @@ function DepositRuleDialog({
           <Button
             className={PRIMARY_BTN}
             disabled={invalid}
-            onClick={() => onSubmit({ amount: a, warnRatio: w, topUpDays: t, refundDays: rf, maxDeduct: md, methods }, note.trim())}
+            onClick={() => onSubmit({ amount: a, refundDays: rf, maxDeduct: md, methods }, note.trim())}
           >
             保存
           </Button>
@@ -490,14 +471,8 @@ function DepositRuleDialog({
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <DialogField label="入驻应缴保证金" required hint={amountChanged ? `当前 ${money(rule.amount)}，变更将同步调整已缴纳店铺的应缴额` : '店铺开店审核通过后一次性缴纳'}>
+        <DialogField label="入驻应缴保证金" required hint={amountChanged ? `当前 ${money(rule.amount)}，变更仅对新入驻店铺生效` : '店铺开店审核通过后一次性缴纳，不支持补缴'}>
           <DialogInput label="入驻应缴保证金" type="number" value={amount} onChange={setAmount} prefix="¥" />
-        </DialogField>
-        <DialogField label="补缴预警线" required hint="余额低于应缴额 × 预警比例时发送补缴通知">
-          <DialogInput label="补缴预警线" type="number" value={warnRatio} onChange={setWarnRatio} suffix="%" />
-        </DialogField>
-        <DialogField label="补缴期限" required hint="通知后逾期未补缴的店铺将被冻结">
-          <DialogInput label="补缴期限" type="number" value={topUpDays} onChange={setTopUpDays} suffix="天" />
         </DialogField>
         <DialogField label="退还审核时限" required hint="店铺关闭并申请退还后的审核承诺时限">
           <DialogInput label="退还审核时限" type="number" value={refundDays} onChange={setRefundDays} suffix="个工作日" />

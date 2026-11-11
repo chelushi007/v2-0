@@ -623,7 +623,9 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
   }
 
   // 预付：下单后对账首期；租赁中按月 / 按季度对账后续期；后付在验收后再做尾款对账
-  const periodic = s === "renting";
+  // 先款后货且已一次付清全部租金的订单，租赁中不再分期对账付款，归还验收后多退少补
+  const paidInFull = o.payTerm === "先款后货" && o.rentPayPlan === "全部支付";
+  const periodic = s === "renting" && !paidInFull;
   if (s === "toReconcile" || periodic) {
     if (lessor)
       list.push(
@@ -1189,7 +1191,7 @@ function RentOrders({
     {
       key: "actions",
       label: "操作",
-      width: "minmax(150px,1fr)",
+      width: "200px",
       render: (o) => (
         <ActionCell
           actions={rentActions(o, role)}
@@ -1662,14 +1664,16 @@ function RentOrders({
               state: online ? "已到账" : "待确认",
             };
             const advance = online && !periodic;
+            const planLabel = v.plan === "全部支付" ? "全部租金" : v.plan === "分期支付" ? "首期租金" : "";
             const next = withEvent(
               {
                 ...pageRow,
                 status: advance ? afterPaid(pageRow) : pageRow.status,
                 reconcile: direct ? "免对账" : pageRow.reconcile,
+                rentPayPlan: v.plan ?? pageRow.rentPayPlan,
                 payments: [...(pageRow.payments ?? []), payment],
               },
-              `承租方${online ? "在线支付" : "线下支付"} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}${online ? "" : "，等待出租方确认到账"}`,
+              `承租方${online ? "在线支付" : "线下支付"}${planLabel} ${fmtMoney(v.amount)}${direct ? "（未对账）" : ""}${online ? "" : "，等待出租方确认到账"}`,
               by,
               [v.payer, v.ref, v.note].filter(Boolean).join(" · ") || undefined,
             );
@@ -2389,7 +2393,7 @@ function SaleOrders({
     {
       key: "actions",
       label: "操作",
-      width: "minmax(220px,1.4fr)",
+      width: "240px",
       render: (o) => (
         <ActionCell
           actions={saleActions(o, role)}
