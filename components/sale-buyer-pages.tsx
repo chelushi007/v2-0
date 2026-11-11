@@ -26,6 +26,7 @@ import {
   InfoGrid,
   ModeOption,
   OrderInfoCard,
+  OrderLinesCard,
   PageBar,
   ReadonlyField,
   TEXTAREA_CLS,
@@ -133,7 +134,7 @@ export function SaleContractConfirmPage({
       <PageBar title="确认合同" order={o} onBack={onBack} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
-          <OrderInfoCard order={o} />
+          <OrderInfoCard order={o} amountLabel="合同金额" showLines />
 
           <Card
             title="合同信息"
@@ -462,8 +463,8 @@ export function SaleReceivePage({
                   cols,
                 )}
               >
-                <Th>规格</Th>
-                <Th align="right">订购数量（{o.goods.unit}）</Th>
+                <Th>商品 / 规格</Th>
+                <Th align="right">订购数量</Th>
                 <Th align="right">已签收</Th>
                 <Th align="right">本次发货</Th>
                 <Th align="right">实收数量</Th>
@@ -488,10 +489,17 @@ export function SaleReceivePage({
                       cols,
                     )}
                   >
-                    <span className="truncate font-medium" title={l.spec}>
-                      {l.spec}
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium" title={l.name}>
+                        {l.name}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground" title={l.spec}>
+                        {l.spec}
+                      </span>
                     </span>
-                    <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
+                    <span className="text-right tabular-nums">
+                      {l.quantity.toLocaleString()} {l.unit}
+                    </span>
                     <span className="text-right tabular-nums text-muted-foreground">
                       {before > 0 ? before.toLocaleString() : "—"}
                     </span>
@@ -716,7 +724,7 @@ function StatementLinesTable({
     : lines.map((l) => ({ ...l }));
   const goods = rows.reduce((s, r) => s + r.unitPrice * r.quantity, 0);
   const amount = statement?.amount ?? o.statementAmount ?? saleAmount(o);
-  const freight = Math.max(0, amount - goods);
+  const other = Math.max(0, amount - goods);
   const cols = "grid-cols-[minmax(0,1.6fr)_1fr_1fr_1fr]";
   return (
     <div className="overflow-hidden rounded border border-border">
@@ -726,9 +734,9 @@ function StatementLinesTable({
           cols,
         )}
       >
-        <Th>规格</Th>
+        <Th>商品 / 规格</Th>
         <Th align="right">单价</Th>
-        <Th align="right">本期对账数量（{o.goods.unit}）</Th>
+        <Th align="right">本期对账数量</Th>
         <Th align="right">金额</Th>
       </div>
       {rows.map((r) => (
@@ -739,13 +747,20 @@ function StatementLinesTable({
             cols,
           )}
         >
-          <span className="truncate font-medium" title={r.spec}>
-            {r.spec}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium" title={r.name}>
+              {r.name}
+            </span>
+            <span className="truncate text-xs text-muted-foreground" title={r.spec}>
+              {r.spec}
+            </span>
           </span>
           <span className="text-right tabular-nums">
             ¥ {r.unitPrice.toLocaleString("zh-CN")}/{r.unit}
           </span>
-          <span className="text-right tabular-nums">{r.quantity.toLocaleString()}</span>
+          <span className="text-right tabular-nums">
+            {r.quantity.toLocaleString()} {r.unit}
+          </span>
           <span className="text-right tabular-nums">
             {fmtMoney(r.unitPrice * r.quantity)}
           </span>
@@ -756,10 +771,12 @@ function StatementLinesTable({
           <span>货款小计</span>
           <Money n={goods} />
         </div>
-        <div className="flex justify-between text-muted-foreground">
-          <span>运费 / 其他</span>
-          <Money n={freight} />
-        </div>
+        {other > 0 && (
+          <div className="flex justify-between text-muted-foreground">
+            <span>其他调整（运费不纳入对账）</span>
+            <Money n={other} />
+          </div>
+        )}
         <div className="flex justify-between pt-1 text-sm font-medium">
           <span>本期对账金额</span>
           <Money n={amount} />
@@ -1000,6 +1017,7 @@ export function SalePayPage({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <OrderInfoCard order={o} />
+          <OrderLinesCard order={o} />
 
           <Card title="付款信息">
             <InfoGrid

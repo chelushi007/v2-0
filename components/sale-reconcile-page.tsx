@@ -344,17 +344,15 @@ function CustomRangeEditor({
   );
 }
 
-/** 一次性对账：全量对账总览（商品项数、总数量、货款、运费、对账总额） */
+/** 一次性对账：全量对账总览（商品项数、总数量、货款、对账总额；运费不纳入对账） */
 function OneOffOverview({
   rows,
   goodsTotal,
-  freight,
   total,
   contractNo,
 }: {
   rows: LineRow[];
   goodsTotal: number;
-  freight: number;
   total: number;
   contractNo?: string;
 }) {
@@ -362,8 +360,7 @@ function OneOffOverview({
   const tiles: [string, string, string?][] = [
     ["对账商品", `${rows.length} 项`, `合计 ${totalQty} 件`],
     ["商品货款", fmtMoney(goodsTotal), "按订单单价 × 全部数量"],
-    ["运费", freight ? fmtMoney(freight) : "免运费", freight ? "一并计入本次对账" : undefined],
-    ["对账总额", fmtMoney(total), "发送后买方确认即进入待付款"],
+    ["对账总额", fmtMoney(total), "运费不纳入对账，发送后买方确认即进入待付款"],
   ];
   return (
     <div className="flex flex-col gap-3 rounded border border-[#1890ff]/30 bg-[#1890ff]/[0.03] p-4">
@@ -865,7 +862,6 @@ export function SaleReconcilePage({
   const [qty, setQty] = useState<Record<string, string>>(() =>
     Object.fromEntries(rows.map((r) => [r.code, String(r.remain)])),
   );
-  const [freightIncluded, setFreightIncluded] = useState(seq === 1 || allDone);
   const oneOff = cycle === "一次性";
   const quarterly = cycle === "按季度";
   const custom = cycle === "自定义";
@@ -900,8 +896,7 @@ export function SaleReconcilePage({
     (s, r) => s + (Number(qty[r.code]) || 0) * r.unitPrice,
     0,
   );
-  const freightPart = freightIncluded ? o.freight : 0;
-  const amountNum = goodsTotal + freightPart;
+  const amountNum = goodsTotal;
   const overflow = rows.some((r) => (Number(qty[r.code]) || 0) > r.remain);
   const valid =
     draftLines.length > 0 &&
@@ -928,7 +923,6 @@ export function SaleReconcilePage({
   const resetForm = () => {
     applyCycle(initialCycle);
     setQty(Object.fromEntries(rows.map((r) => [r.code, String(r.remain)])));
-    setFreightIncluded(seq === 1);
     setContact(latest?.contact ?? "");
     setPhone(latest?.phone ?? "");
     setSettleDue("");
@@ -1111,7 +1105,6 @@ export function SaleReconcilePage({
                 <OneOffOverview
                   rows={rows}
                   goodsTotal={goodsTotal}
-                  freight={o.freight}
                   total={amountNum}
                   contractNo={o.contractNo}
                 />
@@ -1160,41 +1153,8 @@ export function SaleReconcilePage({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <DialogField
-                  label="运费"
-                  hint={
-                    !o.freight
-                      ? "本订单免运费"
-                      : oneOff
-                        ? "一次性对账将运费一并计入"
-                        : "运费只计入一期，默认首期收取，末期可勾选补收"
-                  }
-                >
-                  <label
-                    className={cn(
-                      INPUT_CLS,
-                      "flex cursor-pointer items-center justify-between gap-2",
-                      !o.freight &&
-                        "cursor-default bg-muted/40 text-muted-foreground",
-                    )}
-                  >
-                    <span className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        className="accent-[#1890ff]"
-                        checked={freightIncluded && o.freight > 0}
-                        disabled={!o.freight || oneOff}
-                        onChange={(e) => setFreightIncluded(e.target.checked)}
-                      />
-                      本期计入运费
-                    </span>
-                    <span className="tabular-nums">
-                      {o.freight ? fmtMoney(o.freight) : "¥ 0.00"}
-                    </span>
-                  </label>
-                </DialogField>
-                <DialogField
                   label={oneOff ? "对账金额" : "本期对账金额"}
-                  hint={`货款 ${fmtMoney(goodsTotal)}${freightPart ? ` + 运费 ${fmtMoney(freightPart)}` : ""}`}
+                  hint={`货款 ${fmtMoney(goodsTotal)} · 运费不纳入对账`}
                 >
                   <div className="flex h-9 items-center justify-between rounded border border-border bg-muted/40 px-3 text-sm">
                     <span className="text-xs text-muted-foreground">
@@ -1336,7 +1296,7 @@ export function SaleReconcilePage({
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
                       rows={3}
-                      placeholder="说明本期对账的计算依据、数量差异、运费承担等"
+                      placeholder="说明本期对账的计算依据、数量差异等"
                       className={TEXTAREA_CLS}
                     />
                   </DialogField>

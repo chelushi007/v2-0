@@ -4,6 +4,8 @@ import type { BizType } from "@/components/goods-list";
 export const TODAY = "2024-10-28";
 
 /** 三个演示账号。同一笔订单会同时出现在相关角色的列表中，只是视角与可用操作不同 */
+import { buildMultiRentOrders, buildMultiSaleOrders } from "@/lib/orders-sample-multi";
+
 export const DEMO = {
   seller: "演示商户（上海）有限公司",
   buyer: "演示集团股份有限公司",
@@ -3930,6 +3932,7 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
+  ...buildMultiRentOrders(),
 ];
 
 /* ---------- 销售订单 ---------- */
@@ -5836,4 +5839,5 @@ export const saleOrdersData: SaleOrder[] = [
       },
     ],
   },
+  ...buildMultiSaleOrders(),
 ];

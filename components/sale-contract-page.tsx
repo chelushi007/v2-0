@@ -118,7 +118,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
-          <OrderInfoCard order={o} amountLabel="合同金额" />
+          <OrderInfoCard order={o} amountLabel="合同金额" showLines />
 
           {below.length > 0 && (
             <div role="alert" className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">

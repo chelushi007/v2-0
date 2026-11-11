@@ -126,7 +126,19 @@ export function RentPageBar({
   );
 }
 
-export function RentOrderInfoCard({
+/** 订单全部明细行的数量合计 */
+export function rentTotalQty(o: RentOrder) {
+  return rentOrderLines(o).reduce((sum, l) => sum + l.quantity, 0);
+}
+
+/** 数量合计的单位：各行单位一致时沿用，否则按「件」计 */
+export function rentQtyUnit(o: RentOrder) {
+  const units = new Set(rentOrderLines(o).map((l) => l.unit));
+  return units.size === 1 ? [...units][0] : "件";
+}
+
+/** 租赁商品明细表：按商品 / 规格逐行列示数量、日租金、押金单价、租期与租金小计 */
+export function RentLinesTable({
   order: o,
   amountLabel = "订单金额",
 }: {
@@ -136,7 +148,111 @@ export function RentOrderInfoCard({
   const days = rentDays(o);
   const rent = rentAmount(o);
   const deposit = depositTotal(o);
-  const cols = "grid-cols-[minmax(0,1.6fr)_0.8fr_1fr_1fr_1fr_1fr]";
+  const cols = "grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_0.8fr_1fr_1fr_1fr_1fr]";
+  return (
+    <div className="overflow-hidden rounded border border-border">
+      <div
+        className={cn(
+          "grid bg-muted/50 px-4 py-2 text-xs text-muted-foreground",
+          cols,
+        )}
+      >
+        <span>商品</span>
+        <span>规格</span>
+        <span className="text-right">数量</span>
+        <span className="text-right">日租金</span>
+        <span className="text-right">押金单价</span>
+        <span className="text-right">租期</span>
+        <span className="text-right">租金小计</span>
+      </div>
+      {rentOrderLines(o).map((l) => (
+        <div
+          key={l.code}
+          className={cn("grid items-center border-b border-border px-4 py-3 text-sm last:border-0", cols)}
+        >
+          <span className="truncate font-medium" title={l.name}>
+            {l.name}
+          </span>
+          <span className="truncate text-muted-foreground" title={l.spec}>
+            {l.spec}
+          </span>
+          <span className="text-right tabular-nums">
+            {l.quantity.toLocaleString()} {l.unit}
+          </span>
+          <span className="text-right tabular-nums">
+            {fmtRate(l.unitPrice)} / {l.unit} / 天
+          </span>
+          <span className="text-right tabular-nums">
+            {fmtRate(l.deposit ?? o.deposit)} / {l.unit}
+          </span>
+          <span className="flex flex-col items-end tabular-nums">
+            <span className="font-mono text-xs">
+              {o.startDate} ~ {o.returnDate ?? o.dueDate}
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              {days} 天{o.returnDate ? " · 已归还" : ""}
+            </span>
+          </span>
+          <span className="text-right tabular-nums">
+            {fmtMoney(l.unitPrice * l.quantity * days)}
+          </span>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+        <span>总租金 {fmtMoney(rent)}</span>
+        <span>总押金 {fmtMoney(deposit)}</span>
+        <span>进场运费 {o.freight ? fmtMoney(o.freight) : "免运费"}</span>
+        {o.deduction ? <span>损耗扣款 −{fmtMoney(o.deduction)}</span> : null}
+        <span>
+          {amountLabel}{" "}
+          <span className="text-sm font-semibold text-foreground">
+            {fmtMoney(rent + deposit + o.freight)}
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** 独立的「商品明细」模块（付款 / 确认收款等页面与订单信息分开展示） */
+export function RentOrderLinesCard({
+  order: o,
+  amountLabel,
+}: {
+  order: RentOrder;
+  amountLabel?: string;
+}) {
+  const lines = rentOrderLines(o);
+  const goodsCount = new Set(lines.map((l) => l.name)).size;
+  return (
+    <Card
+      title="商品明细"
+      extra={
+        <span className="text-xs text-muted-foreground">
+          {goodsCount} 个商品 / {lines.length} 个规格
+        </span>
+      }
+    >
+      <RentLinesTable order={o} amountLabel={amountLabel} />
+    </Card>
+  );
+}
+
+export function RentOrderInfoCard({
+  order: o,
+  amountLabel = "订单金额",
+  showLines = false,
+}: {
+  order: RentOrder;
+  amountLabel?: string;
+  /** 在订单信息内直接列出商品明细（合同类页面）；默认不展示，由页面单独的商品明细模块承载 */
+  showLines?: boolean;
+}) {
+  const days = rentDays(o);
+  const rent = rentAmount(o);
+  const deposit = depositTotal(o);
+  const lines = rentOrderLines(o);
+  const goodsCount = new Set(lines.map((l) => l.name)).size;
   return (
     <Card title="订单信息">
       <InfoGrid
@@ -147,7 +263,7 @@ export function RentOrderInfoCard({
               {o.id}
             </span>,
           ],
-          ["商品名称", o.goods.name],
+          ["商品", `${goodsCount} 个商品 / ${lines.length} 个规格`],
           ["下单时间", o.createdAt],
           ["履约方式", rentTermLabel(o.payTerm)],
           ["承租方（甲方）", o.buyer],
@@ -171,63 +287,23 @@ export function RentOrderInfoCard({
             ),
           ],
           ["使用地点", o.address],
+          [
+            "租期",
+            `${o.startDate} ~ ${o.returnDate ?? o.dueDate}（${days} 天${o.returnDate ? " · 已归还" : ""}）`,
+          ],
+          [
+            amountLabel,
+            <span key="amt" className="font-semibold tabular-nums">
+              {fmtMoney(rent + deposit + o.freight)}
+              <span className="ml-1 font-normal text-xs text-muted-foreground">
+                租金 {fmtMoney(rent)} + 押金 {fmtMoney(deposit)}
+                {o.freight ? ` + 运费 ${fmtMoney(o.freight)}` : ""}
+              </span>
+            </span>,
+          ],
         ]}
       />
-      <div className="overflow-hidden rounded border border-border">
-        <div
-          className={cn(
-            "grid bg-muted/50 px-4 py-2 text-xs text-muted-foreground",
-            cols,
-          )}
-        >
-          <span>规格</span>
-          <span className="text-right">数量（{o.goods.unit}）</span>
-          <span className="text-right">日租金</span>
-          <span className="text-right">押金单价</span>
-          <span className="text-right">租期</span>
-          <span className="text-right">租金小计</span>
-        </div>
-        {rentOrderLines(o).map((l) => (
-          <div
-            key={l.code}
-            className={cn("grid items-center border-b border-border px-4 py-3 text-sm last:border-0", cols)}
-          >
-            <span className="truncate font-medium" title={l.spec}>
-              {l.spec}
-            </span>
-            <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
-            <span className="text-right tabular-nums">
-              {fmtRate(l.unitPrice)} / {l.unit} / 天
-            </span>
-            <span className="text-right tabular-nums">
-              {fmtRate(l.deposit ?? o.deposit)} / {l.unit}
-            </span>
-            <span className="flex flex-col items-end tabular-nums">
-              <span className="font-mono text-xs">
-                {o.startDate} ~ {o.returnDate ?? o.dueDate}
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                {days} 天{o.returnDate ? " · 已归还" : ""}
-              </span>
-            </span>
-            <span className="text-right tabular-nums">
-              {fmtMoney(l.unitPrice * l.quantity * days)}
-            </span>
-          </div>
-        ))}
-        <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-          <span>总租金 {fmtMoney(rent)}</span>
-          <span>总押金 {fmtMoney(deposit)}</span>
-          <span>进场运费 {o.freight ? fmtMoney(o.freight) : "免运费"}</span>
-          {o.deduction ? <span>损耗扣款 −{fmtMoney(o.deduction)}</span> : null}
-          <span>
-            {amountLabel}{" "}
-            <span className="text-sm font-semibold text-foreground">
-              {fmtMoney(rent + deposit + o.freight)}
-            </span>
-          </span>
-        </div>
-      </div>
+      {showLines && <RentLinesTable order={o} amountLabel={amountLabel} />}
     </Card>
   );
 }
@@ -366,7 +442,7 @@ export function RentContractPage({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
-          <RentOrderInfoCard order={o} amountLabel="合同总额" />
+          <RentOrderInfoCard order={o} amountLabel="合同总额" showLines />
 
           <Card title="签署方式">
             <div
@@ -579,7 +655,7 @@ export function RentContractConfirmPage({
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
-          <RentOrderInfoCard order={o} amountLabel="合同总额" />
+          <RentOrderInfoCard order={o} amountLabel="合同总额" showLines />
 
           <Card
             title="合同内容"
@@ -1233,7 +1309,7 @@ export function RentStatementConfirmPage({
               {others !== 0 && (
                 <div className="flex items-center justify-between border-t border-border px-4 py-2.5">
                   <span>
-                    {others > 0 ? "押金 / 运费等" : "损耗扣款等"}
+                    {others > 0 ? "押金等" : "损耗扣款等"}
                     {s?.note && (
                       <span className="ml-2 text-xs text-muted-foreground">{s.note}</span>
                     )}
@@ -1748,6 +1824,7 @@ export function RentPayPage({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <RentOrderInfoCard order={o} />
+          <RentOrderLinesCard order={o} />
 
           <DepositRentSplitCard order={o} stage={deposit ? "deposit" : "rent"} />
 
@@ -2097,6 +2174,7 @@ export function RentConfirmPayPage({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <RentOrderInfoCard order={o} />
+          <RentOrderLinesCard order={o} amountLabel="应收金额" />
 
           {deposit && (
             <Card title="押金依据">
@@ -3489,12 +3567,12 @@ export function RentCollectPage({
   const [mode, setMode] = useState<RentCollectSubmit["mode"]>("物流回运");
   const [warehouse, setWarehouse] = useState("");
   const [checker, setChecker] = useState("");
-  const [receivedQty, setReceivedQty] = useState(String(o.quantity));
+  const [receivedQty, setReceivedQty] = useState(String(rentTotalQty(o)));
   const [note, setNote] = useState("");
 
   const prepay = o.payTerm === "先款后货";
   const qty = Math.max(0, Math.floor(Number(receivedQty) || 0));
-  const shortage = Math.max(0, o.quantity - qty);
+  const shortage = Math.max(0, rentTotalQty(o) - qty);
   const settled: RentOrder = { ...o, returnDate };
   const days = rentDays(settled);
   const rent = rentAmount(settled);
@@ -3516,7 +3594,7 @@ export function RentCollectPage({
           <Card title="归还明细">
             <div className="overflow-hidden rounded border border-border">
               <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-                <span>规格</span>
+                <span>商品 / 规格</span>
                 <span className="text-right">租赁数量</span>
                 <span className="text-right">实收数量</span>
                 <span className="text-right">起租 / 到期</span>
@@ -3524,19 +3602,20 @@ export function RentCollectPage({
               <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
                 <span className="flex min-w-0 flex-col gap-0.5">
                   {rentOrderLines(o).map((l) => (
-                    <span key={l.code} className="truncate font-medium" title={l.spec}>
-                      {l.spec}
+                    <span key={l.code} className="truncate" title={`${l.name} · ${l.spec}`}>
+                      <span className="font-medium">{l.name}</span>
+                      <span className="text-muted-foreground"> · {l.spec} × {l.quantity.toLocaleString()} {l.unit}</span>
                     </span>
                   ))}
                 </span>
                 <span className="text-right tabular-nums">
-                  {o.quantity.toLocaleString()} {o.goods.unit}
+                  {rentTotalQty(o).toLocaleString()} {rentQtyUnit(o)}
                 </span>
                 <span className="flex justify-end">
                   <input
                     type="number"
                     min={0}
-                    max={o.quantity}
+                    max={rentTotalQty(o)}
                     step={1}
                     aria-label="实收数量"
                     value={receivedQty}
@@ -3714,7 +3793,7 @@ export function RentReturnPage({
           <Card title="归还明细">
             <div className="overflow-hidden rounded border border-border">
               <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-                <span>规格</span>
+                <span>商品 / 规格</span>
                 <span className="text-right">租赁数量</span>
                 <span className="text-right">本次归还</span>
                 <span className="text-right">起租 / 到期</span>
@@ -3722,16 +3801,17 @@ export function RentReturnPage({
               <div className="grid grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] items-center px-4 py-3 text-sm">
                 <span className="flex min-w-0 flex-col gap-0.5">
                   {rentOrderLines(o).map((l) => (
-                    <span key={l.code} className="truncate font-medium" title={l.spec}>
-                      {l.spec}
+                    <span key={l.code} className="truncate" title={`${l.name} · ${l.spec}`}>
+                      <span className="font-medium">{l.name}</span>
+                      <span className="text-muted-foreground"> · {l.spec} × {l.quantity.toLocaleString()} {l.unit}</span>
                     </span>
                   ))}
                 </span>
                 <span className="text-right tabular-nums">
-                  {o.quantity.toLocaleString()} {o.goods.unit}
+                  {rentTotalQty(o).toLocaleString()} {rentQtyUnit(o)}
                 </span>
                 <span className="text-right tabular-nums">
-                  {o.quantity.toLocaleString()} {o.goods.unit}
+                  {rentTotalQty(o).toLocaleString()} {rentQtyUnit(o)}
                 </span>
                 <span className="flex flex-col items-end text-xs tabular-nums">
                   <span>{o.startDate}</span>
@@ -3825,7 +3905,7 @@ export function RentReturnPage({
               cols={2}
               rows={[
                 [pickup ? "可装车日期" : "送达日期", date || "—"],
-                ["归还数量", `${o.quantity.toLocaleString()} ${o.goods.unit}`],
+                ["归还数量", `${rentTotalQty(o).toLocaleString()} ${o.goods.unit}`],
                 ["预计租期", `${days} 天`],
                 ["预计租金", fmtMoney(rent)],
                 ["在押押金", fmtMoney(deposit)],
