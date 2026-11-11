@@ -4064,7 +4064,7 @@ export function GoodsList({
   onGoShop?: () => void;
 }) {
   const [goods, setGoods] = useState<Goods[]>(goodsData);
-  /** 首次上架前校验：所属店铺未缴纳开店保证金时弹窗提醒，不进入上架页 */
+  /** 待运营商品上架前校验：所属店铺未缴纳开店保证金时弹窗提醒，不进入上架页 */
   const [depositReminder, setDepositReminder] = useState<Goods | null>(null);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [applied, setApplied] = useState<Filters>(emptyFilters);
@@ -4137,10 +4137,10 @@ export function GoodsList({
       );
       return;
     }
-    // 仅首次上架（尚无任何上架记录）的商品校验保证金；已有上架行为的商品不再拦截
+    // 仅「待运营」商品上架时校验保证金；运营中 / 已下架等曾上架成功的商品不再拦截
     if (
       action === "list" &&
-      g.listings.length === 0 &&
+      g.status === "pending" &&
       depositUnpaid(merchantShopByName(g.shop)?.deposit)
     ) {
       setDepositReminder(g);
