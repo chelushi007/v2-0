@@ -518,7 +518,7 @@ function settleActions<T extends RentOrder | SaleOrder>(
             : addPayment(x, { amount: received, ref: v.ref || undefined, state: "已到账" });
           return withEvent(
             { ...x, status: afterPaid(x), ...payments },
-            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收��� ${fmtMoney(received)}`,
+            `商家核对${pend?.voucher ? "支付凭证并" : ""}确认收款 ${fmtMoney(received)}`,
             by,
             v.ref,
           );
@@ -584,17 +584,18 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
     toast: () => "",
   });
 
-  // 议价：在订单详情「议价记录」中按规格发起 / 处理
+  // 议价：在订单详情「议价记录」中按规格发起 / 处理；委托业务由服务商处理，非委托业务由商家处理
   if (s === "negotiating") {
-    list.push({
-      id: "bargain",
-      group: "议价",
-      label: role === "buyer" ? "议价" : "处理议价",
-      tone: "primary",
-      instant: true,
-      apply: (x) => x,
-      toast: () => "",
-    });
+    if (role === "buyer" || role === collectorRole(o))
+      list.push({
+        id: "bargain",
+        group: "议价",
+        label: role === "buyer" ? "议价" : "处理议价",
+        tone: "primary",
+        instant: true,
+        apply: (x) => x,
+        toast: () => "",
+      });
     return list;
   }
 
@@ -1268,7 +1269,7 @@ function RentOrders({
                 by,
                 [v.payer, v.note].filter(Boolean).join(" · ") || undefined,
               ),
-              "押金缴��成功，已自动确认到账",
+              "押金缴纳成功，已自动确认到账",
             );
             close();
           }}
@@ -1838,7 +1839,8 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
     s === "toShip" ||
     ((s === "toReconcile" || s === "unpaid") && o.payTerm === "先款后货");
 
-  if (s === "negotiating") {
+  // 议价处理方：委托业务由服务商处理，非委托业务由商家处理
+  if (s === "negotiating" && (role === "buyer" || role === (o.provider ? "provider" : "seller"))) {
     list.push({
       id: "bargain",
       group: "议价",

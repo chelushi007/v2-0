@@ -141,7 +141,10 @@ export function BargainPanel({
   const isBuyer = role === "buyer";
   const buyerLabel = isRent ? "承租方" : "买方";
   const sellerLabel = o.provider ? "服务商" : "商家";
-  const allowed = canBargain(o) && !readOnly;
+  /** 议价处理方：委托业务由服务商处理，非委托业务由商家处理；其他卖方角色仅可查看 */
+  const handlerRole: OrderRole = o.provider ? "provider" : "seller";
+  const canHandle = isBuyer || role === handlerRole;
+  const allowed = canBargain(o) && !readOnly && canHandle;
   const targets: Target[] = isRent ? ["单价", "押金"] : ["单价"];
   const priceLabel = isRent ? "租金" : "单价";
   const unitOf = (l: OrderLine, t: Target) =>
@@ -227,7 +230,15 @@ export function BargainPanel({
         </span>
         {!allowed && (
           <span className="text-muted-foreground">
-            {readOnly ? "运营查看模式，仅可查看议价记录" : o.contractNo ? "合同已发起，不可再议价" : "当前状态不可议价"}
+            {readOnly
+              ? "运营查看模式，仅可查看议价记录"
+              : !canHandle
+                ? o.provider
+                  ? "本单为委托业务，议价由服务商处理，商家仅可查看"
+                  : "本单为自营业务，议价由商家处理，服务商仅可查看"
+                : o.contractNo
+                  ? "合同已发起，不可再议价"
+                  : "当前状态不可议价"}
           </span>
         )}
       </div>

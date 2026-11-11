@@ -34,6 +34,7 @@ import { RichTextView } from "@/components/rich-text-editor";
 import {
   DEFAULT_LISTING_RULES,
   ListingRulesSections,
+  type DeliveryMode,
   listingRulesOk,
   type ListingRules,
   type GoodsPublishDraft,
@@ -109,6 +110,8 @@ type Goods = {
   location?: string;
   images?: string[];
   banAreas?: string[];
+  /** 发货方式，默认商家发货；买家自提时不设置运费 */
+  delivery?: DeliveryMode;
   freight?: string;
   description?: string;
   createdAt: string;
@@ -225,7 +228,8 @@ const goodsData: Goods[] = [
     location: "江苏省 苏州市 吴江区 汾湖高新区 周转材料基地",
     images: ["/images/goods-steel-strut.png"],
     banAreas: [],
-    freight: "按距离计费：50km 内起步 ¥ 1,200 / 车，超出部分 ¥ 12 / km；可自提",
+    delivery: "买家自提",
+    freight: undefined,
     description:
       "Φ609×16 钢支撑采用 Q235B 无缝钢管，配套法兰、活络头与预应力千斤顶，可按 9m / 12m 标准节与 6m 调节节自由组合，适用于地铁车站、深基坑内支撑体系。出租含进出场质检，归还按损耗标准结算。",
     shop: "华东建设工程有限公司周转材料店",
@@ -571,7 +575,7 @@ const goodsData: Goods[] = [
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
     freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
     description:
-      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞��配套方案可按图纸��化。",
+      "6061-T6 铝合金整体挤压成型，单块重量约 25kg，人工即可搬运拼装。表面平整度高，可实现清水混凝土效果，周转次数 300 次以上。附带销钉、楔片与背楞，配套方案可按图纸深化。",
     listings: [
       {
         id: "L241028001",
@@ -1294,7 +1298,7 @@ function fuzzyMatch(text: string, query: string) {
   return i >= q.length;
 }
 
-/** 服务商选择：文本框 + 下拉融合组件，输入模糊匹配，可勾选一家或多家���已选以标签形式留在输入框内 */
+/** 服务商选择：文本框 + 下拉融合组件，输入模糊匹配，可勾选一家或多家，已选以标签形式留在输入框内 */
 function ProviderCombobox({
   value,
   onChange,
@@ -1639,7 +1643,8 @@ function EntrustDialog({
         lines: recordLines,
         depositRatio: types.includes("rent") ? depositRatio : undefined,
         banAreas: head.banAreas,
-        freight: head.freight,
+        delivery: head.delivery ?? "商家发货",
+        freight: head.delivery === "买家自提" ? undefined : head.freight,
         status: "pending",
         createdAt,
       })),
@@ -1964,11 +1969,18 @@ function EntrustDialog({
             )}
           </div>
         </DialogField>
-        <DialogField label="运费方式">
+        <DialogField label="发货方式">
           <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
-            {head.freight ? head.freight : <span className="text-muted-foreground">未设置运费方式</span>}
+            {head.delivery ?? "商家发货"}
           </div>
         </DialogField>
+        {head.delivery !== "买家自提" && (
+          <DialogField label="运费方式">
+            <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
+              {head.freight ? head.freight : <span className="text-muted-foreground">未设置运费方式</span>}
+            </div>
+          </DialogField>
+        )}
       </div>
     </Modal>
   );
@@ -2861,7 +2873,7 @@ function OffDialog({
   );
 }
 
-/** 发布商品��草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
+/** 发布商品：草稿发布进入「待运营」，违规下架整改后恢复为「运营中」；均无需平台审核，审核在上架环节进行 */
 function PublishDialog({
   items,
   onClose,
@@ -2969,7 +2981,7 @@ type Filters = {
   category: string;
   status: GoodsStatus | "";
   entrust: EntrustFilter;
-  /** 创建时间范围��YYYY-MM-DD，含边界） */
+  /** 创建时间范围（YYYY-MM-DD，含边界） */
   createdFrom: string;
   createdTo: string;
 };
@@ -3299,7 +3311,7 @@ function listingUsedHeader(listings: Listing[]) {
   return "已售 / 已租";
 }
 
-/** 一��同名商品的全部上架记录：多规格时在行内标注编码与规格，记录按规格顺序排列 */
+/** 一组同名商品的全部上架记录：多规格时在行内标注编码与规格，记录按规格顺序排列 */
 type ListingBatch = {
   id: string;
   type: BizType;

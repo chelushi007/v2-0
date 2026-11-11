@@ -754,8 +754,44 @@ export type ServiceFee = {
   confirmedAt?: string;
   paidAt?: string;
   note?: string;
+  /** 平台向缴费方开具的服务费发票（仅已缴纳的服务费可开） */
+  invoice?: FeeInvoice;
   logs: OpsLog[];
 };
+
+export type FeeInvoiceType = "增值税专用发票" | "增值税普通发票";
+export const feeInvoiceTypes: FeeInvoiceType[] = ["增值税专用发票", "增值税普通发票"];
+
+export type FeeInvoice = {
+  no: string;
+  type: FeeInvoiceType;
+  /** 购方抬头（缴费方主体） */
+  title: string;
+  taxNo: string;
+  amount: number;
+  issuedAt: string;
+  by: string;
+  note?: string;
+};
+
+/** 服务费开票状态：仅已缴纳服务费进入开票范围 */
+export type FeeInvoiceState = "toIssue" | "issued";
+export const feeInvoiceStateOrder: FeeInvoiceState[] = ["toIssue", "issued"];
+export const feeInvoiceStateMeta: Record<FeeInvoiceState, Meta> = {
+  toIssue: { label: "待开票", cls: amber },
+  issued: { label: "已开票", cls: green },
+};
+export function feeInvoiceState(f: ServiceFee): FeeInvoiceState | null {
+  if (f.invoice) return "issued";
+  return f.state === "paid" ? "toIssue" : null;
+}
+
+/** 由主体名称推导的演示用统一社会信用代码 */
+export function mockTaxNo(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `9131${String(h % 10000).padStart(4, "0")}MA1${String(h % 1000000).padStart(6, "0")}${"XABCDEFGHJK"[h % 11]}`;
+}
 
 export type FeeRule = { biz: "出售" | "出租"; rate: number; min: number; cap?: number };
 
@@ -777,6 +813,21 @@ function buildFees(rules: FeeRule[]): ServiceFee[] {
     const logs: OpsLog[] = [{ at: createdAt, label: "订单进入收款阶段，系统生成服务费单", by: "系统", note: `${fmtMoney(base)} × ${rule.rate}% · 收费对象 ${payerType}` }];
     if (state !== "toConfirm") logs.push({ at: createdAt.slice(0, 10) + " 17:30", label: state === "waived" ? "运营确认：首单减免" : "运营确认服务费金额", by: OPS_BY });
     if (state === "paid") logs.push({ at: createdAt.slice(0, 10) + " 18:10", label: "缴费方从结算余额代扣缴纳", by: "系统" });
+    // 已缴纳的服务费中，隔单预置一张已开具的发票，便于演示开票查询
+    const invoiced = state === "paid" && i % 4 === 2;
+    const invoice: FeeInvoice | undefined = invoiced
+      ? {
+          no: `04400${String(2400000 + i * 137).padStart(7, "0")}`,
+          type: i % 8 === 2 ? "增值税普通发票" : "增值税专用发票",
+          title: payer,
+          taxNo: mockTaxNo(payer),
+          amount: fee,
+          issuedAt: createdAt.slice(0, 10) + " 18:40",
+          by: OPS_BY,
+          note: "平台服务费 · 全电发票",
+        }
+      : undefined;
+    if (invoice) logs.push({ at: invoice.issuedAt, label: `运营开具服务费发票 ${invoice.no}`, by: OPS_BY, note: `${invoice.type} · ${fmtMoney(invoice.amount)}` });
     return {
       id: `FEE${o.id.slice(2)}`,
       orderId: o.id,
@@ -795,6 +846,7 @@ function buildFees(rules: FeeRule[]): ServiceFee[] {
       confirmedAt: state === "toConfirm" ? undefined : createdAt.slice(0, 10) + " 17:30",
       paidAt: state === "paid" ? createdAt.slice(0, 10) + " 18:10" : undefined,
       note: state === "waived" ? "新入驻店铺首单减免" : undefined,
+      invoice,
       logs,
     };
   });
@@ -1133,6 +1185,29 @@ export function notifyDepositTopUp(id: string) {
 export function markFeePaid(id: string, ref: string) {
   const at = stampNow();
   store.fees = store.fees.map((f) => (f.id === id ? { ...f, state: "paid", paidAt: at, logs: [...f.logs, { at, label: "运营登记线下缴纳", by: OPS_BY, note: ref }] } : f));
+  emit();
+}
+
+let invoiceSeq = 0;
+/** 开具服务费发票：仅已缴纳且未开票的服务费单可开 */
+export function issueFeeInvoice(id: string, v: { type: FeeInvoiceType; title: string; taxNo: string; note?: string }) {
+  const at = stampNow();
+  invoiceSeq += 1;
+  store.fees = store.fees.map((f) => {
+    if (f.id !== id || f.state !== "paid" || f.invoice) return f;
+    const amount = f.finalFee ?? f.fee;
+    const invoice: FeeInvoice = {
+      no: `04400${at.slice(0, 10).replace(/-/g, "").slice(2)}${String(invoiceSeq).padStart(3, "0")}`,
+      type: v.type,
+      title: v.title,
+      taxNo: v.taxNo,
+      amount,
+      issuedAt: at,
+      by: OPS_BY,
+      note: v.note || undefined,
+    };
+    return { ...f, invoice, logs: [...f.logs, { at, label: `运营开具服务费发票 ${invoice.no}`, by: OPS_BY, note: `${v.type} · ${fmtMoney(amount)}${v.note ? ` · ${v.note}` : ""}` }] };
+  });
   emit();
 }
 

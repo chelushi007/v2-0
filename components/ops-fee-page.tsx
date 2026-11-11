@@ -10,48 +10,80 @@ import { confirmFee, feePayerName, feePayerOptions, feePayerRoles, feeStateMeta,
 import { Bars, ExportButton, Grid, LogList, MetaTag, OpsFilterPanel, Section } from '@/components/ops-shared'
 import { exportCsv } from '@/components/export-button'
 import { OpsDepositPanel } from '@/components/ops-deposit-panel'
+import { OpsInvoicePanel } from '@/components/ops-invoice-panel'
 
-type View = 'confirm' | 'query' | 'stats' | 'deposit'
+/** 财务管理下级：服务费管理 / 保证金管理 / 发票管理 */
+export type FeeSection = 'service' | 'deposit' | 'invoice'
+
+type View = 'confirm' | 'query' | 'stats'
 const views: [View, string][] = [
   ['confirm', '服务费确认'],
   ['query', '服务费查询'],
   ['stats', '服务费统计'],
-  ['deposit', '保证金管理'],
 ]
 
-const kindTag = (k: 'rent' | 'sale') => <Tag className={k === 'rent' ? 'bg-sky-50 text-sky-700 ring-sky-200' : 'bg-orange-50 text-orange-700 ring-orange-200'}>{k === 'rent' ? '租赁' : '销售'}</Tag>
-const amountOf = (f: ServiceFee) => f.finalFee ?? f.fee
+export const kindTag = (k: 'rent' | 'sale') => <Tag className={k === 'rent' ? 'bg-sky-50 text-sky-700 ring-sky-200' : 'bg-orange-50 text-orange-700 ring-orange-200'}>{k === 'rent' ? '租赁' : '销售'}</Tag>
+export const amountOf = (f: ServiceFee) => f.finalFee ?? f.fee
 
-export function OpsFeePage() {
+export function OpsFeePage({ section = 'service' }: { section?: FeeSection }) {
   useOpsVersion()
-  const [view, setView] = useState<View>('confirm')
-  const fees = ops.fees()
   const [toast, setToast] = useState<string | null>(null)
   const show = (m: string) => {
     setToast(m)
     window.setTimeout(() => setToast(null), 2400)
   }
+  return (
+    <div className="flex flex-col gap-4">
+      {section === 'service' && <ServiceFeeSection onDone={show} />}
+      {section === 'deposit' && <DepositSection onDone={show} />}
+      {section === 'invoice' && <OpsInvoicePanel fees={ops.fees()} onDone={show} />}
+      <Toast message={toast} />
+    </div>
+  )
+}
+
+/* ---------- 保证金管理（功能沿用原保证金面板） ---------- */
+
+function DepositSection({ onDone }: { onDone: (m: string) => void }) {
+  const deposits = ops.deposits()
+  const short = deposits.filter((d) => d.state === 'short')
+  const refunding = deposits.filter((d) => d.state === 'refunding')
+  const paid = deposits.filter((d) => d.state === 'paid')
+  return (
+    <>
+      <KpiStrip
+        items={[
+          { label: '保证金在管余额', value: fmtMoney(deposits.reduce((s, d) => s + d.balance, 0)) },
+          { label: '已足额缴纳', value: `${paid.length} 家`, tone: 'good' },
+          { label: '待补缴', value: `${short.length} 家 · ${fmtMoney(short.reduce((s, d) => s + Math.max(0, d.required - d.balance), 0))}`, tone: short.length ? 'warn' : 'default' },
+          { label: '待退还', value: `${refunding.length} 家 · ${fmtMoney(refunding.reduce((s, d) => s + d.balance, 0))}`, tone: refunding.length ? 'warn' : 'default' },
+        ]}
+      />
+      <OpsDepositPanel deposits={deposits} onDone={onDone} />
+    </>
+  )
+}
+
+/* ---------- 服务费管理：确认 / 查询 / 统计 ---------- */
+
+function ServiceFeeSection({ onDone: show }: { onDone: (m: string) => void }) {
+  const [view, setView] = useState<View>('confirm')
+  const fees = ops.fees()
   const toConfirm = fees.filter((f) => f.state === 'toConfirm')
   const toPay = fees.filter((f) => f.state === 'toPay')
   const paid = fees.filter((f) => f.state === 'paid')
-  const deposits = ops.deposits()
-  const depositShort = deposits.filter((d) => d.state === 'short')
-  const depositRefunding = deposits.filter((d) => d.state === 'refunding')
+  const waived = fees.filter((f) => f.state === 'waived')
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <KpiStrip
         items={[
           { label: '服务费待确认', value: `${toConfirm.length} 单 · ${fmtMoney(toConfirm.reduce((s, f) => s + f.fee, 0))}`, tone: toConfirm.length ? 'warn' : 'default' },
-          { label: '服务费待缴纳', value: fmtMoney(toPay.reduce((s, f) => s + amountOf(f), 0)) },
+          { label: '服务费待缴纳', value: `${toPay.length} 单 · ${fmtMoney(toPay.reduce((s, f) => s + amountOf(f), 0))}` },
           { label: '服务费已缴纳', value: fmtMoney(paid.reduce((s, f) => s + amountOf(f), 0)), tone: 'good' },
-          {
-            label: '保证金在管',
-            value: `${fmtMoney(deposits.reduce((s, d) => s + d.balance, 0))} · 待补缴 ${depositShort.length} / 待退还 ${depositRefunding.length}`,
-            tone: depositShort.length + depositRefunding.length ? 'warn' : 'default',
-          },
+          { label: '已减免', value: `${waived.length} 单 · ${fmtMoney(waived.reduce((s, f) => s + f.fee, 0))}` },
         ]}
       />
-      <div className="flex items-center gap-1 border-b border-border" role="tablist" aria-label="财务管理视图">
+      <div className="flex items-center gap-1 border-b border-border" role="tablist" aria-label="服务费管理视图">
         {views.map(([v, label]) => (
           <button
             key={v}
@@ -63,9 +95,6 @@ export function OpsFeePage() {
           >
             {label}
             {v === 'confirm' && toConfirm.length > 0 && <span className="rounded-full bg-amber-50 px-1.5 text-xs text-amber-700 tabular-nums">{toConfirm.length}</span>}
-            {v === 'deposit' && depositShort.length + depositRefunding.length > 0 && (
-              <span className="rounded-full bg-amber-50 px-1.5 text-xs text-amber-700 tabular-nums">{depositShort.length + depositRefunding.length}</span>
-            )}
             {view === v && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[#1890ff]" aria-hidden />}
           </button>
         ))}
@@ -73,9 +102,7 @@ export function OpsFeePage() {
       {view === 'confirm' && <FeeConfirm fees={toConfirm} onDone={show} />}
       {view === 'query' && <FeeQuery fees={fees} onDone={show} />}
       {view === 'stats' && <FeeStats fees={fees} />}
-      {view === 'deposit' && <OpsDepositPanel deposits={deposits} onDone={show} />}
-      <Toast message={toast} />
-    </div>
+    </>
   )
 }
 

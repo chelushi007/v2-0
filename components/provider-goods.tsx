@@ -47,10 +47,7 @@ import {
   type ProviderShop,
 } from "@/lib/provider-shop-store";
 import {
-  DEFAULT_LISTING_RULES,
-  ListingRulesSections,
   listingRulesDetail,
-  listingRulesOk,
   type ListingRules,
 } from "@/components/goods-publish";
 
@@ -123,6 +120,8 @@ type EntrustedGoods = {
   depositRatio?: number;
   /** 商家商品的区域禁售设置 */
   banAreas?: string[];
+  /** 发货方式，随委托商品带入 */
+  delivery?: "商家发货" | "买家自提";
   /** 商家商品的运费方式 */
   freight?: string;
   /** 商家发起委托的时间 */
@@ -171,6 +170,7 @@ function rowsFromRecord(r: EntrustRecord): EntrustedGoods[] {
       originalValue: type === "rent" ? l.originalValue : undefined,
       depositRatio: type === "rent" ? r.depositRatio : undefined,
       banAreas: r.banAreas,
+      delivery: r.delivery,
       freight: r.freight,
       entrustedAt: `${r.createdAt} 00:00`,
       acceptedAt: r.acceptedAt,
@@ -206,6 +206,7 @@ function mergeRows(local: EntrustedGoods[], records: EntrustRecord[]) {
       originalValue: d.originalValue,
       depositRatio: d.depositRatio,
       banAreas: d.banAreas,
+      delivery: d.delivery,
       freight: d.freight,
       feeModes: d.feeModes,
       markupLimit: d.markupLimit,
@@ -543,7 +544,7 @@ const seed: EntrustedGoods[] = [
     serviceFeeRate: 10,
     code: "G2024050301",
     name: "打包箱式活动房",
-    spec: "含门��� / 不含电",
+    spec: "含门窗 / 不含电",
     subCategory: "房屋建筑类",
     unit: "个",
     seller: "南京鼎立集成房屋有限公司",
@@ -873,9 +874,20 @@ function GoodsRulesPanel({ goods }: { goods: EntrustedGoods }) {
           )}
         </div>
       </DialogField>
+      <DialogField label="发货方式">
+        <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
+          {goods.delivery ?? "商家发货"}
+        </div>
+      </DialogField>
       <DialogField label="运费方式">
         <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
-          {goods.freight ? goods.freight : <span className="text-muted-foreground">委托方未设置运费方式</span>}
+          {goods.delivery === "买家自提" ? (
+            "买家自提，不产生运费"
+          ) : goods.freight ? (
+            goods.freight
+          ) : (
+            <span className="text-muted-foreground">委托方未设置运费方式</span>
+          )}
         </div>
       </DialogField>
     </div>
@@ -1258,12 +1270,15 @@ function ListDialog({
     return { g, d, available, qty, qtyOk, markupOk, exceeds, price, profit };
   });
   const included = lineState.filter((x) => x.d.on);
-  const [rules, setRules] = useState<ListingRules>(DEFAULT_LISTING_RULES);
+  // 区域禁售与运费随委托商品带入，服务商上架时不可修改
+  const banText =
+    head?.banAreas && head.banAreas.length > 0 ? head.banAreas.join("、") : "无禁售区域，全国可售 / 可租";
+  const deliveryText = head?.delivery ?? "商家发货";
+  const freightText = deliveryText === "买家自提" ? "买家自提，不产生运费" : (head?.freight ?? "委托方未设置运费方式");
   const ok =
     included.length > 0 &&
     lineState.every((x) => x.qtyOk && x.markupOk) &&
-    (type === "sale" || Number(minDays) > 0) &&
-    listingRulesOk(rules);
+    (type === "sale" || Number(minDays) > 0);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
   const totalProfit = included.reduce((s, x) => s + x.profit * x.qty, 0);
   const totalBase = included.reduce((s, x) => s + x.g.basePrice * x.qty, 0);
@@ -1294,7 +1309,6 @@ function ListDialog({
           price,
           quantity: qty,
           used: 0,
-          rules,
         };
         const listing: ProviderListing =
           type === "sale"
@@ -1636,10 +1650,21 @@ function ListDialog({
         </div>
       </DialogField>
 
-      <DialogField label="区域禁售与运费" hint="上架单共用：禁售地区的买方无法下单，运费按下方规则计入订单">
-        <div className="rounded border border-border px-3 py-3">
-          <ListingRulesSections value={rules} onChange={setRules} unitLabel={items[0]?.unit} compact />
-        </div>
+      <DialogField label="区域禁售与运费" hint="随委托商品带入，由委托方在商品发布时设定，服务商上架不可修改">
+        <dl className="grid gap-x-6 gap-y-2 rounded border border-border bg-muted/30 px-3 py-3 text-sm sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <dt className="text-xs text-muted-foreground">区域禁售</dt>
+            <dd className="min-w-0 break-words leading-5">{banText}</dd>
+          </div>
+          <div className="flex flex-col gap-1">
+            <dt className="text-xs text-muted-foreground">发货方式</dt>
+            <dd className="min-w-0 break-words leading-5">{deliveryText}</dd>
+          </div>
+          <div className="flex flex-col gap-1">
+            <dt className="text-xs text-muted-foreground">运费方式</dt>
+            <dd className="min-w-0 break-words leading-5">{freightText}</dd>
+          </div>
+        </dl>
       </DialogField>
     </Modal>
   );
@@ -1935,7 +1960,7 @@ function OffDialog({
     >
       <p className="text-sm leading-relaxed text-muted-foreground">
         「{goods.name}」的 {onCount}{" "}
-        条上架中记录将同步下��，买/租方无法浏览和下单；委托关系保留，可随时重新上架。
+        条上架中记录将同步下架，买/租方无法浏览和下单；委托关系保留，可随时重新上架。
       </p>
       <DialogField label="下架原因" required>
         <Select
@@ -2034,9 +2059,11 @@ const approvalMeta: Record<ApprovalStatus, { label: string; className: string }>
 /** 上架单的区域禁售 / 运费说明：优先取上架时填写的规则，历史记录沿用委托方商品设置 */
 function listingRulesText(l: ProviderListing, g: EntrustedGoods) {
   if (l.rules) return listingRulesDetail(l.rules);
+  const delivery = g.delivery ?? "商家发货";
   return {
     ban: g.banAreas && g.banAreas.length > 0 ? g.banAreas.join("、") : "无禁售区域，全国可售 / 可租",
-    freight: g.freight ?? "沿用委托方运费方式",
+    delivery,
+    freight: delivery === "买家自提" ? "买家自提，不产生运费" : (g.freight ?? "沿用委托方运费方式"),
   };
 }
 
@@ -2202,6 +2229,10 @@ function GroupListingTable({
               <div className="flex gap-2">
                 <dt className="shrink-0 text-muted-foreground">区域禁售</dt>
                 <dd className="min-w-0 break-words">{rules.ban}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="shrink-0 text-muted-foreground">发货方式</dt>
+                <dd className="min-w-0 break-words">{rules.delivery}</dd>
               </div>
               <div className="flex gap-2">
                 <dt className="shrink-0 text-muted-foreground">运费方式</dt>

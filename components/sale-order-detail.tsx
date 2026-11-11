@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Truck } from "lucide-react";
 import { DocDownloadButton } from "@/components/doc-download";
 import { ShipmentLinesTable, ShipmentOrderInfo } from "@/components/shipment-doc";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ import {
   type DetailActionProps,
   type InfoItem,
   type StateTone,
+  DocPageBar,
 } from "@/components/order-detail-shared";
 import {
   baseGoodsAmount,
@@ -327,10 +329,13 @@ function BargainTab({
                   ? "议价已结束"
                   : "未发起议价"}
             </span>
+            <span>{o.provider ? "委托业务 · 服务商处理议价" : "自营业务 · 商家处理议价"}</span>
             <span>
               {role === "buyer"
                 ? "可在下表「操作」列对规格出价或接受还价"
-                : "可在下表「操作」列接受、还价或拒绝"}
+                : role === (o.provider ? "provider" : "seller")
+                  ? "可在下表「操作」列接受、还价或拒绝"
+                  : "仅可查看议价记录"}
             </span>
           </>
         }
@@ -498,12 +503,30 @@ function StatementDetail({ o, s }: { o: SaleOrder; s: Statement }) {
 function StatementTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
   const list = o.statements ?? [];
   const latest = list[list.length - 1];
+  const [openNo, setOpenNo] = useState<string | null>(null);
+  const opened = openNo ? list.find((s) => s.no === openNo) : undefined;
   const headActs = pickActions(actionDefs, TAB_ACTIONS.对账);
   const rowActs = pickActions(actionDefs, TAB_ACTIONS.对账行);
   const paid = isPaid(o);
   const reconciled = o.reconcile === "已对账" || o.reconcile === "免对账";
   const confirmed = list.filter((s) => s.state === "已确认").length;
   const hasLegacy = list.length === 0 && Boolean(o.statementAmount || o.reconcile);
+
+  if (opened) {
+    const isLatest = opened.no === latest?.no;
+    return (
+      <div className="flex flex-col gap-4">
+        <DocPageBar
+          title={`对账单 · 第 ${opened.seq} 期`}
+          subtitle={<Mono>{opened.no}</Mono>}
+          onBack={() => setOpenNo(null)}
+        >
+          {isLatest && <ActionButtons actions={rowActs} onAction={onAction} />}
+        </DocPageBar>
+        <StatementDetail o={o} s={opened} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -568,8 +591,7 @@ function StatementTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
         <DetailTable<Statement>
           rows={[...list].reverse()}
           rowKey={(s) => s.no}
-          defaultExpandedKey={latest && latest.state !== "已确认" ? latest.no : null}
-          expand={(s) => <StatementDetail o={o} s={s} />}
+          onDetail={(s) => setOpenNo(s.no)}
           columns={[
             {
               key: "no",
@@ -716,8 +738,9 @@ function ShipmentDetail({ o, s, signed }: { o: SaleOrder; s: Shipment; signed: b
   );
 }
 
-function ShipmentTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
+function ShipmentTab({ o, role, actionDefs, onAction }: { o: SaleOrder; role: OrderRole } & Acts) {
   const legacyNo = o.logistics ?? o.pickupNo;
+  const [openNo, setOpenNo] = useState<string | null>(null);
   const received = o.status !== "shipped" && o.status !== "toShip";
   const lines = orderLines(o);
   const headActs = pickActions(actionDefs, TAB_ACTIONS.发货);
@@ -726,7 +749,16 @@ function ShipmentTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
   const allDone = shipments.length ? fullyShipped(o) : Boolean(legacyNo);
   const pendingLines = lines.filter((l) => shippedQty(o, l.code) < l.quantity);
   const signedOf = (s: Shipment) => received || s.state === "已签收";
-  const latestOpen = [...shipments].reverse().find((s) => !signedOf(s));
+  const opened = openNo ? shipments.find((s) => s.no === openNo) : undefined;
+  /** 发货入口常驻：有可用的发货操作时可点，货物全部发出后置灰 */
+  const shipAct = headActs.find((a) => a.id === "ship");
+  const otherHeadActs = headActs.filter((a) => a.id !== "ship");
+  const shipper = role === "seller" || role === "provider";
+  const shipDisabledHint = allDone
+    ? "货物已全部发出"
+    : o.status === "toShip"
+      ? undefined
+      : "当前环节暂不可发货";
 
   const stateSummary = !legacyNo && !shipments.length
     ? "未发货"
@@ -735,6 +767,22 @@ function ShipmentTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
         ? "已全部签收"
         : "已全部发出"
       : "部分发货";
+
+  if (opened) {
+    const signed = signedOf(opened);
+    return (
+      <div className="flex flex-col gap-4">
+        <DocPageBar
+          title={`发货单（第 ${opened.seq} 批）`}
+          subtitle={<Mono>{opened.no}</Mono>}
+          onBack={() => setOpenNo(null)}
+        >
+          {!signed && <ActionButtons actions={rowActs} onAction={onAction} />}
+        </DocPageBar>
+        <ShipmentDetail o={o} s={opened} signed={signed} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -757,7 +805,22 @@ function ShipmentTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
           </>
         }
       >
-        <ActionButtons actions={headActs} onAction={onAction} />
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          <ActionButtons actions={otherHeadActs} onAction={onAction} />
+          {shipper && onAction && (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 bg-[#1890ff] text-xs text-white hover:bg-[#1890ff]/90"
+              disabled={!shipAct || allDone}
+              title={shipAct && !allDone ? undefined : shipDisabledHint}
+              onClick={() => shipAct && onAction(shipAct)}
+            >
+              <Truck data-icon="inline-start" />
+              {allDone ? "已全部发出" : shipAct?.label ?? "发货"}
+            </Button>
+          )}
+        </span>
       </TabHeader>
 
       {shipments.length === 0 && !legacyNo ? (
@@ -799,8 +862,7 @@ function ShipmentTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
         <DetailTable<Shipment>
           rows={[...shipments].reverse()}
           rowKey={(s) => s.no}
-          defaultExpandedKey={latestOpen?.no ?? null}
-          expand={(s) => <ShipmentDetail o={o} s={s} signed={signedOf(s)} />}
+          onDetail={(s) => setOpenNo(s.no)}
           columns={[
             {
               key: "no",
@@ -1208,7 +1270,7 @@ export function SaleDetailPage({
             {tab === "议价记录" && <BargainTab o={o} role={role} onChange={onChange} />}
             {tab === "订单合同" && <ContractTab o={o} {...acts} />}
             {tab === "对账单" && <StatementTab o={o} {...acts} />}
-            {tab === "发货单" && <ShipmentTab o={o} {...acts} />}
+            {tab === "发货单" && <ShipmentTab o={o} role={role} {...acts} />}
             {tab === "支付/发票" && <PaymentInvoiceTab o={o} {...acts} />}
             {tab === "售后管理" && <AfterSalesTab order={o} role={role} onChange={onChange} />}
             {tab === "业务日记" && <Timeline items={o.timeline} />}

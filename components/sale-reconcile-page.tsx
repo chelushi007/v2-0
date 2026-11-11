@@ -873,7 +873,7 @@ export function SaleReconcilePage({
     : undefined;
   const rangeError = custom
     ? !range.start || !range.end
-      ? "请填写周期开始��结束日期"
+      ? "请填写周期开始与结束日期"
       : range.end < range.start
         ? "结束日期不能早于开始日期"
         : minCustomStart && range.start < minCustomStart

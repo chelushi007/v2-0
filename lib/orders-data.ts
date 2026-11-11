@@ -251,7 +251,7 @@ export type RentOrder = OrderBase & {
   status: RentStatus;
   /** 商家所属店铺 */
   shop: string;
-  /** ���金单价（元/单位） */
+  /** 押金单价（元/单位） */
   deposit: number;
   /** 押金环节状态；未设置时按订单状态推断（见 depositStateOf） */
   depositState?: DepositState;
@@ -442,7 +442,7 @@ export type Attachment = {
   uploadedAt?: string;
 };
 
-/** 线下支付上传的凭证（银行回单 / 转账截�� / 承兑汇票扫描件） */
+/** 线下支付上传的凭证（银行回单 / 转账截图 / 承兑汇票扫描件） */
 export type PaymentVoucher = Attachment;
 
 /** 一笔支付记录 */
@@ -882,7 +882,7 @@ export type ProviderSettleSide = {
 };
 
 /**
- * 服务商视角的双���结算概览：
+ * 服务商视角的双向结算概览：
  * 买方侧 = 对账 / 收款进度；商家侧 = 与委托商家的结算进度。
  */
 export function providerSettleView(o: SaleOrder): {
@@ -1990,7 +1990,7 @@ export const rentOrdersData: RentOrder[] = [
         at: "2024-09-20 11:00",
         label: "服务商发送首期对账单 ¥206,700",
         by: "服务商",
-        note: "首期租金 + 押金 + 进场��费",
+        note: "首期租金 + 押金 + 进场运费",
       },
       { at: "2024-09-20 14:20", label: "买/租方确认对账", by: "买/租方" },
       {
@@ -3906,7 +3906,7 @@ export const saleOrdersData: SaleOrder[] = [
       { at: "2024-10-14 11:00", label: "商家开具发票 ¥169,500", by: "商家", note: "03100024100000318001" },
     ],
   },
-  // 对账单有异���：结算管理「有异议」状态示例
+  // 对账单有异议：结算管理「有异议」状态示例
   {
     kind: "sale",
     id: "SO2024100919",
@@ -3990,6 +3990,68 @@ export const saleOrdersData: SaleOrder[] = [
         label: "买方对对账单提出异议",
         by: "买/租方",
         note: "请按实收 24.6 吨重新出具对账单",
+      },
+    ],
+  },
+  // 货到付款 · 待对账：买方已验收签收，尚未发送对账单，商家可发起对账
+  {
+    kind: "sale",
+    id: "SO2024102917",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "toReconcile",
+    payTerm: "货到付款",
+    reconcile: "待对账",
+    goods: G.hBeam,
+    quantity: 40,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 4180,
+    freight: 3200,
+    address: ADDR.shanghai,
+    logistics: "SF20241030088",
+    payMethod: "线下支付",
+    invoice: "待开票",
+    contractNo: "MM-2024-1029-17",
+    contractSign: "线上",
+    contractState: "已签署",
+    shipments: [
+      {
+        no: "FH2024102917-01",
+        seq: 1,
+        mode: "物流配送",
+        company: "顺丰快运",
+        logisticsNo: "SF20241030088",
+        shippedAt: "2024-10-30 09:00",
+        contact: "周仓管",
+        phone: "139****6610",
+        lines: [{ code: G.hBeam.code, quantity: 40 }],
+        state: "已签收",
+        createdAt: "2024-10-30 09:00",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "138****2207",
+          receivedAt: "2024-11-01 14:20",
+          intact: true,
+          lines: [{ code: G.hBeam.code, quantity: 40 }],
+        },
+      },
+    ],
+    createdAt: "2024-10-29 10:30",
+    updatedAt: "2024-11-01 14:20",
+    timeline: [
+      { at: "2024-10-29 10:30", label: "买方提交订单（货到付款 · 线下支付）", by: "买/租方" },
+      {
+        at: "2024-10-29 11:40",
+        label: "商家发起线上合同，双方签署完成",
+        by: "商家",
+        note: "MM-2024-1029-17",
+      },
+      { at: "2024-10-30 09:00", label: "商家发货（顺丰快运 SF20241030088）", by: "商家" },
+      {
+        at: "2024-11-01 14:20",
+        label: "买方确认收货，验收合格，订单转待对账",
+        by: "买/租方",
+        note: "实收 40 吨，与订单一致",
       },
     ],
   },
@@ -4192,7 +4254,7 @@ export const saleOrdersData: SaleOrder[] = [
         mode: "物流配送",
         freightType: "按数量计费",
         freightAmount: 1800,
-        company: "自��车队",
+        company: "自有车队",
         logisticsNo: "沪B·M2283",
         shippedAt: "2024-10-28",
         contact: "孙师傅",
@@ -4437,6 +4499,10 @@ export const saleOrdersData: SaleOrder[] = [
   {
     kind: "sale",
     id: "SO2024102812",
+    lines: [
+      { ...G.scaffold, quantity: 3000, unitPrice: 28 },
+      { ...G.fence, quantity: 60, unitPrice: 330 },
+    ],
     shop: "苏州分公司模板租赁店",
     status: "toShip",
     payTerm: "货到付款",
@@ -4447,21 +4513,67 @@ export const saleOrdersData: SaleOrder[] = [
     unitPrice: 28,
     freight: 900,
     address: ADDR.suzhou,
+    shipCompany: "自有车队",
+    logistics: "苏E·D6210",
     payMethod: "线下支付",
     invoice: "待开票",
     contractNo: "MM-2024-1028-12",
     contractSign: "线上",
-    contractState: "待签署",
+    contractState: "已签署",
     createdAt: "2024-10-28 09:40",
-    updatedAt: "2024-10-28 11:05",
+    updatedAt: "2024-10-30 16:20",
+    shipments: [
+      {
+        no: "FH2024102812-01",
+        seq: 1,
+        mode: "物流配送",
+        freightType: "按数量计费",
+        freightAmount: 540,
+        company: "自有车队",
+        logisticsNo: "苏E·D6210",
+        shippedAt: "2024-10-29",
+        contact: "孙师傅",
+        phone: "137 0000 9012",
+        lines: [
+          { code: G.scaffold.code, quantity: 1800 },
+          { code: G.fence.code, quantity: 60 },
+        ],
+        note: "首批横杆 1800 根 + 围挡 60 片，围挡随车整批送达",
+        state: "已签收",
+        createdAt: "2024-10-29 07:40",
+        receipt: {
+          receiver: "刘材料员",
+          phone: "139 0000 4410",
+          receivedAt: "2024-10-30",
+          intact: true,
+          lines: [
+            { code: G.scaffold.code, quantity: 1800 },
+            { code: G.fence.code, quantity: 60 },
+          ],
+          note: "数量一致，余下横杆 1200 根待第 2 批发出",
+        },
+      },
+    ],
     timeline: [
       { at: "2024-10-28 09:40", label: "买方提交订单", by: "买/租方" },
       { at: "2024-10-28 10:20", label: "商家确认订单，货到付款", by: "商家" },
       {
         at: "2024-10-28 11:05",
-        label: "商家发起线上合同，待买方电子签署",
+        label: "商家发起线上合同，双方签署完成",
         by: "商家",
         note: "MM-2024-1028-12 · 建筑材料买卖合同（标准版）",
+      },
+      {
+        at: "2024-10-29 07:40",
+        label: "商家第 1 批发货（部分发货，共 1,860）",
+        by: "商家",
+        note: "FH2024102812-01 · 自有车队 苏E·D6210 · 横杆 1,800 根、围挡 60 片",
+      },
+      {
+        at: "2024-10-30 16:20",
+        label: "买方签收第 1 批，实收横杆 1,800 根、围挡 60 片",
+        by: "买/租方",
+        note: "收货人 刘材料员 · 余下横杆 1,200 根待发",
       },
     ],
   },
@@ -4911,7 +5023,7 @@ export const saleOrdersData: SaleOrder[] = [
   {
     kind: "sale",
     id: "SO2024102502",
-    shop: "苏州分��司模板租赁店",
+    shop: "苏州分公司模板租赁店",
     status: "toShip",
     payTerm: "先款后货",
     reconcile: "已对账",
@@ -5338,28 +5450,6 @@ export const saleOrdersData: SaleOrder[] = [
         repliedAt: "2024-09-03 09:40",
         reply: "买方已确认对账",
       },
-      {
-        no: "DZ2024102807-02",
-        seq: 2,
-        amount: 243000,
-        cycle: "按月",
-        period: "2024-09 月度对账",
-        periodStart: "2024-09-01",
-        periodEnd: "2024-09-30",
-        lines: [
-          { code: G.formwork.code, quantity: 250 },
-          { code: G.support.code, quantity: 15 },
-          { code: G.scaffold.code, quantity: 1000 },
-        ],
-        contact: "王敏",
-        phone: "138 0011 2233",
-        settleDue: "2024-10-23",
-        note: "9 月到货部分",
-        state: "已确认",
-        createdAt: "2024-10-08 09:30",
-        repliedAt: "2024-10-09 11:15",
-        reply: "买方已确认对账",
-      },
     ],
     shop: "华东建设工程有限公司周转材料店",
     status: "toReconcile",
@@ -5375,8 +5465,8 @@ export const saleOrdersData: SaleOrder[] = [
     payMethod: "在线支付",
     invoice: "待开票",
     createdAt: "2024-08-05 08:30",
-    updatedAt: "2024-10-09 11:15",
-    statementAmount: 243000,
+    updatedAt: "2024-09-03 09:40",
+    statementAmount: 176200,
     timeline: [
       {
         at: "2024-08-05 08:30",
@@ -5392,17 +5482,6 @@ export const saleOrdersData: SaleOrder[] = [
       {
         at: "2024-09-03 09:40",
         label: "买/租方确认对账 ¥176,200.00",
-        by: "买/租方",
-      },
-      {
-        at: "2024-10-08 09:30",
-        label: "商家发送对账单 ¥243,000.00（第 2 期）",
-        by: "商家",
-        note: "9 月到货部分",
-      },
-      {
-        at: "2024-10-09 11:15",
-        label: "买/租方确认对账 ¥243,000.00",
         by: "买/租方",
       },
     ],
@@ -5466,27 +5545,6 @@ export const saleOrdersData: SaleOrder[] = [
         repliedAt: "2024-07-04 15:10",
         reply: "买方已确认对账",
       },
-      {
-        no: "DZ2024041509-02",
-        seq: 2,
-        amount: 640000,
-        cycle: "按季度",
-        period: "2024 年第 3 季度对账",
-        periodStart: "2024-07-01",
-        periodEnd: "2024-09-30",
-        lines: [
-          { code: G.hBeam.code, quantity: 120 },
-          { code: G.box.code, quantity: 8 },
-        ],
-        contact: "王敏",
-        phone: "138 0011 2233",
-        settleDue: "2024-10-23",
-        note: "三季度到货部分",
-        state: "已确认",
-        createdAt: "2024-10-08 10:00",
-        repliedAt: "2024-10-09 16:30",
-        reply: "买方已确认对账",
-      },
     ],
     shop: "华东建设工程有限公司周转材料店",
     status: "toReconcile",
@@ -5503,8 +5561,8 @@ export const saleOrdersData: SaleOrder[] = [
     invoice: "待开票",
     contractNo: "HT-2024-0415-09",
     createdAt: "2024-04-15 09:00",
-    updatedAt: "2024-10-09 16:30",
-    statementAmount: 640000,
+    updatedAt: "2024-07-04 15:10",
+    statementAmount: 594600,
     timeline: [
       {
         at: "2024-04-15 09:00",
@@ -5520,17 +5578,6 @@ export const saleOrdersData: SaleOrder[] = [
       {
         at: "2024-07-04 15:10",
         label: "买/租方确认对账 ¥594,600.00",
-        by: "买/租方",
-      },
-      {
-        at: "2024-10-08 10:00",
-        label: "商家发送对账单 ¥640,000.00（第 2 期 · 2024 Q3）",
-        by: "商家",
-        note: "三季度到货部分",
-      },
-      {
-        at: "2024-10-09 16:30",
-        label: "买/租方确认对账 ¥640,000.00",
         by: "买/租方",
       },
     ],
@@ -5566,28 +5613,6 @@ export const saleOrdersData: SaleOrder[] = [
         repliedAt: "2024-08-17 10:20",
         reply: "买方已确认对账",
       },
-      {
-        no: "DZ2024070110-02",
-        seq: 2,
-        amount: 148800,
-        cycle: "自定义",
-        period: "2024-08-16 ~ 2024-09-30",
-        periodStart: "2024-08-16",
-        periodEnd: "2024-09-30",
-        lines: [
-          { code: G.scaffold.code, quantity: 2500 },
-          { code: G.fence.code, quantity: 100 },
-          { code: G.formwork.code, quantity: 300 },
-        ],
-        contact: "王敏",
-        phone: "138 0011 2233",
-        settleDue: "2024-10-23",
-        note: "二期进场部分，围挡以现场验收数量为准",
-        state: "已确认",
-        createdAt: "2024-10-08 14:00",
-        repliedAt: "2024-10-10 09:05",
-        reply: "买方已确认对账，围挡数量与签收单一致",
-      },
     ],
     shop: "杭州分公司脚手架专营店",
     status: "toReconcile",
@@ -5603,8 +5628,8 @@ export const saleOrdersData: SaleOrder[] = [
     payMethod: "在线支付",
     invoice: "待开票",
     createdAt: "2024-07-01 08:40",
-    updatedAt: "2024-10-10 09:05",
-    statementAmount: 148800,
+    updatedAt: "2024-08-17 10:20",
+    statementAmount: 158900,
     timeline: [
       {
         at: "2024-07-01 08:40",
@@ -5620,17 +5645,6 @@ export const saleOrdersData: SaleOrder[] = [
       {
         at: "2024-08-17 10:20",
         label: "买/租方确认对账 ¥158,900.00",
-        by: "买/租方",
-      },
-      {
-        at: "2024-10-08 14:00",
-        label: "商家发送对账单 ¥148,800.00（第 2 期 · 08-16 ~ 09-30）",
-        by: "商家",
-        note: "二期进场部分",
-      },
-      {
-        at: "2024-10-10 09:05",
-        label: "买/租方确认对账 ¥148,800.00",
         by: "买/租方",
       },
     ],
