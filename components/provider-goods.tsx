@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/shop-form-fields";
+import { ListRow, listMinWidth } from "@/components/list-row";
 import {
   ActionLink,
   DescItem,
@@ -367,7 +368,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024090002",
-    feeModes: ["markup", "serviceFee"],
+    feeModes: ["markup"],
     markupLimit: 15,
     serviceFeeRate: 8,
     feeMode: "markup",
@@ -409,7 +410,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024100002",
-    feeModes: ["markup", "serviceFee"],
+    feeModes: ["markup"],
     markupLimit: 10,
     serviceFeeRate: 6,
     code: "G2024070006",
@@ -430,7 +431,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024100003",
-    feeModes: ["markup", "serviceFee"],
+    feeModes: ["serviceFee"],
     markupLimit: 10,
     serviceFeeRate: 6,
     code: "G2024070006",
@@ -539,7 +540,7 @@ const seed: EntrustedGoods[] = [
   },
   {
     id: "E2024070007",
-    feeModes: ["markup", "serviceFee"],
+    feeModes: ["markup"],
     markupLimit: 15,
     serviceFeeRate: 10,
     code: "G2024050301",
@@ -1026,13 +1027,8 @@ function AcceptDialog({
   onClose: () => void;
   onConfirm: (shopId: string, feeModes: EntrustFeeMode[]) => void;
 }) {
-  const [feeModes, setFeeModes] = useState<EntrustFeeMode[]>(() =>
-    goods.feeModes.length > 0 ? [goods.feeModes[0]] : ["markup"],
-  );
-  const toggleFeeMode = (m: EntrustFeeMode) =>
-    setFeeModes((cur) =>
-      cur.includes(m) ? cur.filter((x) => x !== m) : goods.feeModes.filter((x) => x === m || cur.includes(x)),
-    );
+  // 收益方式由商家在委托单中约定（单选），受理时直接带入，不再由服务商选择
+  const feeModes: EntrustFeeMode[] = goods.feeModes.length > 0 ? [goods.feeModes[0]] : ["markup"];
   const [shopId, setShopId] = useState(() => {
     const def = defaultProviderShop(shops);
     if (def && shopCanAccept(def, goods.type, goods.subCategory)) return def.id;
@@ -1054,11 +1050,7 @@ function AcceptDialog({
           <span className="mr-auto text-xs text-muted-foreground">
             {!shopId
               ? "请选择受理店铺"
-              : feeModes.length === 0
-                ? "请至少勾选一种收益方式"
-                : `受理后将在「${providerShopName(shopId)}」下上架，上架时可选 ${feeModes
-                    .map((m) => feeModeMeta[m].short)
-                    .join(" / ")}`}
+              : `受理后将在「${providerShopName(shopId)}」下按「${feeModeMeta[feeModes[0]].label}」方式上架`}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -1066,7 +1058,7 @@ function AcceptDialog({
           <Button
             size="sm"
             className={PRIMARY_BTN}
-            disabled={!shopId || feeModes.length === 0}
+            disabled={!shopId}
             onClick={() => onConfirm(shopId, feeModes)}
           >
             确认受理
@@ -1081,38 +1073,18 @@ function AcceptDialog({
       <DialogField label="受理店铺" required>
         <ShopPicker goods={goods} shops={shops} value={shopId} onChange={setShopId} />
       </DialogField>
-      <DialogField
-        label="收益方式"
-        required
-        hint={
-          goods.feeModes.length > 1
-            ? "委托方允许多种收益方式，可多选；上架时按上架单在已勾选方式中选择其一"
-            : "委托方仅允许该收益方式"
-        }
-      >
-        <div role="group" aria-label="收益方式" className="grid gap-2 sm:grid-cols-2">
-          {goods.feeModes.map((m) => {
-            const active = feeModes.includes(m);
+      <DialogField label="收益方式" hint="由委托方在委托单中约定，受理时带入，不可更改">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {feeModes.map((m) => {
             const { title, desc } = FEE_MODE_OPTION[m](goods);
             return (
-              <label
-                key={m}
-                className={cn(
-                  "flex cursor-pointer items-start gap-2.5 rounded border px-3 py-2 text-left transition-colors",
-                  active ? "border-[#1890ff] bg-[#1890ff]/5" : "border-border hover:border-[#1890ff]/50",
-                )}
-              >
-                <input
-                  type="checkbox"
-                  className="mt-1 accent-[#1890ff]"
-                  checked={active}
-                  onChange={() => toggleFeeMode(m)}
-                />
+              <div key={m} className="flex items-start gap-2.5 rounded border border-[#1890ff] bg-[#1890ff]/5 px-3 py-2 text-left">
+                <CheckCircle2 className="mt-1 size-4 shrink-0 text-[#1890ff]" aria-hidden />
                 <span className="flex flex-col gap-0.5">
-                  <span className={cn("text-sm font-medium", active && "text-[#1890ff]")}>{title}</span>
+                  <span className="text-sm font-medium text-[#1890ff]">{title}</span>
                   <span className="text-xs leading-4 text-muted-foreground">{desc}</span>
                 </span>
-              </label>
+              </div>
             );
           })}
         </div>
@@ -2039,7 +2011,8 @@ function Actions({
 }
 
 const columns =
-  "100px minmax(170px,1.4fr) minmax(110px,1fr) minmax(120px,1fr) 72px 92px 92px 90px 90px 88px 100px minmax(140px,1fr)";
+  "100px minmax(170px,1.4fr) minmax(110px,1fr) minmax(120px,1fr) 72px 92px 92px 90px 90px 88px 100px";
+const ACTION_WIDTH = "160px";
 const specSummaryColumns =
   "108px minmax(150px,1.2fr) 64px 130px 100px 100px 100px 110px";
 const listingColumns = (rent: boolean) =>
@@ -2901,11 +2874,8 @@ export function ProviderGoods({
             </div>
 
             <div className="overflow-x-auto">
-              <div className="min-w-[1360px]">
-                <div
-                  className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground"
-                  style={{ gridTemplateColumns: columns }}
-                >
+              <div style={{ minWidth: listMinWidth(columns, ACTION_WIDTH, "1360px") }}>
+                <ListRow template={columns} index="header" action="操作" actionWidth={ACTION_WIDTH} header>
                   <span>商品编码</span>
                   <span>商品名称</span>
                   <span>委托方</span>
@@ -2917,8 +2887,7 @@ export function ProviderGoods({
                   <span>上架数量</span>
                   <span>受理情况</span>
                   <span>运营状态</span>
-                  <span>操作</span>
-                </div>
+                </ListRow>
 
                 {visible.length === 0 && (
                   <p className="px-4 py-12 text-center text-sm text-muted-foreground">
@@ -2926,7 +2895,7 @@ export function ProviderGoods({
                   </p>
                 )}
 
-                {groups.map((grp) => {
+                {groups.map((grp, gi) => {
                   const items = grp.items;
                   const head = items[0];
                   const entrustedAt = items.map((g) => g.entrustedAt).sort()[0];
@@ -2939,10 +2908,17 @@ export function ProviderGoods({
                     ? acceptMeta.accepted
                     : acceptMeta.pending;
                   return (
-                    <div
+                    <ListRow
                       key={grp.key}
-                      className="grid items-center gap-3 border-b border-border px-4 py-3 text-sm hover:bg-muted/30"
-                      style={{ gridTemplateColumns: columns }}
+                      template={columns}
+                      index={gi + 1}
+                      actionWidth={ACTION_WIDTH}
+                      action={
+                        <Actions
+                          items={items}
+                          onAction={(action) => handleAction(head, action)}
+                        />
+                      }
                     >
                         <GroupCode codes={items.map((g) => g.code)} />
                         <GroupName name={grp.name} size={items.length} />
@@ -3003,11 +2979,7 @@ export function ProviderGoods({
                             meta={statusMeta}
                           />
                         </span>
-                        <Actions
-                          items={items}
-                          onAction={(action) => handleAction(head, action)}
-                        />
-                    </div>
+                    </ListRow>
                   );
                 })}
               </div>

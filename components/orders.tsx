@@ -1191,7 +1191,7 @@ function RentOrders({
     {
       key: "actions",
       label: "操作",
-      width: "minmax(150px,1fr)",
+      width: "200px",
       render: (o) => (
         <ActionCell
           actions={rentActions(o, role)}
@@ -2393,7 +2393,7 @@ function SaleOrders({
     {
       key: "actions",
       label: "操作",
-      width: "minmax(220px,1.4fr)",
+      width: "240px",
       render: (o) => (
         <ActionCell
           actions={saleActions(o, role)}

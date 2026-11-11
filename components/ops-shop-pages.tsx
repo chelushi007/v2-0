@@ -294,7 +294,6 @@ export function ShopProfile({
             <dl className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               <ProfileItem label="店铺名称" value={s.name} />
               <ProfileItem label="所属单位" value={s.unit} />
-              <ProfileItem label="营业时间" value={s.businessHours ?? '工作日 09:00 – 18:00'} />
               <ProfileItem
                 label="店铺 Logo"
                 value={s.hasLogo ? <span className="text-emerald-700">已上传（1:1）</span> : <span className="text-amber-600">未上传</span>}
@@ -435,7 +434,8 @@ export function OpsShopAudit() {
   const columns: Column<ShopAudit>[] = [
     { key: 'id', label: '审核单号', width: '150px', render: (a) => <IdCell id={a.id} /> },
     { key: 'type', label: '审核类型', width: '110px', render: (a) => <span className="text-xs">{a.type}</span> },
-    { key: 'shop', label: '店铺', width: 'minmax(200px,1.5fr)', render: (a) => <span className="flex min-w-0 flex-col"><span className="truncate text-sm" title={a.shopName}>{a.shopName}</span><span className="font-mono text-[11px] text-muted-foreground">{a.shopId}</span></span> },
+    { key: 'shopId', label: '店铺编号', width: '130px', render: (a) => <IdCell id={a.shopId} /> },
+    { key: 'shop', label: '店铺名称', width: 'minmax(180px,1.4fr)', render: (a) => <span className="truncate text-sm" title={a.shopName}>{a.shopName}</span> },
     { key: 'owner', label: '申请主体', width: 'minmax(170px,1.3fr)', render: (a) => <span className="truncate text-xs" title={a.owner}>{a.owner}</span> },
     { key: 'ownerType', label: '主体类型', width: '90px', render: (a) => ownerTypeTag(a.ownerType) },
     { key: 'contact', label: '联系人', width: '150px', render: (a) => <span className="text-xs">{a.contact} {a.phone}</span> },

@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, Clock, Download, Lock, Paperclip, Plus, Searc
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
+import { ListRow, listMinWidth } from '@/components/list-row'
 import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, ShopDepositSummary, type ShopDeposit } from '@/components/shop-deposit-page'
 import {
   CategoryPicker,
@@ -65,7 +66,6 @@ type Shop = {
   region: Region
   detailAddress: string
   intro: string
-  businessHours: string
   hasLogo: boolean
   createdAt: string
   updatedAt: string
@@ -116,7 +116,6 @@ const shops: Shop[] = [
       '<figure class="rt-figure"><img src="/images/shop-steel-depot.png" alt="钢支撑堆场" /><figcaption>钢支撑标准节堆场，支持 9m / 12m 标准节与 6m 调节节组合</figcaption></figure>',
       '<p>服务保障：自有车队 50km 内次日达，租赁物归还按损耗标准结算，支持自提与第三方质检。</p>',
     ].join(''),
-    businessHours: '周一至周六 09:00 - 18:00',
     hasLogo: true,
     createdAt: '2024-02-26 15:02',
     updatedAt: '2024-09-18 09:41',
@@ -136,7 +135,6 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '松江区' },
     detailAddress: '沪松公路 2000 号',
     intro: '盘扣脚手架、钢支撑、拼装式围挡等短租与长租。',
-    businessHours: '全年无休 08:00 - 20:00',
     hasLogo: true,
     createdAt: '2024-04-10 11:30',
     updatedAt: '2024-10-02 16:12',
@@ -156,7 +154,6 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '青浦区' },
     detailAddress: '崧泽大道 6088 号',
     intro: '装配式围挡、临时用房、集装箱房等临建物资的租赁与销售。',
-    businessHours: '周一至周六 08:30 - 18:00',
     hasLogo: true,
     createdAt: '2024-11-02 10:18',
     updatedAt: '2024-11-05 15:30',
@@ -182,7 +179,6 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '徐汇区' },
     detailAddress: '漕河泾开发区 88 号',
     intro: '临电电缆、配电箱等周转物资租赁与二手销售。',
-    businessHours: '周一至周五 09:30 - 18:30',
     hasLogo: false,
     createdAt: '2024-06-20 09:12',
     updatedAt: '2024-06-20 09:12',
@@ -200,7 +196,6 @@ const shops: Shop[] = [
     region: { province: '江苏省', city: '苏州市', district: '工业园区' },
     detailAddress: '星湖街 328 号',
     intro: '施工轨道、钢型材等循环物资租赁。',
-    businessHours: '周一至周日 08:30 - 21:00',
     hasLogo: true,
     createdAt: '2023-08-05 10:00',
     updatedAt: '2024-07-30 18:20',
@@ -220,7 +215,6 @@ const shops: Shop[] = [
     region: { province: '浙江省', city: '杭州市', district: '滨江区' },
     detailAddress: '江南大道 588 号',
     intro: '活动板房、集装箱房及配套建筑物资租售。',
-    businessHours: '周一至周日 09:00 - 19:00',
     hasLogo: false,
     createdAt: '2024-10-08 13:45',
     updatedAt: '2024-10-08 13:45',
@@ -238,7 +232,6 @@ const shops: Shop[] = [
     region: { province: '浙江省', city: '嘉兴市', district: '南湖区' },
     detailAddress: '中环南路 1500 号',
     intro: '项目周边模板、支护物资就近周转租赁。',
-    businessHours: '周一至周六 09:00 - 17:30',
     hasLogo: true,
     createdAt: '2022-12-28 09:00',
     updatedAt: '2024-05-16 14:08',
@@ -256,7 +249,6 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '闵行区' },
     detailAddress: '莘庄工业区春光路 99 号',
     intro: '活动板房、围挡、临时用房等临建设施租赁。',
-    businessHours: '周一至周日 08:30 - 18:00',
     hasLogo: true,
     createdAt: '2024-05-10 16:40',
     updatedAt: '2024-10-28 15:30',
@@ -282,7 +274,6 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '宝山区' },
     detailAddress: '蕰川路 1888 号',
     intro: '工字钢、槽钢、钢轨等型材销售与租赁。',
-    businessHours: '周一至周六 08:30 - 17:30',
     hasLogo: false,
     createdAt: '2024-11-01 10:05',
     updatedAt: '2024-11-01 10:05',
@@ -301,7 +292,6 @@ const shops: Shop[] = [
     region: { province: '上海市', city: '上海市', district: '松江区' },
     detailAddress: '',
     intro: '',
-    businessHours: '',
     hasLogo: false,
     createdAt: '2024-11-06 14:20',
     updatedAt: '2024-11-06 14:20',
@@ -647,7 +637,8 @@ function ConfirmDeleteDialog({ shop, onCancel, onConfirm }: { shop: Shop; onCanc
   )
 }
 
-const columns = '125px minmax(160px,1.4fr) minmax(150px,1fr) 80px 135px 60px 115px minmax(170px,1fr)'
+const columns = '125px minmax(160px,1.4fr) minmax(150px,1fr) 80px 135px 60px 115px'
+const ACTION_WIDTH = '190px'
 
 function OrgCell({ shop }: { shop: Shop }) {
   const label = unitLabel(shop.unit)
@@ -756,11 +747,8 @@ function ShopList({
           </span>
         </div>
         <div className="overflow-x-auto">
-          <div className="min-w-[1040px]">
-            <div
-              className="grid items-center gap-3 border-b border-border bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground"
-              style={{ gridTemplateColumns: columns }}
-            >
+          <div style={{ minWidth: listMinWidth(columns, ACTION_WIDTH, '1040px') }}>
+            <ListRow template={columns} index="header" action="操作" actionWidth={ACTION_WIDTH} header>
               <span>店铺编号</span>
               <span>店铺名称</span>
               <span>所属单位</span>
@@ -768,16 +756,27 @@ function ShopList({
               <span>开通时间</span>
               <span>联系人</span>
               <span>联系人电话</span>
-              <span>操作</span>
-            </div>
+            </ListRow>
             {visible.length === 0 && (
               <p className="px-4 py-12 text-center text-sm text-muted-foreground">没有符合筛选条件的店铺</p>
             )}
-            {visible.map((shop) => (
-              <div
+            {visible.map((shop, i) => (
+              <ListRow
                 key={shop.id}
-                className="grid items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-0 hover:bg-muted/30"
-                style={{ gridTemplateColumns: columns }}
+                template={columns}
+                index={i + 1}
+                actionWidth={ACTION_WIDTH}
+                action={
+                  <RowActions
+                    shop={shop}
+                    onDetail={() => onDetail(shop)}
+                    onEdit={() => onEdit(shop)}
+                    onClose={() => onClose(shop)}
+                    onSubmit={() => onSubmit(shop)}
+                    onDeposit={() => onDeposit(shop)}
+                    onDelete={() => onDelete(shop)}
+                  />
+                }
               >
                 <span className="font-mono text-xs text-muted-foreground">{shop.id}</span>
                 <button
@@ -792,16 +791,7 @@ function ShopList({
                 <span className="text-xs tabular-nums text-muted-foreground">{shop.openedAt ?? '—'}</span>
                 <span>{shop.contact}</span>
                 <span className="tabular-nums">{shop.phone}</span>
-                <RowActions
-                  shop={shop}
-                  onDetail={() => onDetail(shop)}
-                  onEdit={() => onEdit(shop)}
-                  onClose={() => onClose(shop)}
-                  onSubmit={() => onSubmit(shop)}
-                  onDeposit={() => onDeposit(shop)}
-                  onDelete={() => onDelete(shop)}
-                />
-              </div>
+              </ListRow>
             ))}
           </div>
         </div>
@@ -929,7 +919,6 @@ function ShopForm({
 }) {
   const isEdit = Boolean(shop)
   const [name, setName] = useState(shop?.name ?? '')
-  const [businessHours, setBusinessHours] = useState(shop?.businessHours ?? '')
   const [intro, setIntro] = useState(shop?.intro ?? '')
   const [contact, setContact] = useState(shop?.contact ?? '')
   const [phone, setPhone] = useState(shop?.phone ?? '')
@@ -956,9 +945,6 @@ function ShopForm({
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="店铺名称" required>
             <Input placeholder="请输入店铺名称，不超过 30 个字" value={name} onChange={setName} maxLength={30} />
-          </Field>
-          <Field label="营业时间">
-            <Input placeholder="例如：周一至周五 09:00 - 18:00" value={businessHours} onChange={setBusinessHours} />
           </Field>
           <Field label="主营类目" required span hint={`最多选择 ${MAX_CATEGORIES} 个类目，首个类目将作为店铺主类目展示`}>
             <CategoryPicker value={categories} onChange={setCategories} />
@@ -1268,7 +1254,6 @@ function ShopDetail({
                 label="所属单位"
                 value={`${unitLabel(shop.unit)}（${unitLevelName(shop.unit)}${shop.orgLevel === 'self' ? '，本级' : '，下级'}）`}
               />
-              <DescItem label="营业时间" value={shop.businessHours} />
               <DescItem
                 label="店铺 Logo"
                 value={shop.hasLogo ? <span className="text-emerald-700">已上传（1:1）</span> : <span className="text-amber-600">未上传</span>}

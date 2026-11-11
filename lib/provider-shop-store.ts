@@ -46,7 +46,6 @@ export type ProviderShop = {
   region: Region
   detailAddress: string
   intro: string
-  businessHours: string
   hasLogo: boolean
   createdAt: string
   updatedAt: string
@@ -71,7 +70,6 @@ const seed: ProviderShop[] = [
     region: { province: '上海市', city: '上海市', district: '松江区' },
     detailAddress: '松江工业区民益路 201 号',
     intro: '承接商家钢支撑、模板、脚手架等周转材料的代售代租服务，自有仓储 12,000 m²。',
-    businessHours: '周一至周六 08:30 - 18:00',
     hasLogo: true,
     createdAt: '2024-03-10 09:00',
     updatedAt: '2024-10-20 16:30',
@@ -90,7 +88,6 @@ const seed: ProviderShop[] = [
     region: { province: '江苏省', city: '苏州市', district: '吴中区' },
     detailAddress: '木渎镇金枫路 1188 号',
     intro: '苏南区域就近代租仓，支持项目周边 48 小时送达。',
-    businessHours: '周一至周日 08:00 - 18:00',
     hasLogo: true,
     createdAt: '2024-06-01 11:30',
     updatedAt: '2024-09-12 10:05',
@@ -109,7 +106,6 @@ const seed: ProviderShop[] = [
     region: { province: '浙江省', city: '杭州市', district: '余杭区' },
     detailAddress: '仓前街道良睦路 1399 号',
     intro: '面向浙江区域的模板、方木、脚手架代售代租店。',
-    businessHours: '周一至周六 09:00 - 17:30',
     hasLogo: false,
     createdAt: '2024-10-26 11:00',
     updatedAt: '2024-10-26 11:00',
@@ -130,7 +126,6 @@ const seed: ProviderShop[] = [
     region: { province: '上海市', city: '上海市', district: '嘉定区' },
     detailAddress: '安亭镇墨玉路 28 号',
     intro: '活动板房、围挡代租业务已并入上海总店。',
-    businessHours: '周一至周六 08:30 - 17:30',
     hasLogo: true,
     createdAt: '2024-01-12 10:00',
     updatedAt: '2024-08-30 17:00',

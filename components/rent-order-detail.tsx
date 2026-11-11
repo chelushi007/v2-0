@@ -14,6 +14,7 @@ import { BargainPanel, canBargain, openBargainCount } from "@/components/order-b
 import { OrderReadOnlyProvider } from "@/components/order-read-only";
 import { AttachmentGallery, VoucherPreview } from "@/components/payment-voucher";
 import { RentPageBar, rentTermLabel } from "@/components/rent-pages";
+import { SellerSettleDetail, StatementRecordsTable, buildStatementRecords, type StatementRecord } from "@/components/order-statement-records";
 import {
   ActionButtons,
   DetailTable,
@@ -391,9 +392,6 @@ function ContractTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
 
 /* ---------- 对账单 ---------- */
 
-const statementTone = (s: Statement["state"]): StateTone =>
-  s === "已确认" ? "good" : s === "有异议" ? "bad" : "warn";
-
 function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
   const paid = o.payments?.find((p) => p.statementNo === s.no);
   return (
@@ -432,26 +430,32 @@ function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
   );
 }
 
-function StatementTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
+function StatementTab({ o, role, actionDefs, onAction }: { o: RentOrder; role: OrderRole } & Acts) {
   const list = o.statements ?? [];
   const latest = list[list.length - 1];
   const headActs = pickActions(actionDefs, TAB_ACTIONS.对账);
   const rowActs = pickActions(actionDefs, TAB_ACTIONS.对账行);
-  const confirmed = list.filter((s) => s.state === "已确认").length;
+  const sellerActs = pickActions(actionDefs, ["sellerConfirm", "sellerPay"]);
+  const buyerHeadActs = headActs.filter((a) => a.id !== "sellerConfirm" && a.id !== "sellerPay");
   const reconciled = o.reconcile === "已对账" || o.reconcile === "免对账";
-  const [openNo, setOpenNo] = useState<string | null>(null);
-  const opened = openNo ? list.find((s) => s.no === openNo) : undefined;
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const records = buildStatementRecords(o, role);
+  const opened = openKey ? records.find((r) => r.key === openKey) : undefined;
+  const rowActionsOf = (r: StatementRecord) => {
+    const acts = r.kind === "buyer" ? rowActs : sellerActs;
+    return acts.length ? (
+      <ActionButtons size="xs" actions={acts} onAction={onAction} />
+    ) : (
+      <span className="text-xs text-muted-foreground">—</span>
+    );
+  };
   if (opened) {
     return (
       <div className="flex flex-col gap-4">
-        <DocPageBar
-          title={`对账单 · 第 ${opened.seq} 期`}
-          subtitle={<Mono>{opened.no}</Mono>}
-          onBack={() => setOpenNo(null)}
-        >
-          {opened.no === latest?.no && <ActionButtons actions={rowActs} onAction={onAction} />}
+        <DocPageBar title={`对账单 · ${opened.title}`} subtitle={<Mono>{opened.no}</Mono>} onBack={() => setOpenKey(null)}>
+          <ActionButtons actions={opened.kind === "buyer" ? rowActs : sellerActs} onAction={onAction} />
         </DocPageBar>
-        <StatementDetail o={o} s={opened} />
+        {opened.kind === "buyer" && latest ? <StatementDetail o={o} s={latest} /> : <SellerSettleDetail o={o} />}
       </div>
     );
   }
@@ -462,18 +466,13 @@ function StatementTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
         summary={
           <>
             <StateTag tone={reconciled ? "good" : o.reconcile ? "warn" : "muted"}>{o.reconcile ?? "未开始"}</StateTag>
-            <span>对账周期 {o.statementCycle ?? "一次性"}</span>
-            {list.length > 0 && (
-              <span>
-                共 {list.length} 期 · {confirmed} 期已确认
-              </span>
-            )}
+            {records.length > 0 && <span>共 {records.length} 条对账记录</span>}
           </>
         }
       >
-        <ActionButtons actions={headActs} onAction={onAction} />
+        <ActionButtons actions={buyerHeadActs} onAction={onAction} />
       </TabHeader>
-      {list.length === 0 ? (
+      {records.length === 0 ? (
         <EmptyState
           text={
             o.reconcile === "免对账"
@@ -484,69 +483,7 @@ function StatementTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
           }
         />
       ) : (
-        <DetailTable<Statement>
-          rows={[...list].reverse()}
-          rowKey={(s) => s.no}
-          onDetail={(s) => setOpenNo(s.no)}
-          columns={[
-            {
-              key: "no",
-              label: "期次 / 对账单号",
-              render: (s) => (
-                <span className="flex flex-col">
-                  <span className="font-medium">第 {s.seq} 期</span>
-                  <Mono className="text-muted-foreground">{s.no}</Mono>
-                </span>
-              ),
-            },
-            {
-              key: "period",
-              label: "对账周期",
-              render: (s) => (
-                <span className="flex flex-col text-xs">
-                  <span>{s.period ?? "—"}</span>
-                  {s.cycle && <span className="text-muted-foreground">{s.cycle}</span>}
-                </span>
-              ),
-            },
-            {
-              key: "amount",
-              label: "对账金额",
-              align: "right",
-              render: (s) => <span className="font-medium tabular-nums">{fmtMoney(s.amount)}</span>,
-            },
-            { key: "due", label: "付款期限", render: (s) => <span className="text-xs">{s.settleDue ?? "—"}</span> },
-            {
-              key: "created",
-              label: "发起时间",
-              render: (s) => <span className="text-xs text-muted-foreground">{s.createdAt}</span>,
-            },
-            {
-              key: "pay",
-              label: "付款状态",
-              render: (s) => {
-                const p = o.payments?.find((x) => x.statementNo === s.no);
-                return p ? (
-                  <StateTag tone={p.state === "已到账" ? "good" : "warn"}>{p.state}</StateTag>
-                ) : (
-                  <span className="text-xs text-muted-foreground">未付款</span>
-                );
-              },
-            },
-            { key: "state", label: "状态", render: (s) => <StateTag tone={statementTone(s.state)}>{s.state}</StateTag> },
-            {
-              key: "ops",
-              label: "操作",
-              align: "right",
-              render: (s) =>
-                s.no === latest?.no && rowActs.length ? (
-                  <ActionButtons size="xs" actions={rowActs} onAction={onAction} />
-                ) : (
-                  <span className="text-xs text-muted-foreground">—</span>
-                ),
-            },
-          ]}
-        />
+        <StatementRecordsTable rows={records} onDetail={(r) => setOpenKey(r.key)} actions={rowActionsOf} />
       )}
     </div>
   );
@@ -1367,7 +1304,7 @@ export function RentDetailPage({
             {tab === "租赁信息" && <GoodsTab o={o} role={role} />}
             {tab === "议价记录" && <BargainTab o={o} role={role} onChange={onChange} />}
             {tab === "租赁合同" && <ContractTab o={o} {...acts} />}
-            {tab === "对账单" && <StatementTab o={o} {...acts} />}
+            {tab === "对账单" && <StatementTab o={o} role={role} {...acts} />}
             {tab === "发货单" && <ShipmentTab o={o} role={role} {...acts} />}
             {tab === "支付/发票" && <PaymentInvoiceTab o={o} {...acts} />}
             {tab === "售后管理" && (

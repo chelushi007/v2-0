@@ -17,7 +17,7 @@ export const feeModeMeta: Record<EntrustFeeMode, { label: string; short: string;
 
 /** 委托单上与服务商收益方式相关的约定 */
 export type EntrustFeeTerms = {
-  /** 商家允许服务商采用的收益方式（至少一种） */
+  /** 商家约定的服务商收益方式（单选，数组形式兼容历史数据） */
   feeModes: EntrustFeeMode[];
   /** 允许加价时的加价幅度上限（%），服务商上架加价不得超过该比例 */
   markupLimit?: number;
@@ -141,7 +141,7 @@ const seedRecords: EntrustRecord[] = [
     unit: "块",
     provider: "中建租赁服务（上海）有限公司",
     types: ["sale", "rent"],
-    feeModes: ["markup", "serviceFee"],
+    feeModes: ["serviceFee"],
     markupLimit: 15,
     serviceFeeRate: 8,
     depositRatio: 60,
@@ -210,7 +210,7 @@ const seedRecords: EntrustRecord[] = [
     unit: "㎡",
     provider: "中建租赁服务（上海）有限公司",
     types: ["sale", "rent"],
-    feeModes: ["markup", "serviceFee"],
+    feeModes: ["markup"],
     markupLimit: 15,
     serviceFeeRate: 8,
     depositRatio: 30,
