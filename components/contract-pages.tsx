@@ -24,7 +24,8 @@ import {
   type Column,
   type Kpi,
 } from "@/components/orders-shared";
-import { TODAY, actorOf, fmtMoney, type OrderRole } from "@/lib/orders-data";
+import { TODAY, actorOf, fmtMoney, rentDays, type OrderRole } from "@/lib/orders-data";
+import { DocLinesTable, goodsSummary, linesOfOrder } from "@/components/order-goods-table";
 import type { AnyOrder } from "@/lib/settle-data";
 import {
   contractActions,
@@ -282,22 +283,29 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
     { key: "orderKind", label: "订单类型", width: "92px", render: (c) => <OrderKindTag order={c.order} /> },
     {
       key: "order",
-      label: "关联订单 / 标的",
-      width: "minmax(170px,1.4fr)",
+      label: "关联订单",
+      width: "132px",
+      render: (c) => <span className="font-mono text-xs">{c.order.id}</span>,
+    },
+    {
+      key: "goods",
+      label: "标的",
+      width: "minmax(130px,1fr)",
       render: (c) => (
-        <span className="flex min-w-0 flex-col">
-          <span className="font-mono text-xs">{c.order.id}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {c.order.goods.name} · {c.order.quantity.toLocaleString()} {c.order.goods.unit}
-          </span>
-        </span>
+        <span className="text-xs text-muted-foreground">{goodsSummary(linesOfOrder(c.order))}</span>
       ),
     },
     {
       key: "party",
       label: ROLE_PARTY_LABEL[role],
       width: "minmax(150px,1.2fr)",
-      render: (c) => <PartyCell name={c.party} sub={c.order.payTerm} subTone="muted" />,
+      render: (c) => <PartyCell name={c.party} />,
+    },
+    {
+      key: "payTerm",
+      label: "履约方式",
+      width: "84px",
+      render: (c) => <span className="text-xs">{c.order.payTerm}</span>,
     },
     {
       key: "amount",
@@ -444,14 +452,14 @@ function ContractPageBar({ title, contract: c, onBack, extra }: { title: string;
 
 function clauseSummary(c: Contract): [string, string][] {
   const o = c.order;
-  const goods = `${o.goods.name} · ${o.quantity.toLocaleString()} ${o.goods.unit}`;
+  const goods = `${goodsSummary(linesOfOrder(o))}，明细见「合同标的」`;
   if (c.kind === "租赁合同" && c.term) {
     const r = o.kind === "rent" ? o : undefined;
     return [
       ["租赁标的", goods],
       ["租期", `${c.term.start} 至 ${c.term.end}，共 ${c.term.days} 天；到期前 7 日内承租方可申请续租`],
-      ["租金", `${fmtMoney(o.unitPrice)} / ${o.goods.unit} / 天，按实际租用天数结算，随对账单按期支付`],
-      ["押金", `${fmtMoney(r?.deposit ?? 0)} / ${o.goods.unit}，合计 ${fmtMoney(c.depositTotal ?? 0)}；归还验收合格后 3 个工作日内退还，损耗按验收单扣除`],
+      ["租金", "按各规格约定日租金 × 数量 × 实际租用天数结算，随对账单按期支付"],
+      ["押金", `按各规格约定押金单价 × 数量收取，合计 ${fmtMoney(c.depositTotal ?? 0)}；归还验收合格后 3 个工作日内退还，损耗按验收单扣除`],
       ["付款条件", `${o.payTerm}；进出场运费 ${fmtMoney(r?.freight ?? 0)} 由承租方承担，随首期对账单收取`],
       ["交付与归还", `出租方按约定日期送达 ${r?.address ?? "约定地点"}；归还时由出租方验收并出具验收单`],
       ["违约责任", "逾期归还按日租金 1.5 倍计收；逾期付款按应付金额 0.05%/日计收违约金"],
@@ -459,7 +467,7 @@ function clauseSummary(c: Contract): [string, string][] {
   }
   return [
     ["买卖标的", goods],
-    ["成交单价 / 总价", `${fmtMoney(o.unitPrice)} / ${o.goods.unit}，合计 ${fmtMoney(c.amount)}`],
+    ["成交总价", `按各规格约定单价 × 数量计算，合计 ${fmtMoney(c.amount)}`],
     ["付款条件", `${o.payTerm}；${o.payTerm === "先款后货" ? "货款到账后 3 个工作日内发货" : "签收并确认对账后 7 日内付款"}`],
     ["交付方式", "出卖方负责送达买方指定地点，买方签收并在 48 小时内提出质量异议"],
     ["质量标准", "符合国家及行业标准，与门户商品页描述一致；周转材料按约定成色交付"],
@@ -491,8 +499,11 @@ function ContractInfoCard({ contract: c }: { contract: Contract }) {
           ["合同金额", <span key="a" className="font-medium tabular-nums">{fmtMoney(c.amount)}</span>],
           ["押金", c.depositTotal ? fmtMoney(c.depositTotal) : "—"],
           ["付款条件", o.payTerm],
-          ["租期", c.term ? `${c.term.start} ~ ${c.term.end}（${c.term.days} 天）` : "—"],
+          ["租期起始", c.term ? c.term.start : "—"],
+          ["租期截止", c.term ? c.term.end : "—"],
+          ["租期天数", c.term ? `${c.term.days} 天` : "—"],
           ["关联订单", <span key="o" className="font-mono text-xs">{o.id}</span>],
+          ["标的", goodsSummary(linesOfOrder(o))],
           ["发起时间", c.createdAt],
         ]}
       />
@@ -626,6 +637,14 @@ function ContractDetailPage({
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="flex flex-col gap-4 xl:col-span-2">
           <ContractInfoCard contract={c} />
+          <Card title="合同标的" extra={<span className="text-xs text-muted-foreground">{goodsSummary(linesOfOrder(c.order))}</span>}>
+            <DocLinesTable
+              rows={linesOfOrder(c.order).map((line) => ({ line }))}
+              qtyLabel="数量"
+              priceLabel={c.order.kind === "rent" ? `日租金 × ${c.term?.days ?? rentDays(c.order)} 天` : "单价"}
+              factor={c.order.kind === "rent" ? (c.term?.days ?? rentDays(c.order)) : 1}
+            />
+          </Card>
           <Card title="主要条款摘要" extra={<span className="text-xs text-muted-foreground">以合同正文为准</span>}>
             <dl className="flex flex-col divide-y divide-border">
               {clauseSummary(c).map(([k, v]) => (

@@ -9,7 +9,9 @@ import { nowStamp, withEvent } from "@/components/orders-shared";
 import { useOrderReadOnly } from "@/components/order-read-only";
 import {
   actorOf,
+  fmtMoney,
   orderLines,
+  rentDays,
   rentOrderLines,
   type Bargain,
   type OrderLine,
@@ -96,8 +98,8 @@ function applyPrice(o: AnyOrder, code: string, target: Target, price: number): A
   const lines = linesOf(o).map((l) =>
     l.code === code
       ? target === "押金"
-        ? { ...l, deposit: price }
-        : { ...l, unitPrice: price }
+        ? { ...l, listDeposit: l.listDeposit ?? l.deposit, deposit: price }
+        : { ...l, listPrice: l.listPrice ?? l.unitPrice, unitPrice: price }
       : l,
   );
   const first = lines[0];
@@ -432,6 +434,8 @@ export function BargainPanel({
         })}
       </div>
 
+      {(o.bargains ?? []).length > 0 && <BargainSummary order={o} />}
+
       <BargainHistory
         list={o.bargains ?? []}
         listPrice={lines[0]?.unitPrice ?? o.unitPrice}
@@ -443,5 +447,98 @@ export function BargainPanel({
         emptyText={allowed && isBuyer ? "尚无议价记录，可在上方对任一规格出价" : "尚无议价记录"}
       />
     </div>
+  );
+}
+
+/** 议价前后金额汇总：按规格（及租金 / 押金）对比下单价与成交价，并给出合计差额 */
+function BargainSummary({ order: o }: { order: AnyOrder }) {
+  const isRent = o.kind === "rent";
+  const lines = linesOf(o);
+  const first = lines[0]?.code ?? "";
+  const days = isRent ? rentDays(o) : 1;
+  const targets: Target[] = isRent ? ["单价", "押金"] : ["单价"];
+  const rows = lines.flatMap((l) =>
+    targets.map((t) => {
+      const list = lineBargains(o, l.code, t, first);
+      const accepted = list.some((b) => b.action === "接受");
+      const after = t === "押金" ? (l.deposit ?? (o.kind === "rent" ? o.deposit : 0)) : l.unitPrice;
+      // 议价前价格：接受议价时记录的下单价；历史数据无记录时回退到上架市场参考价
+      const before =
+        t === "押金"
+          ? (l.listDeposit ?? after)
+          : (l.listPrice ?? (accepted ? (isRent ? l.marketRent : l.marketPrice) ?? after : after));
+      const factor = t === "押金" ? 1 : days;
+      return {
+        key: `${l.code}-${t}`,
+        l,
+        t,
+        bargained: list.length > 0,
+        before,
+        after,
+        beforeAmount: before * l.quantity * factor,
+        afterAmount: after * l.quantity * factor,
+      };
+    }),
+  );
+  const sum = (k: "beforeAmount" | "afterAmount") => rows.reduce((s, r) => s + r[k], 0);
+  const diff = sum("afterAmount") - sum("beforeAmount");
+  const diffCls = (d: number) => (d < 0 ? "text-emerald-700" : d > 0 ? "text-red-600" : "text-muted-foreground");
+  const fmtDiff = (d: number) => (d === 0 ? "—" : `${d > 0 ? "+" : "−"}${fmtMoney(Math.abs(d))}`);
+  const th = "px-3 py-2 font-medium whitespace-nowrap";
+  return (
+    <section className="flex flex-col gap-2">
+      <h4 className="text-sm font-medium">议价前后金额对比</h4>
+      <div className="overflow-x-auto rounded border border-border">
+        <table className="w-full min-w-[720px] text-xs">
+          <thead className="bg-muted/40 text-muted-foreground">
+            <tr>
+              <th scope="col" className={cn(th, "text-left")}>商品</th>
+              <th scope="col" className={cn(th, "text-left")}>规格</th>
+              {isRent && <th scope="col" className={cn(th, "text-left")}>对象</th>}
+              <th scope="col" className={cn(th, "text-right")}>数量</th>
+              <th scope="col" className={cn(th, "text-right")}>议价前单价</th>
+              <th scope="col" className={cn(th, "text-right")}>议价后单价</th>
+              <th scope="col" className={cn(th, "text-right")}>议价前金额</th>
+              <th scope="col" className={cn(th, "text-right")}>议价后金额</th>
+              <th scope="col" className={cn(th, "text-right")}>差额</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const d = r.afterAmount - r.beforeAmount;
+              return (
+                <tr key={r.key} className={cn("border-t border-border tabular-nums", !r.bargained && "text-muted-foreground")}>
+                  <td className="px-3 py-2">{r.l.name}</td>
+                  <td className="px-3 py-2 font-medium">{r.l.spec}</td>
+                  {isRent && <td className="px-3 py-2">{r.t === "押金" ? "押金" : "租金"}</td>}
+                  <td className="px-3 py-2 text-right">
+                    {r.l.quantity.toLocaleString()} {r.l.unit}
+                    {r.t === "单价" && isRent ? ` × ${days} 天` : ""}
+                  </td>
+                  <td className="px-3 py-2 text-right">¥ {fmtNum(r.before)}</td>
+                  <td className="px-3 py-2 text-right font-medium">¥ {fmtNum(r.after)}</td>
+                  <td className="px-3 py-2 text-right">{fmtMoney(r.beforeAmount)}</td>
+                  <td className="px-3 py-2 text-right font-medium">{fmtMoney(r.afterAmount)}</td>
+                  <td className={cn("px-3 py-2 text-right", diffCls(d))}>{fmtDiff(d)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-border bg-muted/20 font-medium tabular-nums">
+              <td className="px-3 py-2" colSpan={isRent ? 6 : 5}>
+                合计{isRent ? "（租金 + 押金）" : ""}
+              </td>
+              <td className="px-3 py-2 text-right">{fmtMoney(sum("beforeAmount"))}</td>
+              <td className="px-3 py-2 text-right">{fmtMoney(sum("afterAmount"))}</td>
+              <td className={cn("px-3 py-2 text-right", diffCls(diff))}>{fmtDiff(diff)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        议价前按下单时成交价计算；未议价的规格前后一致。差额为负表示议价后金额降低。
+      </p>
+    </section>
   );
 }

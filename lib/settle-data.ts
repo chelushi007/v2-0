@@ -132,6 +132,10 @@ export type Bill = {
   createdAt: string;
   updatedAt: string;
   note?: string;
+  /** 结算所依据的对账单号（货款 / 租金对账为对账单本身；代理结算为对应的买方对账单；押金无） */
+  statementNo?: string;
+  /** 对账单中本期各规格数量（用于结算单商品信息） */
+  statementLines?: { code: string; quantity: number }[];
   order: AnyOrder;
 };
 
@@ -269,6 +273,8 @@ function rawBillsFor(role: OrderRole): Bill[] {
           createdAt: s.createdAt,
           updatedAt: s.repliedAt ?? s.createdAt,
           note: s.note,
+          statementNo: s.no,
+          statementLines: s.lines,
           order: o,
         });
       }
@@ -338,6 +344,8 @@ function rawBillsFor(role: OrderRole): Bill[] {
         paid: settled ? ss.payable : 0,
         payer: o.provider,
         payee: o.seller,
+        // 代理结算依据买方已确认的最新对账单
+        statementNo: [...(o.statements ?? [])].reverse().find((x) => x.state === "已确认")?.no,
         payments: settled
           ? [
               {

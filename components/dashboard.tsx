@@ -123,7 +123,8 @@ function ProviderShopGlance({
                     {s.isDefault && <span className="rounded bg-amber-50 px-1 text-[10px] leading-4 text-amber-700 ring-1 ring-inset ring-amber-200">默认受理</span>}
                   </div>
                   <span className="truncate text-xs text-muted-foreground">
-                    {s.services.join(" / ")} · {s.serviceAreas.slice(0, 2).join("、")}
+                    {s.services.join(" / ")} ·{" "}
+                    {s.serviceAreas.length ? s.serviceAreas.slice(0, 2).join("、") : "全国"}
                     {s.serviceAreas.length > 2 ? "…" : ""}
                   </span>
                 </div>

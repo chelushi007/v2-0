@@ -1343,9 +1343,11 @@ function ProviderCombobox({
   const filtered = options.filter((p) => fuzzyMatch(p, query));
   const activeIndex = Math.min(cursor, Math.max(filtered.length - 1, 0));
 
+  // 一张委托单只能委托一家服务商：选择即替换，并收起列表
   const toggle = (p: string) => {
-    onChange(value.includes(p) ? value.filter((x) => x !== p) : [...value, p]);
+    onChange(value.includes(p) ? [] : [p]);
     setQuery("");
+    setOpen(false);
     inputRef.current?.focus();
   };
   const remove = (p: string) => onChange(value.filter((x) => x !== p));
@@ -1419,7 +1421,7 @@ function ProviderCombobox({
             open && filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined
           }
           value={query}
-          placeholder={value.length === 0 ? placeholder : "继续搜索添加"}
+          placeholder={value.length === 0 ? placeholder : "搜索可更换服务商"}
           onChange={(e) => {
             setQuery(e.target.value);
             setCursor(0);
@@ -1450,7 +1452,6 @@ function ProviderCombobox({
         <ul
           id={listId}
           role="listbox"
-          aria-multiselectable
           aria-label="服务商列表"
           className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded border border-border bg-popover py-1 text-sm shadow-md"
         >
@@ -1720,8 +1721,8 @@ function EntrustDialog({
         <>
           <span className="mr-auto text-xs text-muted-foreground">
             {providers.length > 0 && anyIncluded
-              ? `将生成 ${providers.length} 张委托单，每张委托 ${lineState.filter((x) => x.included).length} 个规格共 ${totalQty.toLocaleString()} ${head.unit}`
-              : "委托以整个商品为单位，可全部或部分规格委托"}
+              ? `将向「${providers[0]}」发起 1 张委托单，委托 ${lineState.filter((x) => x.included).length} 个规格共 ${totalQty.toLocaleString()} ${head.unit}`
+              : "委托以整个商品为单位，可全部或部分规格委托；一张委托单只能选择一家服务商"}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -1784,7 +1785,7 @@ function EntrustDialog({
             })}
           </div>
         </DialogField>
-        <DialogField label="服务商" required>
+        <DialogField label="服务商" required hint="单选，一张委托单只能委托一家服务商">
           <ProviderCombobox value={providers} onChange={setProviders} />
         </DialogField>
       </div>

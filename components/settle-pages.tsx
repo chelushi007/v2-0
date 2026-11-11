@@ -273,10 +273,27 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
       render: (b) => <span className="font-mono text-xs">{b.order.id}</span>,
     },
     {
+      key: "statement",
+      label: "对账单",
+      width: "minmax(150px,1.2fr)",
+      render: (b) =>
+        b.statementNo ? (
+          <span className="font-mono text-xs">{b.statementNo}</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+    {
       key: "party",
       label: ROLE_PARTY_LABEL[role],
       width: "minmax(150px,1.2fr)",
-      render: (b) => <PartyCell name={b.party} sub={b.partyRole} />,
+      render: (b) => <PartyCell name={b.party} />,
+    },
+    {
+      key: "partyRole",
+      label: "对方角色",
+      width: "84px",
+      render: (b) => <span className="text-xs text-muted-foreground">{b.partyRole}</span>,
     },
     {
       key: "dir",
@@ -290,17 +307,23 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
       width: "minmax(120px,1fr)",
       align: "right",
       render: (b) => (
-        <MoneyCell
-          main={fmtMoney(b.amount)}
-          sub={
-            b.state === "partial"
-              ? `已到账 ${fmtMoney(b.paid)}`
-              : b.state === "toPay" || b.state === "toConfirm" || b.state === "disputed"
-                ? `未结 ${fmtMoney(b.amount - b.paid)}`
-                : undefined
-          }
-          tone={b.direction === "receivable" ? "good" : undefined}
-        />
+        <MoneyCell main={fmtMoney(b.amount)} tone={b.direction === "receivable" ? "good" : undefined} />
+      ),
+    },
+    {
+      key: "paid",
+      label: "已到账",
+      width: "100px",
+      align: "right",
+      render: (b) => <MoneyCell main={fmtMoney(b.paid)} />,
+    },
+    {
+      key: "unsettled",
+      label: "未结",
+      width: "100px",
+      align: "right",
+      render: (b) => (
+        <MoneyCell main={b.amount - b.paid > 0 ? fmtMoney(b.amount - b.paid) : "—"} />
       ),
     },
     {

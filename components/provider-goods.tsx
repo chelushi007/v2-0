@@ -1021,7 +1021,7 @@ function ShopPicker({
             </Tag>
           ))}
           <span className="text-muted-foreground">
-            {selected.serviceAreas.join("、")} ·{" "}
+            {selected.serviceAreas.length ? selected.serviceAreas.join("、") : "全国"} ·{" "}
             {selected.categories.length ? selected.categories.join("、") : "不限类目"}
           </span>
         </div>

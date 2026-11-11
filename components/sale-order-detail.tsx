@@ -58,14 +58,15 @@ import {
   type Statement,
 } from "@/lib/orders-data";
 import { providerShopName } from "@/lib/provider-shop-store";
+import { DocLinesTable, OrderGoodsTable, goodsSummary, groupOrderLines } from "@/components/order-goods-table";
 
+/** 对账单页签同时承接支付 / 发票：先货后款时买方可基于已确认的对账单直接发起支付 */
 const TABS = [
   "订单商品",
   "议价记录",
   "订单合同",
   "对账单",
   "发货单",
-  "支付/发票",
   "售后管理",
   "业务日记",
 ] as const;
@@ -147,11 +148,11 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
   const tax = goodsTax(o);
   const below = belowMinOrderLines(o);
   const meta = saleStatusMeta[o.status];
-  const cols =
-    "grid-cols-[minmax(0,1.8fr)_minmax(90px,0.9fr)_minmax(120px,1.1fr)_64px_minmax(110px,1fr)]";
+  const goodsCount = groupOrderLines(lines).length;
   const base: InfoItem[] = [
     { label: "订单编号", value: <Mono className="text-sm">{o.id}</Mono> },
-    { label: "商品名称", value: o.goods.name },
+    { label: "商品数", value: `${goodsCount} 个` },
+    { label: "规格数", value: `${lines.length} 个` },
     {
       label: "订单状态",
       value: (
@@ -166,11 +167,11 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
       value: <span className="font-semibold tabular-nums">{fmtMoney(saleAmount(o))}</span>,
     },
     { label: "买方", value: o.buyer },
-    { label: "卖方（商家）", value: `${o.seller} · ${o.shop}` },
-    {
-      label: "服务商",
-      value: o.provider ? `${o.provider} · ${providerShopName(o.providerShopId)}` : "自营",
-    },
+    { label: "卖方（商家）", value: o.seller },
+    { label: "商家店铺", value: o.shop },
+    { label: "业务类型", value: o.provider ? "委托销售" : "自营销售" },
+    { label: "服务商", value: o.provider ?? "—" },
+    { label: "服务商店铺", value: o.provider ? providerShopName(o.providerShopId) : "—" },
     { label: "创建时间", value: o.createdAt },
     { label: "履约方式", value: o.payTerm },
     { label: "支付方式", value: o.payMethod },
@@ -190,10 +191,8 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
       ? [
           { label: "成交价", value: fmtMoney(dealGoodsAmount(o)) },
           { label: "底价", value: fmtMoney(baseGoodsAmount(o)) },
-          {
-            label: "服务费率",
-            value: `${providerFeeRate(o)}%（${isServiceFeeOrder(o) ? "服务费" : "加价"}）`,
-          },
+          { label: "收益方式", value: isServiceFeeOrder(o) ? "服务费" : "加价" },
+          { label: "服务费率", value: `${providerFeeRate(o)}%` },
           {
             label: "服务收益",
             value: <span className="font-medium text-emerald-700">{fmtMoney(providerGain(o))}</span>,
@@ -219,56 +218,11 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
       <section className="flex flex-col gap-3">
         <GroupTitle
           title="商品信息"
-          extra={
-            <span className="text-xs text-muted-foreground">
-              {o.goods.name}
-              {lines.length > 1 && ` 等 ${lines.length} 项`}
-            </span>
-          }
+          extra={<span className="text-xs text-muted-foreground">{goodsSummary(lines)}</span>}
         />
-        <div className="overflow-hidden rounded-md border border-border">
-          <div className={cn("grid bg-muted/40 px-3 py-2 text-xs text-muted-foreground", cols)}>
-            <span>规格</span>
-            <span className="text-right">数量（{o.goods.unit}）</span>
-            <span className="text-right">销售单价（含税）</span>
-            <span className="text-right">税率</span>
-            <span className="text-right">小计</span>
-          </div>
-          <ul className="divide-y divide-border">
-            {lines.map((l) => {
-              const short = l.minOrder !== undefined && l.quantity < l.minOrder;
-              return (
-                <li key={l.code} className={cn("grid items-center px-3 py-3 text-sm", cols)}>
-                  <span className="truncate font-medium" title={l.spec}>
-                    {l.spec}
-                  </span>
-                  <span
-                    className={cn("text-right tabular-nums", short && "text-red-600")}
-                    title={
-                      l.minOrder !== undefined
-                        ? `起订 ${l.minOrder.toLocaleString()} ${l.unit}${short ? "，未达起订量" : ""}`
-                        : undefined
-                    }
-                  >
-                    {l.quantity.toLocaleString()}
-                  </span>
-                  <span className="flex flex-col items-end tabular-nums">
-                    <span>{unitPrice(l.unitPrice, l.unit)}</span>
-                    {l.marketPrice !== undefined && (
-                      <span className="text-[11px] text-muted-foreground">
-                        市场 {unitPrice(l.marketPrice, l.unit)}
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-right text-xs text-muted-foreground">{taxLabel(l.taxRate)}</span>
-                  <span className="text-right font-medium tabular-nums">
-                    {fmtMoney(l.unitPrice * l.quantity)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="flex flex-col gap-1 border-t border-border bg-muted/20 px-3 py-2 text-sm">
+        <div className="flex flex-col gap-2">
+          <OrderGoodsTable order={o} />
+          <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
             <div className="flex justify-between text-muted-foreground">
               <span>货款小计</span>
               <span className="tabular-nums">{fmtMoney(goodsAmount(o))}</span>
@@ -435,6 +389,12 @@ function ContractTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
 /* ---------- 对账单 ---------- */
 
 function StatementDetail({ o, s }: { o: SaleOrder; s: Statement }) {
+  const stmtLines = (s.lines?.length ? s.lines : orderLines(o).map((l) => ({ code: l.code, quantity: l.quantity })))
+    .map((sl) => {
+      const line = orderLines(o).find((x) => x.code === sl.code);
+      return line ? { line, qty: sl.quantity } : null;
+    })
+    .filter((x): x is { line: ReturnType<typeof orderLines>[number]; qty: number } => x !== null);
   return (
     <DocCard
       title={`对账单 · 第 ${s.seq} 期`}
@@ -442,28 +402,13 @@ function StatementDetail({ o, s }: { o: SaleOrder; s: Statement }) {
       state={s.state}
       stateTone={s.state === "已确认" ? "good" : s.state === "有异议" ? "muted" : "warn"}
     >
+      <DocLinesTable rows={stmtLines} qtyLabel="本期对账数量" priceLabel="单价" showOrdered />
       <InfoGrid
         cols={2}
         rows={[
           ["对账金额", <span key="amt" className="font-medium">{fmtMoney(s.amount)}</span>],
-          ["对账方式", s.cycle ? `${s.cycle} · ${s.period ?? "—"}` : (s.period ?? "—")],
-          ...(s.lines?.length
-            ? ([
-                [
-                  "对账商品",
-                  <span key="l" className="flex flex-col gap-0.5">
-                    {s.lines.map((l) => {
-                      const line = orderLines(o).find((x) => x.code === l.code);
-                      return (
-                        <span key={l.code} className="text-xs">
-                          {line?.name ?? l.code}：{l.quantity.toLocaleString()} {line?.unit ?? ""}
-                        </span>
-                      );
-                    })}
-                  </span>,
-                ],
-              ] as Row[])
-            : []),
+          ["对账方式", s.cycle ?? "一次性"],
+          ["对账周期", s.period ?? "—"],
           ["创建时间", s.createdAt],
           [s.state === "有异议" ? "异议时间" : "确认时间", s.repliedAt ?? "—"],
           [
@@ -498,7 +443,7 @@ function StatementDetail({ o, s }: { o: SaleOrder; s: Statement }) {
   );
 }
 
-function StatementTab({ o, role, actionDefs, onAction }: { o: SaleOrder; role: OrderRole } & Acts) {
+function StatementTab({ o, role, actionDefs, onAction, after }: { o: SaleOrder; role: OrderRole; after?: React.ReactNode } & Acts) {
   const list = o.statements ?? [];
   const latest = list[list.length - 1];
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -511,8 +456,15 @@ function StatementTab({ o, role, actionDefs, onAction }: { o: SaleOrder; role: O
   const paid = isPaid(o);
   const reconciled = o.reconcile === "已对账" || o.reconcile === "免对账";
   const hasLegacy = list.length === 0 && Boolean(o.statementAmount || o.reconcile);
+  /** 先货后款：对账单经买方确认后，买方可在该对账单的操作列直接发起支付 */
+  const payActs = pickActions(actionDefs, ["pay"]);
+  const actsFor = (r: StatementRecord) => {
+    if (r.kind !== "buyer") return sellerActs;
+    const payable = o.payTerm === "货到付款" && r.state === "已确认";
+    return payable ? [...rowActs, ...payActs] : rowActs;
+  };
   const rowActionsOf = (r: StatementRecord) => {
-    const acts = r.kind === "buyer" ? rowActs : sellerActs;
+    const acts = actsFor(r);
     return acts.length ? (
       <ActionButtons size="xs" actions={acts} onAction={onAction} />
     ) : (
@@ -521,12 +473,13 @@ function StatementTab({ o, role, actionDefs, onAction }: { o: SaleOrder; role: O
   };
 
   if (opened) {
+    const stmt = list.find((s) => s.no === opened.no) ?? latest;
     return (
       <div className="flex flex-col gap-4">
         <DocPageBar title={`对账单 · ${opened.title}`} subtitle={<Mono>{opened.no}</Mono>} onBack={() => setOpenKey(null)}>
-          <ActionButtons actions={opened.kind === "buyer" ? rowActs : sellerActs} onAction={onAction} />
+          <ActionButtons actions={actsFor(opened)} onAction={onAction} />
         </DocPageBar>
-        {opened.kind === "buyer" && latest ? <StatementDetail o={o} s={latest} /> : <SellerSettleDetail o={o} />}
+        {opened.kind === "buyer" && stmt ? <StatementDetail o={o} s={stmt} /> : <SellerSettleDetail o={o} />}
       </div>
     );
   }
@@ -590,6 +543,7 @@ function StatementTab({ o, role, actionDefs, onAction }: { o: SaleOrder; role: O
       ) : (
         <StatementRecordsTable rows={records} onDetail={(r) => setOpenKey(r.key)} actions={rowActionsOf} fmtDue={fmtSettleDue} />
       )}
+      {after}
     </div>
   );
 }
@@ -917,17 +871,11 @@ function PaymentSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
           rows={[...payments].reverse()}
           rowKey={(p) => p.no}
           columns={[
+            { key: "no", label: "支付单号", render: (p) => <Mono>{p.no}</Mono> },
             {
-              key: "no",
-              label: "支付单号",
-              render: (p) => (
-                <span className="flex min-w-0 flex-col">
-                  <Mono>{p.no}</Mono>
-                  {p.statementNo && (
-                    <span className="truncate text-[11px] text-muted-foreground">对账单 {p.statementNo}</span>
-                  )}
-                </span>
-              ),
+              key: "stmt",
+              label: "对应对账单",
+              render: (p) => <Mono className="text-muted-foreground">{p.statementNo ?? "—"}</Mono>,
             },
             {
               key: "amount",
@@ -1029,13 +977,20 @@ function InvoiceSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
   );
 }
 
-function PaymentInvoiceTab(props: { o: SaleOrder } & Acts) {
+/** 对账单页签：对账记录 + 支付信息 + 发票信息 */
+function StatementPaymentTab(props: { o: SaleOrder; role: OrderRole } & Acts) {
   return (
-    <div className="flex flex-col gap-6">
-      <PaymentSection {...props} />
-      <div className="border-t border-border" />
-      <InvoiceSection {...props} />
-    </div>
+    <StatementTab
+      {...props}
+      after={
+        <div className="mt-2 flex flex-col gap-6">
+          <div className="border-t border-border" />
+          <PaymentSection {...props} />
+          <div className="border-t border-border" />
+          <InvoiceSection {...props} />
+        </div>
+      }
+    />
   );
 }
 
@@ -1136,9 +1091,11 @@ export function SaleDetailPage({
     订单商品: true,
     议价记录: Boolean(o.bargains?.length) || canBargain(o),
     订单合同: Boolean(o.contractNo),
-    对账单: Boolean(o.statements?.length || o.statementAmount || o.reconcile),
+    对账单:
+      Boolean(o.statements?.length || o.statementAmount || o.reconcile) ||
+      Boolean(o.payments?.length) ||
+      o.invoice === "已开票",
     发货单: Boolean(o.logistics || o.pickupNo || o.shipments?.length),
-    "支付/发票": Boolean(o.payments?.length) || o.invoice === "已开票",
     售后管理: Boolean(o.afterSale),
     业务日记: true,
   };
@@ -1146,9 +1103,14 @@ export function SaleDetailPage({
   const todo: Partial<Record<Tab, boolean>> = {
     议价记录: pickActions(actionDefs, ["bargain"]).length > 0,
     订单合同: pickActions(actionDefs, TAB_ACTIONS.合同).length > 0,
-    对账单: pickActions(actionDefs, [...TAB_ACTIONS.对账, ...TAB_ACTIONS.对账行]).length > 0,
+    对账单:
+      pickActions(actionDefs, [
+        ...TAB_ACTIONS.对账,
+        ...TAB_ACTIONS.对账行,
+        ...TAB_ACTIONS.支付,
+        ...TAB_ACTIONS.发票,
+      ]).length > 0,
     发货单: pickActions(actionDefs, [...TAB_ACTIONS.发货, ...TAB_ACTIONS.发货行]).length > 0,
-    "支付/发票": pickActions(actionDefs, [...TAB_ACTIONS.支付, ...TAB_ACTIONS.发票]).length > 0,
     售后管理: (actionDefs ?? []).some((a) => a.group === "售后"),
   };
   const acts: Acts = { actionDefs, onAction };
@@ -1206,9 +1168,8 @@ export function SaleDetailPage({
             {tab === "订单商品" && <GoodsTab o={o} role={role} />}
             {tab === "议价记录" && <BargainTab o={o} role={role} onChange={onChange} />}
             {tab === "订单合同" && <ContractTab o={o} {...acts} />}
-            {tab === "对账单" && <StatementTab o={o} role={role} {...acts} />}
+            {tab === "对账单" && <StatementPaymentTab o={o} role={role} {...acts} />}
             {tab === "发货单" && <ShipmentTab o={o} role={role} {...acts} />}
-            {tab === "支付/发票" && <PaymentInvoiceTab o={o} {...acts} />}
             {tab === "售后管理" && <AfterSalesTab order={o} role={role} onChange={onChange} />}
             {tab === "业务日记" && <Timeline items={o.timeline} />}
           </div>

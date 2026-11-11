@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DocLinesTable, goodsSummary, linesOfOrder } from "@/components/order-goods-table";
 import { ArrowLeft, Banknote, CreditCard, FileText, Landmark, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -75,18 +76,23 @@ function BillInfoCard({ bill: b }: { bill: Bill }) {
     <Card title="结算单信息">
       <InfoGrid
         rows={[
+          ["结算单号", <span key="id" className="font-mono text-xs">{b.id}</span>],
           ["结算单类型", b.type],
+          ["对账单号", b.statementNo ? <span key="s" className="font-mono text-xs">{b.statementNo}</span> : "—"],
           ["付款方", b.payer],
           ["收款方", b.payee],
           ["结算金额", <span key="a" className="font-medium tabular-nums">{fmtMoney(b.amount)}</span>],
           ["已到账", <span key="p" className="tabular-nums">{fmtMoney(b.paid)}</span>],
+          ["未结金额", <span key="u" className="tabular-nums">{fmtMoney(Math.max(0, b.amount - b.paid))}</span>],
           ["周期 / 范围", b.period ?? "—"],
           ["结算期限", b.due ? <span className={cn(isOverdue(b) && "text-rose-600")}>{b.due}</span> : "—"],
           ["发起时间", b.createdAt],
           ["最近更新", b.updatedAt],
           ["关联订单", <span key="o" className="font-mono text-xs">{o.id}</span>],
-          ["订单类型 / 商品", `${orderKindLabel(o)} · ${o.goods.name} · ${o.quantity.toLocaleString()} ${o.goods.unit}`],
-          ["付款条件 / 模式", `${o.payTerm} · ${o.provider ? `服务商代理（${o.provider}）` : "商家自营"}`],
+          ["订单类型", orderKindLabel(o)],
+          ["履约方式", o.payTerm],
+          ["业务模式", o.provider ? "服务商代理" : "商家自营"],
+          ["服务商", o.provider ?? "—"],
         ]}
       />
       {b.note && <p className="text-xs leading-relaxed text-muted-foreground">{b.note}</p>}
@@ -94,30 +100,73 @@ function BillInfoCard({ bill: b }: { bill: Bill }) {
   );
 }
 
+/** 结算单商品信息：对账类结算单按本期对账数量展示，其余按订单全部明细 */
+function BillGoodsCard({ bill: b }: { bill: Bill }) {
+  const o = b.order;
+  const all = linesOfOrder(o);
+  const rows = (b.statementLines?.length ? b.statementLines : all.map((l) => ({ code: l.code, quantity: l.quantity })))
+    .map((sl) => {
+      const line = all.find((x) => x.code === sl.code);
+      return line ? { line, qty: sl.quantity } : null;
+    })
+    .filter((x): x is { line: (typeof all)[number]; qty: number } => x !== null);
+  const isRent = o.kind === "rent";
+  const isDeposit = b.type === "押金";
+  const depositRows = rows.map((r) => ({
+    line: { ...r.line, unitPrice: r.line.deposit ?? (isRent ? o.deposit : 0) },
+    qty: r.qty,
+  }));
+  return (
+    <Card title="商品信息" extra={<span className="text-xs text-muted-foreground">{goodsSummary(all)}</span>}>
+      {isDeposit ? (
+        <DocLinesTable rows={depositRows} qtyLabel="数量" priceLabel="押金单价" />
+      ) : (
+        <DocLinesTable
+          rows={rows}
+          qtyLabel={b.statementLines?.length ? "本期对账数量" : "数量"}
+          priceLabel={isRent ? "日租金" : "单价"}
+          showOrdered={Boolean(b.statementLines?.length)}
+        />
+      )}
+      {isRent && !isDeposit && (
+        <p className="text-xs text-muted-foreground">租金按日租金 × 数量 × 对账周期天数计算，以结算金额为准。</p>
+      )}
+    </Card>
+  );
+}
+
 function PaymentsCard({ bill: b }: { bill: Bill }) {
   return (
-    <Card title="支付记录">
+    <Card title="付款信息">
+      <InfoGrid
+        cols={3}
+        rows={[
+          ["付款方", b.payer],
+          ["收款方", b.payee],
+          ["已到账 / 结算金额", <span key="r" className="tabular-nums">{fmtMoney(b.paid)} / {fmtMoney(b.amount)}</span>],
+        ]}
+      />
       {b.payments.length === 0 ? (
         <p className="py-4 text-center text-sm text-muted-foreground">暂无支付记录</p>
       ) : (
-        <div className="overflow-hidden rounded border border-border">
-          <div className="grid grid-cols-[minmax(0,1.4fr)_1fr_1fr_1fr_80px] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-            <span>支付单号 / 凭证</span>
+        <div className="overflow-x-auto rounded border border-border">
+          <div className="grid min-w-[720px] grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_1fr_80px_100px_1fr_80px] bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+            <span>支付单号</span>
+            <span>流水 / 凭证号</span>
             <span>时间</span>
             <span>方式</span>
+            <span>支付凭证</span>
             <span className="text-right">金额</span>
             <span className="text-right">状态</span>
           </div>
           {b.payments.map((p) => (
-            <div key={p.no} className="grid grid-cols-[minmax(0,1.4fr)_1fr_1fr_1fr_80px] items-center border-t border-border px-4 py-2.5 text-sm">
-              <span className="flex min-w-0 flex-col">
-                <span className="font-mono text-xs">{p.no}</span>
-                <span className="truncate text-xs text-muted-foreground">{p.ref ?? "—"}</span>
-              </span>
+            <div key={p.no} className="grid min-w-[720px] grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_1fr_80px_100px_1fr_80px] items-center border-t border-border px-4 py-2.5 text-sm">
+              <span className="font-mono text-xs">{p.no}</span>
+              <span className="truncate font-mono text-xs text-muted-foreground">{p.ref ?? "—"}</span>
               <span className="text-xs text-muted-foreground">{p.at}</span>
-              <span className="flex flex-col text-xs">
-                <span>{p.method}</span>
-                {p.method === "线下支付" && <VoucherPreview voucher={p.voucher} size="sm" />}
+              <span className="text-xs">{p.method}</span>
+              <span className="text-xs">
+                {p.method === "线下支付" ? <VoucherPreview voucher={p.voucher} size="sm" /> : <span className="text-muted-foreground">无需凭证</span>}
               </span>
               <span className="text-right font-medium tabular-nums">{fmtMoney(p.amount)}</span>
               <span className="text-right">
@@ -140,7 +189,7 @@ function InvoiceCard({ bill: b, role, onIssue, onRequest }: { bill: Bill; role: 
   const acts = billActions(b, role);
   return (
     <Card
-      title="发票"
+      title="开票信息"
       extra={
         <span className="flex items-center gap-2">
           <InvoiceStageTag bill={b} />
@@ -252,8 +301,9 @@ export function BillDetailPage({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-4">
           <BillInfoCard bill={b} />
-          <PaymentsCard bill={b} />
+          <BillGoodsCard bill={b} />
           <InvoiceCard bill={b} role={role} onIssue={onIssue} onRequest={onRequest} />
+          <PaymentsCard bill={b} />
         </div>
         <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
           <Card title="结算摘要">

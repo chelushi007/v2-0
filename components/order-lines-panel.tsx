@@ -68,7 +68,11 @@ export function applyLineBargain<T extends AnyOrder>(
   const label = `${input.by}${input.action}「${line.spec}」${input.target} ${fmtRate(input.price)}`
   if (input.action === '接受') {
     const updated = lines.map((l) =>
-      l.code !== line.code ? l : input.target === '押金' ? { ...l, deposit: input.price } : { ...l, unitPrice: input.price },
+      l.code !== line.code
+        ? l
+        : input.target === '押金'
+          ? { ...l, listDeposit: l.listDeposit ?? l.deposit, deposit: input.price }
+          : { ...l, listPrice: l.listPrice ?? l.unitPrice, unitPrice: input.price },
     )
     next = recalc(next, updated)
     if (o.kind === 'rent' && input.target === '押金') {

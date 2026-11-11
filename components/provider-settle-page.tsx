@@ -281,8 +281,8 @@ export function ProviderSettlePage({
               <table className="w-full min-w-[600px] text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
-                    <th className="py-2 text-left font-normal">规格</th>
                     <th className="py-2 text-left font-normal">商品名称</th>
+                    <th className="py-2 text-left font-normal">规格</th>
                     <th className="py-2 text-right font-normal">数量</th>
                     <th className="py-2 text-right font-normal">成交单价</th>
                     <th className="py-2 text-right font-normal">结算底价</th>
@@ -304,8 +304,8 @@ export function ProviderSettlePage({
                     const pay = base * l.quantity;
                     return (
                       <tr key={l.code} className="tabular-nums">
-                        <td className="py-2 font-medium">{l.spec}</td>
                         <td className="py-2">{l.name}</td>
+                        <td className="py-2 font-medium">{l.spec}</td>
                         <td className="py-2 text-right">{l.quantity.toLocaleString()}</td>
                         <td className="py-2 text-right">
                           ¥ {l.unitPrice.toLocaleString("zh-CN")}
