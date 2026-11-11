@@ -2564,7 +2564,7 @@ export function ProviderGoods({
   onGoShop?: () => void;
 }) {
   const [local, setGoods] = useState<EntrustedGoods[]>(seed);
-  /** 上架前校验：受理店铺未缴纳开店保证金时弹窗提醒，不进入上架页 */
+  /** 首次上架前校验：受理店铺未缴纳开店保证金时弹窗提醒，不进入上架页 */
   const [depositReminder, setDepositReminder] = useState<EntrustedGoods | null>(null);
   const records = useEntrusts();
   const goods = mergeRows(local, records);
@@ -2653,7 +2653,12 @@ export function ProviderGoods({
   };
   const handleAction = (g: EntrustedGoods, action: Action) => {
     if (action === "detail") setDetailKey(orderKey(g));
-    else if (action === "list" && depositUnpaid(providerShopById(g.shopId)?.deposit))
+    // 仅首次上架（尚无任何上架记录）的商品校验保证金；已有上架行为的商品不再拦截
+    else if (
+      action === "list" &&
+      g.listings.length === 0 &&
+      depositUnpaid(providerShopById(g.shopId)?.deposit)
+    )
       setDepositReminder(g);
     else setDialog({ action, id: g.id });
   };

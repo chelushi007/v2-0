@@ -55,8 +55,8 @@ export function DepositReminderDialog({
           <div className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
             <p className="leading-relaxed">
-              店铺「{shopName}」开店申请已审批通过，但尚未缴纳平台开店保证金，暂不能上架商品。
-              缴纳并经平台确认后，方可提交「{goodsName}」等商品的上架申请。
+              店铺「{shopName}」开店申请已审批通过，但尚未缴纳平台开店保证金，暂不能首次上架新商品。
+              缴纳并经平台确认后，方可提交「{goodsName}」的上架申请。
             </p>
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
