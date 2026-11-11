@@ -267,6 +267,8 @@ export type RentOrder = OrderBase & {
   sellerSettle?: SellerSettlement;
   /** 售后管理：承租方申请全部退租 */
   afterSale?: AfterRequest;
+  /** 先款后货租金付款方案：一次付清全部租期租金，或按对账单分期支付；押金始终单独缴纳 */
+  rentPayPlan?: RentPayPlan;
   startDate: string;
   dueDate: string;
   returnDate?: string;
@@ -446,6 +448,8 @@ export type Attachment = {
 export type PaymentVoucher = Attachment;
 
 /** 一笔支付记录 */
+export type RentPayPlan = "全部支付" | "分期支付";
+
 export type Payment = {
   no: string;
   amount: number;
@@ -563,13 +567,22 @@ export type SaleOrder = OrderBase & {
 export type AfterRequestState = "待受理" | "处理中" | "已完成" | "已拒绝" | "已撤销";
 
 /** 售后申请：租赁订单为全部退租，销售订单为全部退货 */
+/** 退货明细：某规格申请退回的数量与应退金额 */
+export type AfterRequestLine = {
+  code: string;
+  quantity: number;
+  unitPrice: number;
+};
+
 export type AfterRequest = {
   no: string;
   state: AfterRequestState;
   /** 申请原因 */
   reason: string;
-  /** 申请数量（当前仅支持全部） */
+  /** 申请数量（各规格合计） */
   quantity: number;
+  /** 退货明细（销售订单按规格退货；退租为全部退租，不填） */
+  lines?: AfterRequestLine[];
   /** 涉及金额：退租为应退押金，退货为应退货款 */
   amount: number;
   appliedAt: string;
@@ -3421,21 +3434,21 @@ export const rentOrdersData: RentOrder[] = [
     contractNo: "HT-2024-1027-12",
     contractSign: "线上",
     contractState: "待签署",
-    statementAmount: 164640,
+    statementAmount: 20640,
     statements: [
       {
         no: "DZ2024102712-01",
         seq: 1,
-        amount: 164640,
+        amount: 20640,
         cycle: "按月",
-        period: "首期 2024-11-08 ~ 2024-12-08（含押金、进场运费）",
+        period: "首期 2024-11-08 ~ 2024-12-08（含进场运费）",
         periodStart: "2024-11-08",
         periodEnd: "2024-12-08",
         lines: [{ code: G.support.code, quantity: 48 }],
         contact: "陈出纳",
         phone: "137****0021",
         settleDue: "2024-11-05",
-        note: "首期租金 ¥15,840 + 押金 ¥144,000 + 进场运费 ¥4,800",
+        note: "首期租金 ¥15,840 + 进场运费 ¥4,800（押金 ¥144,000 已单独缴纳）",
         state: "待确认",
         createdAt: "2024-10-27 16:30",
       },
@@ -3452,7 +3465,7 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-27 16:30",
-        label: "商家发送首期对账单 ¥164,640（按月）",
+        label: "商家发送首期对账单 ¥20,640（按月）",
         by: "商家",
         note: "首期租金 + 押金 + 进场运费",
       },
@@ -3481,21 +3494,21 @@ export const rentOrdersData: RentOrder[] = [
     contractNo: "HT-2024-1025-13",
     contractSign: "线上",
     contractState: "已签署",
-    statementAmount: 232200,
+    statementAmount: 52200,
     statements: [
       {
         no: "DZ2024102513-01",
         seq: 1,
-        amount: 232200,
+        amount: 52200,
         cycle: "一次性",
-        period: "全租期 2024-11-01 ~ 2025-01-30（含押金、进场运费）",
+        period: "全租期 2024-11-01 ~ 2025-01-30（含进场运费）",
         periodStart: "2024-11-01",
         periodEnd: "2025-01-30",
         lines: [{ code: G.formwork.code, quantity: 1200 }],
         contact: "陈出纳",
         phone: "137****0021",
         settleDue: "2024-10-30",
-        note: "租金 ¥48,600 + 押金 ¥180,000 + 进场运费 ¥3,600",
+        note: "租金 ¥48,600 + 进场运费 ¥3,600（押金 ¥180,000 已单独缴纳）",
         state: "已确认",
         createdAt: "2024-10-25 11:00",
         repliedAt: "2024-10-25 15:40",
@@ -3504,7 +3517,7 @@ export const rentOrdersData: RentOrder[] = [
     payments: [
       {
         no: "PAY2024102513-01",
-        amount: 232200,
+        amount: 52200,
         method: "线下支付",
         at: "2024-10-26 10:15",
         ref: "CMB20241026000731",
@@ -3530,17 +3543,17 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-25 11:00",
-        label: "商家发送对账单 ¥232,200（一次性）",
+        label: "商家发送对账单 ¥52,200（一次性）",
         by: "商家",
       },
       {
         at: "2024-10-25 15:40",
-        label: "买/租方确认对账 ¥232,200，订单转待付款",
+        label: "买/租方确认对账 ¥52,200，订单转待付款",
         by: "买/租方",
       },
       {
         at: "2024-10-26 10:15",
-        label: "买/租方线下支付 ¥232,200，等待商家确认到账",
+        label: "买/租方线下支付 ¥52,200，等待商家确认到账",
         by: "买/租方",
         note: "CMB20241026000731",
       },
@@ -3572,21 +3585,21 @@ export const rentOrdersData: RentOrder[] = [
     contractNo: "HT-2024-1024-14",
     contractSign: "线上",
     contractState: "已签署",
-    statementAmount: 54800,
+    statementAmount: 14800,
     statements: [
       {
         no: "DZ2024102414-01",
         seq: 1,
-        amount: 54800,
+        amount: 14800,
         cycle: "按月",
-        period: "首期 2024-11-03 ~ 2024-12-03（含押金、进场运费）",
+        period: "首期 2024-11-03 ~ 2024-12-03（含进场运费）",
         periodStart: "2024-11-03",
         periodEnd: "2024-12-03",
         lines: [{ code: G.box.code, quantity: 8 }],
         contact: "周会计",
         phone: "139****6610",
         settleDue: "2024-10-31",
-        note: "首期租金 ¥8,400 + 押金 ¥40,000 + 进场运费 ¥6,400",
+        note: "首期租金 ¥8,400 + 进场运费 ¥6,400（押金 ¥40,000 已单独缴纳）",
         state: "已确认",
         createdAt: "2024-10-24 14:00",
         repliedAt: "2024-10-25 09:20",
@@ -3604,12 +3617,12 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-24 14:00",
-        label: "服务商发送首期对账单 ¥54,800（按月）",
+        label: "服务商发送首期对账单 ¥14,800（按月）",
         by: "服务商",
       },
       {
         at: "2024-10-25 09:20",
-        label: "买/租方确认对账 ¥54,800，订单转待付款",
+        label: "买/租方确认对账 ¥14,800，订单转待付款",
         by: "买/租方",
       },
     ],
@@ -3675,21 +3688,21 @@ export const rentOrdersData: RentOrder[] = [
     contractNo: "HT-2024-1026-16",
     contractSign: "线上",
     contractState: "已签署",
-    statementAmount: 88360,
+    statementAmount: 38360,
     statements: [
       {
         no: "DZ2024102616-01",
         seq: 1,
-        amount: 88360,
+        amount: 38360,
         cycle: "按季度",
-        period: "首期 2024-11-06 ~ 2025-02-06（含押金、进场运费）",
+        period: "首期 2024-11-06 ~ 2025-02-06（含进场运费）",
         periodStart: "2024-11-06",
         periodEnd: "2025-02-06",
         lines: [{ code: G.box.code, quantity: 10 }],
         contact: "周会计",
         phone: "139****6610",
         settleDue: "2024-11-04",
-        note: "首期租金 ¥30,360 + 押金 ¥50,000 + 进场运费 ¥8,000",
+        note: "首期租金 ¥30,360 + 进场运费 ¥8,000（押金 ¥50,000 已单独缴纳）",
         state: "已确认",
         createdAt: "2024-10-26 15:00",
         repliedAt: "2024-10-27 09:00",
@@ -3707,12 +3720,12 @@ export const rentOrdersData: RentOrder[] = [
       },
       {
         at: "2024-10-26 15:00",
-        label: "服务商发送首期对账单 ¥88,360（按季度）",
+        label: "服务商发送首期对账单 ¥38,360（按季度）",
         by: "服务商",
       },
       {
         at: "2024-10-27 09:00",
-        label: "买/租方确认对账 ¥88,360，订单转待付款",
+        label: "买/租方确认对账 ¥38,360，订单转待付款",
         by: "买/租方",
       },
     ],
@@ -5334,6 +5347,7 @@ export const saleOrdersData: SaleOrder[] = [
       reason:
         "进场后按图纸复核，1830×915 规格与实际模板支设方案不匹配，无法使用，申请全部退货退款。",
       quantity: 300,
+      lines: [{ code: G.formwork.code, quantity: 300, unitPrice: 196 }],
       amount: 60400,
       appliedAt: "2024-10-27 10:30",
     },
@@ -5401,6 +5415,7 @@ export const saleOrdersData: SaleOrder[] = [
       reason:
         "到货后抽检发现横杆焊缝开裂，不符合 Q355 验收标准，申请全部退货退款。",
       quantity: 12000,
+      lines: [{ code: G.scaffold.code, quantity: 12000, unitPrice: 7.5 }],
       amount: 92600,
       appliedAt: "2024-10-26 15:00",
     },

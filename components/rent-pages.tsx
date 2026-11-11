@@ -3,21 +3,23 @@
 import { useState } from "react";
 import {
   AlertTriangle,
-  Info,
   ArrowLeft,
   Banknote,
+  CalendarClock,
   CalendarRange,
   CheckCircle2,
   CreditCard,
   FileCheck,
   FileSignature,
   FileText,
+  Info,
   Landmark,
   PackageCheck,
   Paperclip,
   Store,
   Truck,
   Upload,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -80,6 +82,7 @@ import {
   type Statement,
   type StatementCycle,
   type StatementState,
+  type RentPayPlan,
 } from "@/lib/orders-data";
 
 /* =====================================================================
@@ -560,13 +563,11 @@ export function RentContractConfirmPage({
     : undefined;
   const template =
     RENT_TEMPLATES.find((t) => t.payTerm === o.payTerm) ?? RENT_TEMPLATES[0];
-  const [signer, setSigner] = useState("");
-  const [code, setCode] = useState("");
   const [agree, setAgree] = useState(false);
   const [note, setNote] = useState("");
   const days = rentDays(o);
   const total = rentAmount(o) + depositTotal(o) + o.freight;
-  const valid = agree && (offline || (signer.trim() && code.trim().length >= 4));
+  const valid = agree;
 
   return (
     <div className="flex flex-col gap-4">
@@ -628,36 +629,8 @@ export function RentContractConfirmPage({
             )}
           </Card>
 
-          <Card title={offline ? "确认信息" : "电子签署"}>
+          <Card title="确认信息">
             <div className="grid gap-4 sm:grid-cols-2">
-              {!offline && (
-                <>
-                  <DialogField
-                    label="签署人姓名"
-                    required
-                    hint="须与出租方登记的甲方签署人一致"
-                  >
-                    <DialogInput
-                      label="签署人姓名"
-                      value={signer}
-                      onChange={setSigner}
-                      placeholder="请输入姓名"
-                    />
-                  </DialogField>
-                  <DialogField
-                    label="短信验证码"
-                    required
-                    hint="验证码已发送至签署人手机号"
-                  >
-                    <DialogInput
-                      label="短信验证码"
-                      value={code}
-                      onChange={setCode}
-                      placeholder="6 位验证码"
-                    />
-                  </DialogField>
-                </>
-              )}
               <div className="sm:col-span-2">
                 <DialogField label="备注">
                   <textarea
@@ -718,7 +691,7 @@ export function RentContractConfirmPage({
               <Button
                 className={PRIMARY_BTN}
                 disabled={!valid}
-                onClick={() => onSubmit({ signer: signer.trim(), note })}
+                onClick={() => onSubmit({ signer: o.buyer, note })}
               >
                 {offline ? "确认合同生效" : "完成电子签署"}
               </Button>
@@ -803,9 +776,8 @@ export function RentReconcilePage({
   );
   const settledPct = Math.min(100, Math.round((settledDays / termDays) * 100));
   const lastPeriod = !once && end >= termEnd;
-  // 押金已于签约后单独缴纳，仅当押金尚未收讫时才允许随首期对账单一并收取
-  const depositOpen = depositStateOf(o) === "待缴纳";
-  const [withDeposit, setWithDeposit] = useState(prepay && first && depositOpen);
+  // 押金与租金分开支付：押金在签约后单独缴纳并由平台托管，对账单只含租金（及运费 / 损耗扣款）
+  const withDeposit = false;
   const [withDeduction, setWithDeduction] = useState(
     settling && (o.deduction ?? 0) > 0,
   );
@@ -978,25 +950,15 @@ export function RentReconcilePage({
                 </span>
                 <span className="tabular-nums">{fmtMoney(rent)}</span>
               </div>
-              <label className="flex cursor-pointer items-center justify-between border-t border-border px-4 py-2.5">
+              <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-muted-foreground">
                 <span className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={withDeposit}
-                    disabled={!depositOpen}
-                    onChange={(e) => setWithDeposit(e.target.checked)}
-                    className="size-3.5 accent-[#1890ff]"
-                  />
-                  收取押金
-                  <span className="text-xs text-muted-foreground">
-                    {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.deposit)}
-                    {depositOpen ? "" : ` · 押金已于签约后单独${depositStateOf(o) ?? "收取"}，不再随租金收取`}
+                  押金
+                  <span className="text-xs">
+                    {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.deposit)} · 签约后单独缴纳并由平台托管，不随租金对账
                   </span>
                 </span>
-                <span className={cn("tabular-nums", !withDeposit && "text-muted-foreground")}>
-                  {fmtMoney(depositTotal(o))}
-                </span>
-              </label>
+                <span className="tabular-nums">{fmtMoney(depositTotal(o))} · 已单独缴纳</span>
+              </div>
               {settling && (
                 <label className="flex cursor-pointer items-center justify-between border-t border-border px-4 py-2.5">
                   <span className="flex items-center gap-2">
@@ -1349,9 +1311,6 @@ export function RentStatementConfirmPage({
               </Button>
             </div>
           </Card>
-          <Card title={`历史对账单（${history.length}）`}>
-            <StatementHistory list={history} />
-          </Card>
         </aside>
       </div>
     </div>
@@ -1619,6 +1578,8 @@ export function RentSellerSettlePage({
 export type RentPaySubmit = {
   amount: number;
   method: PayMethod;
+  /** 先款后货租金付款方案（押金不在此范围内） */
+  plan?: RentPayPlan;
   channel?: string;
   payer: string;
   ref: string;
@@ -1734,11 +1695,15 @@ export function RentPayPage({
   onSubmit: (v: RentPaySubmit) => void;
 }) {
   const s = o.statements?.[o.statements.length - 1];
-  const amount = deposit
-    ? depositTotal(o)
-    : skipReconcile
-      ? settleAmount(o) + (o.payTerm === "先款后货" ? o.freight : 0)
-      : (o.statementAmount ?? s?.amount ?? settleAmount(o));
+  const prepaid = o.payTerm === "先款后货";
+  // 先款后货：租金可一次付清全部租期（含进场运费），也可按对账单分期支付；押金已单独缴纳，不在本页范围
+  const planSelectable = !deposit && prepaid && (o.payments ?? []).length === 0;
+  const [plan, setPlan] = useState<RentPayPlan>(o.rentPayPlan ?? "分期支付");
+  const fullRentAmount = rentAmount(o) + o.freight;
+  const periodAmount = skipReconcile
+    ? settleAmount(o) + (prepaid ? o.freight : 0)
+    : (o.statementAmount ?? s?.amount ?? settleAmount(o));
+  const amount = deposit ? depositTotal(o) : planSelectable && plan === "全部支付" ? fullRentAmount : periodAmount;
   // 押金仅支持在线支付：由平台托管、到账后自动确认，便于归还后原路退回
   const [method, setMethod] = useState<PayMethod>(deposit ? "在线支付" : o.payMethod);
   const [payer, setPayer] = useState(o.buyer);
@@ -1754,8 +1719,10 @@ export function RentPayPage({
     ? "缴纳押金"
     : skipReconcile
       ? "支付租金（免对账）"
-      : o.payTerm === "先款后货"
-        ? "支付首期租金"
+      : prepaid
+        ? plan === "全部支付" && planSelectable
+          ? "支付全部租金"
+          : "支付首期租金"
         : "支付租金";
 
   return (
@@ -1766,6 +1733,30 @@ export function RentPayPage({
           <RentOrderInfoCard order={o} />
 
           <DepositRentSplitCard order={o} stage={deposit ? "deposit" : "rent"} />
+
+          {planSelectable && (
+            <Card title="付款方案">
+              <div role="radiogroup" aria-label="付款方案" className="flex flex-col gap-3 sm:flex-row">
+                <ModeOption
+                  active={plan === "全部支付"}
+                  icon={Wallet}
+                  title="全部支付"
+                  desc={`一次付清全部租期租金 ${fmtMoney(rentAmount(o))}（${rentDays(o)} 天）及进场运费 ${fmtMoney(o.freight)}，租赁期内不再对账付款，归还验收后多退少补。`}
+                  onClick={() => setPlan("全部支付")}
+                />
+                <ModeOption
+                  active={plan === "分期支付"}
+                  icon={CalendarClock}
+                  title="分期支付"
+                  desc={`按对账单分期支付，本期为首期 ${fmtMoney(periodAmount)}（${s?.period ?? "首期"}），后续各期在租赁中按对账单支付。`}
+                  onClick={() => setPlan("分期支付")}
+                />
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                押金 {fmtMoney(depositTotal(o))} 已单独缴纳并由平台托管，不计入上述任一方案；无论选择哪种方案，付款到账后出租方即安排发货。
+              </p>
+            </Card>
+          )}
 
           <Card title={deposit ? "押金依据" : "付款依据"}>
             {deposit ? (
@@ -1887,7 +1878,17 @@ export function RentPayPage({
               rows={[
                 ["支付方式", online ? "在线支付" : "线下支付"],
                 ["收款方", collector],
-                ["依据", deposit ? (o.contractNo ?? "租赁合同") : skipReconcile ? "免对账" : (s?.no ?? "—")],
+                ...(planSelectable ? ([["付款方案", plan]] as [string, React.ReactNode][]) : []),
+                [
+                  "依据",
+                  deposit
+                    ? (o.contractNo ?? "租赁合同")
+                    : planSelectable && plan === "全部支付"
+                      ? `${o.contractNo ?? "租赁合同"} · 全租期`
+                      : skipReconcile
+                        ? "免对账"
+                        : (s?.no ?? "—"),
+                ],
                 [
                   deposit ? "缴纳后" : "付款后",
                   deposit
@@ -1919,6 +1920,7 @@ export function RentPayPage({
                   onSubmit({
                     amount,
                     method,
+                    plan: planSelectable ? plan : undefined,
                     payer: payer.trim(),
                     ref: "",
                     voucher: online ? undefined : (voucher ?? undefined),

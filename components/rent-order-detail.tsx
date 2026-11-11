@@ -952,6 +952,18 @@ function RentPaymentSection({ o, actionDefs, onAction }: { o: RentOrder } & Acts
           },
           { label: "付款方", value: o.buyer },
           { label: "收款方", value: `${collectorName(o)}（${o.provider ? "服务商" : "商家"}）` },
+          ...(o.payTerm === "先款后货"
+            ? [
+                {
+                  label: "付款方案",
+                  value: o.rentPayPlan
+                    ? o.rentPayPlan === "全部支付"
+                      ? "全部支付 · 一次付清全租期租金及运费"
+                      : "分期支付 · 按对账单逐期支付"
+                    : "待承租方支付时选择（全部支付 / 分期支付）",
+                },
+              ]
+            : []),
           {
             label: "与押金关系",
             value:
