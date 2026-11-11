@@ -12,6 +12,10 @@ import { cn } from "@/lib/utils";
 import { Select } from "@/components/shop-form-fields";
 import { ListRow, listMinWidth } from "@/components/list-row";
 import {
+  DepositReminderDialog,
+  depositUnpaid,
+} from "@/components/shop-deposit-reminder";
+import {
   ActionLink,
   DescItem,
   DetailHeader,
@@ -46,6 +50,7 @@ import {
   shopCanAccept,
   useProviderShops,
   type ProviderShop,
+  providerShopById,
 } from "@/lib/provider-shop-store";
 import {
   listingRulesDetail,
@@ -452,6 +457,27 @@ const seed: EntrustedGoods[] = [
     status: "pending",
     listings: [],
     updatedAt: "2024-10-26 10:12",
+  },
+  {
+    id: "E2024110006",
+    feeModes: ["markup"],
+    markupLimit: 15,
+    feeMode: "markup",
+    shopId: "SPS20241105004",
+    code: "G2024110201",
+    name: "覆膜竹胶板",
+    spec: "12mm / 整张",
+    subCategory: "模板类",
+    unit: "张",
+    seller: "无锡锡山建材租赁有限公司",
+    type: "sale",
+    quantity: 3000,
+    basePrice: 86,
+    entrustedAt: "2024-11-06",
+    acceptedAt: "2024-11-07 10:15",
+    status: "accepted",
+    listings: [],
+    updatedAt: "2024-11-07 10:15",
   },
   {
     id: "E2024100004",
@@ -2530,11 +2556,16 @@ function EntrustDetail({
 
 export function ProviderGoods({
   onTitleChange,
+  onGoShop,
 }: {
   /** 页内打开上架时同步页面标题 */
   onTitleChange?: (title: string | null) => void;
+  /** 上架被保证金拦截时跳转店铺管理缴纳 */
+  onGoShop?: () => void;
 }) {
   const [local, setGoods] = useState<EntrustedGoods[]>(seed);
+  /** 上架前校验：受理店铺未缴纳开店保证金时弹窗提醒，不进入上架页 */
+  const [depositReminder, setDepositReminder] = useState<EntrustedGoods | null>(null);
   const records = useEntrusts();
   const goods = mergeRows(local, records);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
@@ -2622,6 +2653,8 @@ export function ProviderGoods({
   };
   const handleAction = (g: EntrustedGoods, action: Action) => {
     if (action === "detail") setDetailKey(orderKey(g));
+    else if (action === "list" && depositUnpaid(providerShopById(g.shopId)?.deposit))
+      setDepositReminder(g);
     else setDialog({ action, id: g.id });
   };
   const editListing = (goodsId: string, listingId: string) =>
@@ -3054,6 +3087,23 @@ export function ProviderGoods({
               }),
               `已下架：${dialogGoods.name}`,
             )
+          }
+        />
+      )}
+
+      {depositReminder && (
+        <DepositReminderDialog
+          shopName={providerShopName(depositReminder.shopId)}
+          deposit={providerShopById(depositReminder.shopId)?.deposit}
+          goodsName={depositReminder.name}
+          onClose={() => setDepositReminder(null)}
+          onGoPay={
+            onGoShop
+              ? () => {
+                  setDepositReminder(null);
+                  onGoShop();
+                }
+              : undefined
           }
         />
       )}

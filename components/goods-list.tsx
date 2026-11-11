@@ -32,6 +32,11 @@ import { Select, categoryTree } from "@/components/shop-form-fields";
 import { materialCategories } from "@/lib/materials-data";
 import { RichTextView } from "@/components/rich-text-editor";
 import { ListRow, listMinWidth } from "@/components/list-row";
+import { merchantShopByName } from "@/components/shop-info";
+import {
+  DepositReminderDialog,
+  depositUnpaid,
+} from "@/components/shop-deposit-reminder";
 import {
   DEFAULT_LISTING_RULES,
   ListingRulesSections,
@@ -688,6 +693,25 @@ const goodsData: Goods[] = [
     ],
     createdAt: "2024-10-28 15:40",
     updatedAt: "2024-10-28 16:05",
+  },
+  {
+    code: "G2024110501",
+    shop: "围挡与临建物资租售店（青浦）",
+    name: "彩钢围挡",
+    spec: "2000×2500mm / 标准块",
+    category: "循环物资",
+    subCategory: "临建类",
+    unit: "块",
+    stock: 1200,
+    status: "pending",
+    location: "上海市 青浦区 华新镇 新府中路 1500 号堆场",
+    images: ["/images/goods-safety-net.png"],
+    banAreas: ["西藏自治区", "新疆维吾尔自治区"],
+    freight: "按车计费：¥ 1,200 / 车（13m 平板），市内 ¥ 600 / 车",
+    description: "镀锌方管骨架 + 0.5mm 彩钢板，含立柱与底座，适用于市政与房建工地临时围挡。",
+    listings: [],
+    createdAt: "2024-11-06 10:20",
+    updatedAt: "2024-11-06 10:20",
   },
 ];
 
@@ -4029,14 +4053,19 @@ export function GoodsList({
   onCreate,
   onEditDraft,
   onTitleChange,
+  onGoShop,
 }: {
   onCreate: () => void;
   /** 草稿「继续编辑」：在当前页打开发布表单并预填草稿内容 */
   onEditDraft?: (draft: GoodsPublishDraft) => void;
   /** 页内打开上架 / 委托时同步页面标题 */
   onTitleChange?: (title: string | null) => void;
+  /** 上架被保证金拦截时跳转店铺管理缴纳 */
+  onGoShop?: () => void;
 }) {
   const [goods, setGoods] = useState<Goods[]>(goodsData);
+  /** 上架前校验：所属店铺未缴纳开店保证金时弹窗提醒，不进入上架页 */
+  const [depositReminder, setDepositReminder] = useState<Goods | null>(null);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [applied, setApplied] = useState<Filters>(emptyFilters);
   const [dialog, setDialog] = useState<{
@@ -4106,6 +4135,10 @@ export function GoodsList({
       onEditDraft(
         toPublishDraft(goods.filter((x) => x.name === g.name && x.status === "draft")),
       );
+      return;
+    }
+    if (action === "list" && depositUnpaid(merchantShopByName(g.shop)?.deposit)) {
+      setDepositReminder(g);
       return;
     }
     setDialog({ action, code: g.code });
@@ -4514,6 +4547,23 @@ export function GoodsList({
               }),
               `已下架：${dialogGoods.name}`,
             )
+          }
+        />
+      )}
+
+      {depositReminder && (
+        <DepositReminderDialog
+          shopName={depositReminder.shop}
+          deposit={merchantShopByName(depositReminder.shop)?.deposit}
+          goodsName={depositReminder.name}
+          onClose={() => setDepositReminder(null)}
+          onGoPay={
+            onGoShop
+              ? () => {
+                  setDepositReminder(null);
+                  onGoShop();
+                }
+              : undefined
           }
         />
       )}
