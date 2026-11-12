@@ -155,7 +155,12 @@ export function PageBar({
   );
 }
 
-export function OrderInfoCard({
+export function goodsCountOf(lines: { name: string }[]) {
+  return new Set(lines.map((l) => l.name)).size;
+}
+
+/** 商品明细表：按商品 / 规格逐行列示数量、单价、税率与小计 */
+export function SaleLinesTable({
   order: o,
   amountLabel = "订单金额",
 }: {
@@ -165,7 +170,117 @@ export function OrderInfoCard({
   const amount = saleAmount(o);
   const tax = goodsTax(o);
   const lines = orderLines(o);
-  const cols = "grid-cols-[minmax(0,1.6fr)_0.8fr_1fr_88px_1fr]";
+  const cols = "grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_0.8fr_1fr_88px_1fr]";
+  return (
+    <div className="overflow-hidden rounded border border-border">
+      <div
+        className={cn(
+          "grid bg-muted/50 px-4 py-2 text-xs text-muted-foreground",
+          cols,
+        )}
+      >
+        <span>商品</span>
+        <span>
+          规格
+          {lines.length > 1 && (
+            <span className="ml-1">（{lines.length} 项）</span>
+          )}
+        </span>
+        <span className="text-right">数量</span>
+        <span className="text-right">单价</span>
+        <span className="text-right">税率</span>
+        <span className="text-right">小计</span>
+      </div>
+      <ul className="divide-y divide-border">
+        {lines.map((l) => {
+          const below = l.minOrder !== undefined && l.quantity < l.minOrder;
+          return (
+            <li
+              key={l.code}
+              className={cn("grid items-center px-4 py-3 text-sm", cols)}
+            >
+              <span className="truncate font-medium" title={l.name}>
+                {l.name}
+              </span>
+              <span className="truncate text-muted-foreground" title={l.spec}>
+                {l.spec}
+              </span>
+              <span
+                className={cn("text-right tabular-nums", below && "text-red-600")}
+                title={
+                  l.minOrder !== undefined
+                    ? `起订 ${l.minOrder.toLocaleString()} ${l.unit}${below ? "，未达起订量" : ""}`
+                    : undefined
+                }
+              >
+                {l.quantity.toLocaleString()} {l.unit}
+              </span>
+              <span className="text-right tabular-nums">
+                ¥{" "}
+                {l.unitPrice.toLocaleString("zh-CN", {
+                  maximumFractionDigits: 2,
+                })}{" "}
+                / {l.unit}
+              </span>
+              <span className="text-right text-xs text-muted-foreground">
+                {taxLabel(l.taxRate)}
+              </span>
+              <span className="text-right tabular-nums">
+                {fmtMoney(l.unitPrice * l.quantity)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex items-center justify-end gap-6 border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+        {tax > 0 && <span>其中税额 {fmtMoney(tax)}</span>}
+        <span>运费 {o.freight ? fmtMoney(o.freight) : "免运费"}</span>
+        <span>
+          {amountLabel}{" "}
+          <span className="text-sm font-semibold text-foreground">
+            {fmtMoney(amount)}
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** 独立的「商品明细」模块（付款 / 确认收款等页面与订单信息分开展示） */
+export function OrderLinesCard({
+  order: o,
+  amountLabel,
+}: {
+  order: SaleOrder;
+  amountLabel?: string;
+}) {
+  const lines = orderLines(o);
+  return (
+    <Card
+      title="商品明细"
+      extra={
+        <span className="text-xs text-muted-foreground">
+          {goodsCountOf(lines)} 个商品 / {lines.length} 个规格
+        </span>
+      }
+    >
+      <SaleLinesTable order={o} amountLabel={amountLabel} />
+    </Card>
+  );
+}
+
+export function OrderInfoCard({
+  order: o,
+  amountLabel = "订单金额",
+  showLines = false,
+}: {
+  order: SaleOrder;
+  amountLabel?: string;
+  /** 在订单信息内直接列出商品明细（合同类页面）；默认不展示，由页面单独的商品明细模块承载 */
+  showLines?: boolean;
+}) {
+  const amount = saleAmount(o);
+  const lines = orderLines(o);
   return (
     <Card title="订单信息">
       <InfoGrid
@@ -176,7 +291,7 @@ export function OrderInfoCard({
               {o.id}
             </span>,
           ],
-          ["商品名称", o.goods.name],
+          ["商品", `${goodsCountOf(lines)} 个商品 / ${lines.length} 个规格`],
           ["下单时间", o.createdAt],
           ["履约方式", o.payTerm],
           ["税率", taxRatesOf(o).map(taxLabel).join(" / ")],
@@ -201,75 +316,18 @@ export function OrderInfoCard({
             ),
           ],
           ["收货地址", o.address],
+          [
+            amountLabel,
+            <span key="amt" className="font-semibold tabular-nums">
+              {fmtMoney(amount)}
+              <span className="ml-1 font-normal text-xs text-muted-foreground">
+                {o.freight ? `含运费 ${fmtMoney(o.freight)}` : "免运费"}
+              </span>
+            </span>,
+          ],
         ]}
       />
-      <div className="overflow-hidden rounded border border-border">
-        <div
-          className={cn(
-            "grid bg-muted/50 px-4 py-2 text-xs text-muted-foreground",
-            cols,
-          )}
-        >
-          <span>
-            规格
-            {lines.length > 1 && (
-              <span className="ml-1">（{lines.length} 项）</span>
-            )}
-          </span>
-          <span className="text-right">数量（{o.goods.unit}）</span>
-          <span className="text-right">单价</span>
-          <span className="text-right">税率</span>
-          <span className="text-right">小计</span>
-        </div>
-        <ul className="divide-y divide-border">
-          {lines.map((l) => {
-            const below = l.minOrder !== undefined && l.quantity < l.minOrder;
-            return (
-              <li
-                key={l.code}
-                className={cn("grid items-center px-4 py-3 text-sm", cols)}
-              >
-                <span className="truncate font-medium" title={l.spec}>
-                  {l.spec}
-                </span>
-                <span
-                  className={cn("text-right tabular-nums", below && "text-red-600")}
-                  title={
-                    l.minOrder !== undefined
-                      ? `起订 ${l.minOrder.toLocaleString()} ${l.unit}${below ? "，未达起订量" : ""}`
-                      : undefined
-                  }
-                >
-                  {l.quantity.toLocaleString()}
-                </span>
-                <span className="text-right tabular-nums">
-                  ¥{" "}
-                  {l.unitPrice.toLocaleString("zh-CN", {
-                    maximumFractionDigits: 2,
-                  })}{" "}
-                  / {l.unit}
-                </span>
-                <span className="text-right text-xs text-muted-foreground">
-                  {taxLabel(l.taxRate)}
-                </span>
-                <span className="text-right tabular-nums">
-                  {fmtMoney(l.unitPrice * l.quantity)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="flex items-center justify-end gap-6 border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-          {tax > 0 && <span>其中税额 {fmtMoney(tax)}</span>}
-          <span>运费 {o.freight ? fmtMoney(o.freight) : "免运费"}</span>
-          <span>
-            {amountLabel}{" "}
-            <span className="text-sm font-semibold text-foreground">
-              {fmtMoney(amount)}
-            </span>
-          </span>
-        </div>
-      </div>
+      {showLines && <SaleLinesTable order={o} amountLabel={amountLabel} />}
     </Card>
   );
 }

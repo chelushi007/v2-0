@@ -592,7 +592,7 @@ function ShopDetail({
           <Field label="服务方式" value={<ServiceTags services={shop.services} />} />
           <Field label="联系人" value={`${shop.contact} · ${shop.phone}`} />
           <Field label="受理类目" value={shop.categories.length ? shop.categories.join('、') : '不限类目'} />
-          <Field label="服务区域" value={shop.serviceAreas.join('、')} />
+          <Field label="服务区域" value={shop.serviceAreas.length ? shop.serviceAreas.join('、') : '全国（未限定）'} />
           <Field label="店铺地址" value={`${fmtRegion(shop)} ${shop.detailAddress}`} full />
           <Field label="最近更新" value={shop.updatedAt} />
           <Field label="店铺简介" value={<RichTextView html={shop.intro} empty="—" />} full />
@@ -663,7 +663,7 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
   const toggleArea = (p: string) => setAreas((a) => (a.includes(p) ? a.filter((x) => x !== p) : [...a, p]))
   const toggleService = (m: ServiceMode) => setServices((s) => (s.includes(m) ? s.filter((x) => x !== m) : [...s, m]))
 
-  const complete = name.trim() && services.length > 0 && areas.length > 0 && region.province && contact.trim() && phone.trim()
+  const complete = name.trim() && services.length > 0 && region.province && contact.trim() && phone.trim()
   const canSubmit = !!complete && agreed
 
   const build = (): ProviderShop => {
@@ -737,7 +737,7 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
             <CategoryPicker value={categories} onChange={setCategories} />
           </FormRow>
 
-          <FormRow label="服务区域" required hint="可多选，按省级划分；委托方按服务区域筛选服务商店铺">
+          <FormRow label="服务区域" hint="选填，可多选，按省级划分；不填表示全国可受理，委托方按服务区域筛选服务商店铺">
             <div className="flex flex-wrap gap-2">
               {provinces.map((p) => {
                 const on = areas.includes(p)

@@ -47,7 +47,6 @@ import {
   DetailModal,
   FilterPanel,
   FilterRow,
-  GoodsCell,
   IdCell,
   KpiStrip,
   MoneyCell,
@@ -98,11 +97,19 @@ import {
   rentOrdersData,
   rentOriginalValue,
   rentStatusMeta,
-  rentStatusOrder,
+  rentPrepaidRemaining,
+  rentListStatusOf,
+  rentListStatusOrder,
+  rentListStatusMeta,
+  saleListStatusOf,
+  saleListStatusOrder,
+  saleListStatusMeta,
+  orderGoodsCount,
+  type RentListStatus,
+  type SaleListStatus,
   saleAmount,
   saleOrdersData,
   saleStatusMeta,
-  saleStatusOrder,
   sellerGoodsAmount,
   sellerPayable,
   settleAmount,
@@ -651,9 +658,22 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
     list.push(page("sellerConfirm", "确认商家对账", "对账", "primary"));
 
   const due = rentPeriodDue(o);
-  if (s === "unpaid" || (periodic && due)) {
+  // 先款后货分期：首期支付后，承租方可在发货 / 租赁期间继续支付剩余租金，直至付清
+  const installmentDue =
+    o.payTerm === "先款后货" &&
+    (s === "toShip" || s === "shipped" || s === "renting") &&
+    (o.payments?.length ?? 0) > 0 &&
+    rentPrepaidRemaining(o) > 0;
+  if (s === "unpaid" || (periodic && due) || installmentDue) {
     if (role === "buyer") {
-      if (!pending) list.push(page("pay", s === "unpaid" ? "去支付" : "支付本期租金", "支付"));
+      if (!pending)
+        list.push(
+          page(
+            "pay",
+            s === "unpaid" ? "去支付" : installmentDue && !(periodic && due) ? "支付剩余租金" : "支付本期租金",
+            "支付",
+          ),
+        );
     } else if (collector) {
       list.push(page("confirmPaid", "确认收款", "支付"));
       if (!pending)
@@ -898,7 +918,7 @@ function RentOrders({
   const [applied, setApplied] = useState<BaseFilters>(initialFilters);
   const [termDraft, setTermDraft] = useState("");
   const [termApplied, setTermApplied] = useState("");
-  const [status, setStatus] = useState<RentStatus | "">("");
+  const [status, setStatus] = useState<RentListStatus | "">("");
   /** 打开详情时默认定位的页签：售后操作入口直达「售后管理」 */
   const [detailTab, setDetailTab] = useState<RentDetailTab>("租赁信息");
   /** 合同 / 对账 / 支付等在本地页面中完成 */
@@ -924,9 +944,11 @@ function RentOrders({
     return true;
   };
   const base = rows.filter((o) => match(o, applied, termApplied));
-  const visible = status ? base.filter((o) => o.status === status) : base;
-  const countOf = (s: RentStatus | "") =>
-    s ? base.filter((o) => o.status === s).length : base.length;
+  const visible = status
+    ? base.filter((o) => rentListStatusOf(o.status) === status)
+    : base;
+  const countOf = (s: RentListStatus | "") =>
+    s ? base.filter((o) => rentListStatusOf(o.status) === s).length : base.length;
   const parties = [...new Set(rows.map((o) => counterpart(o, role)))];
   const providerShops = useProviderShops();
 
@@ -1031,15 +1053,20 @@ function RentOrders({
       render: (o) => <IdCell id={o.id} />,
     },
     {
-      key: "goods",
-      label: "商品名称",
-      width: "minmax(170px,1.3fr)",
+      key: "goodsCount",
+      label: "商品数",
+      width: "72px",
+      align: "right",
       render: (o) => (
-        <GoodsCell
-          name={o.goods.name}
-          extraCount={o.lines && o.lines.length > 1 ? o.lines.length - 1 : 0}
-        />
+        <span className="font-mono text-xs">{orderGoodsCount(rentOrderLines(o))}</span>
       ),
+    },
+    {
+      key: "specCount",
+      label: "规格数",
+      width: "72px",
+      align: "right",
+      render: (o) => <span className="font-mono text-xs">{rentOrderLines(o).length}</span>,
     },
     {
       key: "party",
@@ -1053,12 +1080,14 @@ function RentOrders({
       label: "出租方",
       width: "minmax(150px,1fr)",
       roles: ["buyer"],
-      render: (o) => (
-        <PartyCell
-          name={o.provider ?? o.seller}
-          sub={o.provider ? `商家：${o.seller}` : undefined}
-        />
-      ),
+      render: (o) => <PartyCell name={o.provider ?? o.seller} />,
+    },
+    {
+      key: "lessorOwner",
+      label: "委托商家",
+      width: "minmax(130px,1fr)",
+      roles: ["buyer"],
+      render: (o) => <PartyCell name={o.provider ? o.seller : "—"} />,
     },
     {
       key: "owner",
@@ -1086,12 +1115,14 @@ function RentOrders({
       label: "总租金",
       width: "112px",
       align: "right",
-      render: (o) => (
-        <MoneyCell
-          main={fmtMoney(rentAmount(o))}
-          sub={o.deduction ? `扣损耗 ${fmtMoney(o.deduction)}` : undefined}
-        />
-      ),
+      render: (o) => <MoneyCell main={fmtMoney(rentAmount(o))} />,
+    },
+    {
+      key: "deduction",
+      label: "损耗扣款",
+      width: "96px",
+      align: "right",
+      render: (o) => <MoneyCell main={o.deduction ? fmtMoney(o.deduction) : "—"} />,
     },
     {
       key: "deposit",
@@ -1125,36 +1156,54 @@ function RentOrders({
       render: (o) => <MoneyCell main={fmtMoney(baseGoodsAmount(o))} />,
     },
     {
+      key: "feeMode",
+      label: "收益方式",
+      width: "84px",
+      roles: ["provider"],
+      render: (o) => (
+        <span className="text-xs">{isServiceFeeOrder(o) ? "服务费" : "加价"}</span>
+      ),
+    },
+    {
       key: "serviceFeeRate",
       label: "服务费率",
       width: "84px",
       align: "right",
       roles: ["provider"],
+      render: (o) => <MoneyCell main={`${providerFeeRate(o)}%`} />,
+    },
+    {
+      key: "termStart",
+      label: "起租日",
+      width: "100px",
+      render: (o) => <span className="font-mono text-xs">{o.startDate}</span>,
+    },
+    {
+      key: "termEnd",
+      label: "到期 / 归还日",
+      width: "110px",
       render: (o) => (
-        <MoneyCell
-          main={`${providerFeeRate(o)}%`}
-          sub={isServiceFeeOrder(o) ? "服务费" : "加价"}
-        />
+        <span className="font-mono text-xs">{o.returnDate ?? o.dueDate}</span>
       ),
     },
     {
-      key: "term",
-      label: "租期",
-      width: "150px",
+      key: "termDays",
+      label: "租期天数",
+      width: "80px",
+      align: "right",
+      render: (o) => <span className="font-mono text-xs">{rentDays(o)}</span>,
+    },
+    {
+      key: "overdue",
+      label: "逾期",
+      width: "72px",
+      align: "right",
       render: (o) => {
         const od = overdueDays(o);
-        return (
-          <span className="flex flex-col text-xs">
-            <span className="font-mono">
-              {o.startDate} ~ {o.returnDate ?? o.dueDate}
-            </span>
-            <span className="text-muted-foreground">
-              {rentDays(o)} 天{o.returnDate ? " · 已归还" : ""}
-              {od > 0 && (
-                <span className="ml-1 text-red-600">逾期 {od} 天</span>
-              )}
-            </span>
-          </span>
+        return od > 0 ? (
+          <span className="font-mono text-xs text-red-600">{od} 天</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
         );
       },
     },
@@ -1175,12 +1224,11 @@ function RentOrders({
     {
       key: "status",
       label: "状态",
-      width: "76px",
-      render: (o) => (
-        <Tag className={rentStatusMeta[o.status].className}>
-          {rentStatusMeta[o.status].label}
-        </Tag>
-      ),
+      width: "100px",
+      render: (o) => {
+        const m = rentListStatusMeta[rentListStatusOf(o.status)];
+        return <Tag className={m.className}>{m.label}</Tag>;
+      },
     },
     {
       key: "created",
@@ -1772,8 +1820,8 @@ function RentOrders({
       />
       <div className="overflow-hidden rounded-md border border-border bg-card">
         <StatusTabs
-          order={rentStatusOrder}
-          meta={rentStatusMeta}
+          order={rentListStatusOrder}
+          meta={rentListStatusMeta}
           active={status}
           countOf={countOf}
           onSelect={setStatus}
@@ -2104,7 +2152,7 @@ function SaleOrders({
   const [applied, setApplied] = useState<BaseFilters>(initialFilters);
   const [termDraft, setTermDraft] = useState("");
   const [termApplied, setTermApplied] = useState("");
-  const [status, setStatus] = useState<SaleStatus | "">("");
+  const [status, setStatus] = useState<SaleListStatus | "">("");
 
   const match = (o: SaleOrder, f: BaseFilters, term: string) => {
     const kw = f.keyword.trim().toLowerCase();
@@ -2131,9 +2179,11 @@ function SaleOrders({
     return true;
   };
   const base = rows.filter((o) => match(o, applied, termApplied));
-  const visible = status ? base.filter((o) => o.status === status) : base;
-  const countOf = (s: SaleStatus | "") =>
-    s ? base.filter((o) => o.status === s).length : base.length;
+  const visible = status
+    ? base.filter((o) => saleListStatusOf(o.status) === status)
+    : base;
+  const countOf = (s: SaleListStatus | "") =>
+    s ? base.filter((o) => saleListStatusOf(o.status) === s).length : base.length;
   const parties = [...new Set(rows.map((o) => counterpart(o, role)))];
   const providerShops = useProviderShops();
 
@@ -2277,15 +2327,20 @@ function SaleOrders({
       render: (o) => <IdCell id={o.id} />,
     },
     {
-      key: "goods",
-      label: "商品名称",
-      width: "minmax(180px,1.4fr)",
+      key: "goodsCount",
+      label: "商品数",
+      width: "72px",
+      align: "right",
       render: (o) => (
-        <GoodsCell
-          name={o.goods.name}
-          extraCount={o.lines && o.lines.length > 1 ? o.lines.length - 1 : 0}
-        />
+        <span className="font-mono text-xs">{orderGoodsCount(orderLines(o))}</span>
       ),
+    },
+    {
+      key: "specCount",
+      label: "规格数",
+      width: "72px",
+      align: "right",
+      render: (o) => <span className="font-mono text-xs">{orderLines(o).length}</span>,
     },
     {
       key: "buyer",
@@ -2299,12 +2354,14 @@ function SaleOrders({
       label: "卖方",
       width: "minmax(150px,1fr)",
       roles: ["buyer"],
-      render: (o) => (
-        <PartyCell
-          name={o.provider ?? o.seller}
-          sub={o.provider ? `商家：${o.seller}` : undefined}
-        />
-      ),
+      render: (o) => <PartyCell name={o.provider ?? o.seller} />,
+    },
+    {
+      key: "sellerOwner",
+      label: "委托商家",
+      width: "minmax(130px,1fr)",
+      roles: ["buyer"],
+      render: (o) => <PartyCell name={o.provider ? o.seller : "—"} />,
     },
     {
       key: "owner",
@@ -2344,17 +2401,21 @@ function SaleOrders({
       render: (o) => <MoneyCell main={fmtMoney(baseGoodsAmount(o))} />,
     },
     {
+      key: "feeMode",
+      label: "收益方式",
+      width: "84px",
+      roles: ["provider"],
+      render: (o) => (
+        <span className="text-xs">{isServiceFeeOrder(o) ? "服务费" : "加价"}</span>
+      ),
+    },
+    {
       key: "serviceFeeRate",
       label: "服务费率",
       width: "84px",
       align: "right",
       roles: ["provider"],
-      render: (o) => (
-        <MoneyCell
-          main={`${providerFeeRate(o)}%`}
-          sub={isServiceFeeOrder(o) ? "服务费" : "加价"}
-        />
-      ),
+      render: (o) => <MoneyCell main={`${providerFeeRate(o)}%`} />,
     },
     {
       key: "amount",
@@ -2377,12 +2438,11 @@ function SaleOrders({
     {
       key: "status",
       label: "状态",
-      width: "72px",
-      render: (o) => (
-        <Tag className={saleStatusMeta[o.status].className}>
-          {saleStatusMeta[o.status].label}
-        </Tag>
-      ),
+      width: "100px",
+      render: (o) => {
+        const m = saleListStatusMeta[saleListStatusOf(o.status)];
+        return <Tag className={m.className}>{m.label}</Tag>;
+      },
     },
     {
       key: "created",
@@ -2907,8 +2967,8 @@ function SaleOrders({
       />
       <div className="overflow-hidden rounded-md border border-border bg-card">
         <StatusTabs
-          order={saleStatusOrder}
-          meta={saleStatusMeta}
+          order={saleListStatusOrder}
+          meta={saleListStatusMeta}
           active={status}
           countOf={countOf}
           onSelect={setStatus}

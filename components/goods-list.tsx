@@ -32,6 +32,11 @@ import { Select, categoryTree } from "@/components/shop-form-fields";
 import { materialCategories } from "@/lib/materials-data";
 import { RichTextView } from "@/components/rich-text-editor";
 import { ListRow, listMinWidth } from "@/components/list-row";
+import { merchantShopByName } from "@/components/shop-info";
+import {
+  DepositReminderDialog,
+  depositUnpaid,
+} from "@/components/shop-deposit-reminder";
 import {
   DEFAULT_LISTING_RULES,
   ListingRulesSections,
@@ -689,6 +694,25 @@ const goodsData: Goods[] = [
     createdAt: "2024-10-28 15:40",
     updatedAt: "2024-10-28 16:05",
   },
+  {
+    code: "G2024110501",
+    shop: "围挡与临建物资租售店（青浦）",
+    name: "彩钢围挡",
+    spec: "2000×2500mm / 标准块",
+    category: "循环物资",
+    subCategory: "临建类",
+    unit: "块",
+    stock: 1200,
+    status: "pending",
+    location: "上海市 青浦区 华新镇 新府中路 1500 号堆场",
+    images: ["/images/goods-safety-net.png"],
+    banAreas: ["西藏自治区", "新疆维吾尔自治区"],
+    freight: "按车计费：¥ 1,200 / 车（13m 平板），市内 ¥ 600 / 车",
+    description: "镀锌方管骨架 + 0.5mm 彩钢板，含立柱与底座，适用于市政与房建工地临时围挡。",
+    listings: [],
+    createdAt: "2024-11-06 10:20",
+    updatedAt: "2024-11-06 10:20",
+  },
 ];
 
 export const bizMeta: Record<BizType, { label: string; className: string }> = {
@@ -1319,9 +1343,11 @@ function ProviderCombobox({
   const filtered = options.filter((p) => fuzzyMatch(p, query));
   const activeIndex = Math.min(cursor, Math.max(filtered.length - 1, 0));
 
+  // 一张委托单只能委托一家服务商：选择即替换，并收起列表
   const toggle = (p: string) => {
-    onChange(value.includes(p) ? value.filter((x) => x !== p) : [...value, p]);
+    onChange(value.includes(p) ? [] : [p]);
     setQuery("");
+    setOpen(false);
     inputRef.current?.focus();
   };
   const remove = (p: string) => onChange(value.filter((x) => x !== p));
@@ -1395,7 +1421,7 @@ function ProviderCombobox({
             open && filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined
           }
           value={query}
-          placeholder={value.length === 0 ? placeholder : "继续搜索添加"}
+          placeholder={value.length === 0 ? placeholder : "搜索可更换服务商"}
           onChange={(e) => {
             setQuery(e.target.value);
             setCursor(0);
@@ -1426,7 +1452,6 @@ function ProviderCombobox({
         <ul
           id={listId}
           role="listbox"
-          aria-multiselectable
           aria-label="服务商列表"
           className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded border border-border bg-popover py-1 text-sm shadow-md"
         >
@@ -1696,8 +1721,8 @@ function EntrustDialog({
         <>
           <span className="mr-auto text-xs text-muted-foreground">
             {providers.length > 0 && anyIncluded
-              ? `将生成 ${providers.length} 张委托单，每张委托 ${lineState.filter((x) => x.included).length} 个规格共 ${totalQty.toLocaleString()} ${head.unit}`
-              : "委托以整个商品为单位，可全部或部分规格委托"}
+              ? `将向「${providers[0]}」发起 1 张委托单，委托 ${lineState.filter((x) => x.included).length} 个规格共 ${totalQty.toLocaleString()} ${head.unit}`
+              : "委托以整个商品为单位，可全部或部分规格委托；一张委托单只能选择一家服务商"}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
             取消
@@ -1760,7 +1785,7 @@ function EntrustDialog({
             })}
           </div>
         </DialogField>
-        <DialogField label="服务商" required>
+        <DialogField label="服务商" required hint="单选，一张委托单只能委托一家服务商">
           <ProviderCombobox value={providers} onChange={setProviders} />
         </DialogField>
       </div>
@@ -4029,14 +4054,19 @@ export function GoodsList({
   onCreate,
   onEditDraft,
   onTitleChange,
+  onGoShop,
 }: {
   onCreate: () => void;
   /** 草稿「继续编辑」：在当前页打开发布表单并预填草稿内容 */
   onEditDraft?: (draft: GoodsPublishDraft) => void;
   /** 页内打开上架 / 委托时同步页面标题 */
   onTitleChange?: (title: string | null) => void;
+  /** 上架被保证金拦截时跳转店铺管理缴纳 */
+  onGoShop?: () => void;
 }) {
   const [goods, setGoods] = useState<Goods[]>(goodsData);
+  /** 待运营商品上架前校验：所属店铺未缴纳开店保证金时弹窗提醒，不进入上架页 */
+  const [depositReminder, setDepositReminder] = useState<Goods | null>(null);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [applied, setApplied] = useState<Filters>(emptyFilters);
   const [dialog, setDialog] = useState<{
@@ -4106,6 +4136,15 @@ export function GoodsList({
       onEditDraft(
         toPublishDraft(goods.filter((x) => x.name === g.name && x.status === "draft")),
       );
+      return;
+    }
+    // 仅「待运营」商品上架时校验保证金；运营中 / 已下架等曾上架成功的商品不再拦截
+    if (
+      action === "list" &&
+      g.status === "pending" &&
+      depositUnpaid(merchantShopByName(g.shop)?.deposit)
+    ) {
+      setDepositReminder(g);
       return;
     }
     setDialog({ action, code: g.code });
@@ -4514,6 +4553,23 @@ export function GoodsList({
               }),
               `已下架：${dialogGoods.name}`,
             )
+          }
+        />
+      )}
+
+      {depositReminder && (
+        <DepositReminderDialog
+          shopName={depositReminder.shop}
+          deposit={merchantShopByName(depositReminder.shop)?.deposit}
+          goodsName={depositReminder.name}
+          onClose={() => setDepositReminder(null)}
+          onGoPay={
+            onGoShop
+              ? () => {
+                  setDepositReminder(null);
+                  onGoShop();
+                }
+              : undefined
           }
         />
       )}

@@ -4,6 +4,8 @@ import type { BizType } from "@/components/goods-list";
 export const TODAY = "2024-10-28";
 
 /** 三个演示账号。同一笔订单会同时出现在相关角色的列表中，只是视角与可用操作不同 */
+import { buildMultiRentOrders, buildMultiSaleOrders } from "@/lib/orders-sample-multi";
+
 export const DEMO = {
   seller: "演示商户（上海）有限公司",
   buyer: "演示集团股份有限公司",
@@ -84,6 +86,10 @@ export type OrderLine = OrderGoods & {
   unitPrice: number;
   /** 租赁订单：该规格押金单价 */
   deposit?: number;
+  /** 议价前（下单时）的成交单价；首次接受议价时记录，用于议价前后金额对比 */
+  listPrice?: number;
+  /** 议价前（下单时）的押金单价（仅租赁） */
+  listDeposit?: number;
 };
 /** 对账单中某个商品本期对账的数量 */
 export type StatementLine = { code: string; quantity: number };
@@ -663,6 +669,90 @@ export const saleStatusMeta: Record<SaleStatus, Meta> = {
   cancelled: { label: "已取消", className: gray },
 };
 
+/* ---------- 列表合并状态 ---------- */
+
+/**
+ * 订单列表以订单视角展示时的合并状态：
+ * 待对账 + 待付款 → 待对账/付款；待发货 + 待收货 → 待发货/收货。
+ * 订单详情与操作仍使用原始状态，列表页签 / 状态列按合并状态展示。
+ */
+export type RentListStatus =
+  | "negotiating"
+  | "toDeposit"
+  | "settling"
+  | "fulfilling"
+  | "renting"
+  | "returning"
+  | "checking"
+  | "done"
+  | "cancelled";
+
+export function rentListStatusOf(s: RentStatus): RentListStatus {
+  if (s === "toReconcile" || s === "unpaid") return "settling";
+  if (s === "toShip" || s === "shipped") return "fulfilling";
+  return s;
+}
+
+export const rentListStatusOrder: RentListStatus[] = [
+  "negotiating",
+  "toDeposit",
+  "settling",
+  "fulfilling",
+  "renting",
+  "returning",
+  "done",
+  "cancelled",
+];
+
+export const rentListStatusMeta: Record<RentListStatus, Meta> = {
+  negotiating: rentStatusMeta.negotiating,
+  toDeposit: rentStatusMeta.toDeposit,
+  settling: { label: "待对账/付款", className: amber },
+  fulfilling: { label: "待发货/收货", className: blue },
+  renting: rentStatusMeta.renting,
+  returning: rentStatusMeta.returning,
+  checking: rentStatusMeta.checking,
+  done: rentStatusMeta.done,
+  cancelled: rentStatusMeta.cancelled,
+};
+
+export type SaleListStatus =
+  | "negotiating"
+  | "settling"
+  | "fulfilling"
+  | "done"
+  | "afterSale"
+  | "cancelled";
+
+export function saleListStatusOf(s: SaleStatus): SaleListStatus {
+  if (s === "toReconcile" || s === "unpaid") return "settling";
+  if (s === "toShip" || s === "shipped") return "fulfilling";
+  return s;
+}
+
+export const saleListStatusOrder: SaleListStatus[] = [
+  "negotiating",
+  "settling",
+  "fulfilling",
+  "done",
+  "afterSale",
+  "cancelled",
+];
+
+export const saleListStatusMeta: Record<SaleListStatus, Meta> = {
+  negotiating: saleStatusMeta.negotiating,
+  settling: { label: "待对账/付款", className: amber },
+  fulfilling: { label: "待发货/收货", className: blue },
+  done: saleStatusMeta.done,
+  afterSale: saleStatusMeta.afterSale,
+  cancelled: saleStatusMeta.cancelled,
+};
+
+/** 订单明细按商品名称归并后的商品个数（一个商品可含多个规格行） */
+export function orderGoodsCount(lines: { name: string }[]) {
+  return new Set(lines.map((l) => l.name)).size;
+}
+
 /* ---------- 计算工具 ---------- */
 
 const DAY = 86_400_000;
@@ -955,6 +1045,23 @@ export function settleAmount(o: RentOrder | SaleOrder) {
   return o.payTerm === "先款后货"
     ? rentAmount(o)
     : rentAmount(o) - (o.deduction ?? 0);
+}
+
+/** 先款后货租赁的应付总额：全租期租金 + 进场运费（押金单独缴纳，不计入） */
+export function rentPrepaidTotal(o: RentOrder) {
+  return rentAmount(o) + o.freight;
+}
+
+/** 租金支付记录合计（含待确认），押金另行记录于 depositPayment */
+export function rentPaidAmount(o: RentOrder, includePending = true) {
+  return (o.payments ?? [])
+    .filter((p) => includePending || p.state === "已到账")
+    .reduce((s, p) => s + p.amount, 0);
+}
+
+/** 先款后货租赁尚未支付的租金（含运费） */
+export function rentPrepaidRemaining(o: RentOrder) {
+  return Math.max(0, Math.round((rentPrepaidTotal(o) - rentPaidAmount(o)) * 100) / 100);
 }
 
 /** 付款完成后的下一状态 */
@@ -3825,6 +3932,7 @@ export const rentOrdersData: RentOrder[] = [
       },
     ],
   },
+  ...buildMultiRentOrders(),
 ];
 
 /* ---------- 销售订单 ---------- */
@@ -5731,4 +5839,5 @@ export const saleOrdersData: SaleOrder[] = [
       },
     ],
   },
+  ...buildMultiSaleOrders(),
 ];

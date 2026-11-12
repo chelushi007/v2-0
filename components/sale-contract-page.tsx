@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { goodsSummary } from '@/components/order-goods-table'
 import { AlertTriangle, FileSignature, FileText, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -117,7 +118,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
-          <OrderInfoCard order={o} amountLabel="合同金额" />
+          <OrderInfoCard order={o} amountLabel="合同金额" showLines />
 
           {below.length > 0 && (
             <div role="alert" className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
@@ -212,7 +213,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
                 ['签署方式', mode === '线上' ? '线上电子签' : '线下纸质签'],
                 ...(mode === '线下' ? ([['自定义编号', customNo.trim() || '—']] as [string, React.ReactNode][]) : []),
                 ['合同模板', template.name],
-                ['标的', lines.length > 1 ? `${lines[0].name} 等 ${lines.length} 项` : `${o.goods.name} ${o.quantity.toLocaleString()} ${o.goods.unit}`],
+                ['标的', goodsSummary(lines)],
                 ['履约方式', o.payTerm],
                 ['税率', taxText],
                 ['起订量校验', below.length ? <span key="mo" className="text-amber-700">{below.length} 项未达</span> : '全部达标'],

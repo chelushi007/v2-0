@@ -26,6 +26,7 @@ import {
   InfoGrid,
   ModeOption,
   OrderInfoCard,
+  OrderLinesCard,
   PageBar,
   ReadonlyField,
   TEXTAREA_CLS,
@@ -133,7 +134,7 @@ export function SaleContractConfirmPage({
       <PageBar title="确认合同" order={o} onBack={onBack} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
-          <OrderInfoCard order={o} />
+          <OrderInfoCard order={o} amountLabel="合同金额" showLines />
 
           <Card
             title="合同信息"
@@ -462,8 +463,8 @@ export function SaleReceivePage({
                   cols,
                 )}
               >
-                <Th>规格</Th>
-                <Th align="right">订购数量（{o.goods.unit}）</Th>
+                <Th>商品 / 规格</Th>
+                <Th align="right">订购数量</Th>
                 <Th align="right">已签收</Th>
                 <Th align="right">本次发货</Th>
                 <Th align="right">实收数量</Th>
@@ -488,10 +489,17 @@ export function SaleReceivePage({
                       cols,
                     )}
                   >
-                    <span className="truncate font-medium" title={l.spec}>
-                      {l.spec}
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium" title={l.name}>
+                        {l.name}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground" title={l.spec}>
+                        {l.spec}
+                      </span>
                     </span>
-                    <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
+                    <span className="text-right tabular-nums">
+                      {l.quantity.toLocaleString()} {l.unit}
+                    </span>
                     <span className="text-right tabular-nums text-muted-foreground">
                       {before > 0 ? before.toLocaleString() : "—"}
                     </span>
@@ -716,7 +724,7 @@ function StatementLinesTable({
     : lines.map((l) => ({ ...l }));
   const goods = rows.reduce((s, r) => s + r.unitPrice * r.quantity, 0);
   const amount = statement?.amount ?? o.statementAmount ?? saleAmount(o);
-  const freight = Math.max(0, amount - goods);
+  const other = Math.max(0, amount - goods);
   const cols = "grid-cols-[minmax(0,1.6fr)_1fr_1fr_1fr]";
   return (
     <div className="overflow-hidden rounded border border-border">
@@ -726,9 +734,9 @@ function StatementLinesTable({
           cols,
         )}
       >
-        <Th>规格</Th>
+        <Th>商品 / 规格</Th>
         <Th align="right">单价</Th>
-        <Th align="right">本期对账数量（{o.goods.unit}）</Th>
+        <Th align="right">本期对账数量</Th>
         <Th align="right">金额</Th>
       </div>
       {rows.map((r) => (
@@ -739,13 +747,20 @@ function StatementLinesTable({
             cols,
           )}
         >
-          <span className="truncate font-medium" title={r.spec}>
-            {r.spec}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium" title={r.name}>
+              {r.name}
+            </span>
+            <span className="truncate text-xs text-muted-foreground" title={r.spec}>
+              {r.spec}
+            </span>
           </span>
           <span className="text-right tabular-nums">
             ¥ {r.unitPrice.toLocaleString("zh-CN")}/{r.unit}
           </span>
-          <span className="text-right tabular-nums">{r.quantity.toLocaleString()}</span>
+          <span className="text-right tabular-nums">
+            {r.quantity.toLocaleString()} {r.unit}
+          </span>
           <span className="text-right tabular-nums">
             {fmtMoney(r.unitPrice * r.quantity)}
           </span>
@@ -756,10 +771,12 @@ function StatementLinesTable({
           <span>货款小计</span>
           <Money n={goods} />
         </div>
-        <div className="flex justify-between text-muted-foreground">
-          <span>运费 / 其他</span>
-          <Money n={freight} />
-        </div>
+        {other > 0 && (
+          <div className="flex justify-between text-muted-foreground">
+            <span>其他调整（运费不纳入对账）</span>
+            <Money n={other} />
+          </div>
+        )}
         <div className="flex justify-between pt-1 text-sm font-medium">
           <span>本期对账金额</span>
           <Money n={amount} />
@@ -976,15 +993,21 @@ export function SalePayPage({
   const due = skipReconcile
     ? saleAmount(o)
     : (statement?.amount ?? o.statementAmount ?? saleAmount(o));
+  // 先款后货：一次性支付全款，金额不可拆分
+  const payInFull = o.payTerm === "先款后货";
+  const remaining = Math.max(0, Math.round((due - paid) * 100) / 100);
 
-  const [amount, setAmount] = useState(String(due));
+  const [amount, setAmount] = useState(String(payInFull ? remaining : due));
   const [method, setMethod] = useState<PayMethod>(o.payMethod);
   const [voucher, setVoucher] = useState<PaymentVoucher | null>(null);
   const [paidAt, setPaidAt] = useState(TODAY);
   const [note, setNote] = useState("");
 
   const amt = Number(amount);
-  const amountOk = Number.isFinite(amt) && amt > 0 && amt <= due;
+  const amountOk = payInFull
+    ? amt === remaining && remaining > 0
+    : Number.isFinite(amt) && amt > 0 && amt <= due;
+  const payments = o.payments ?? [];
   const transfer = method === "线下支付";
   const valid = amountOk && (!transfer || voucher !== null) && paidAt.length > 0;
 
@@ -994,6 +1017,7 @@ export function SalePayPage({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <OrderInfoCard order={o} />
+          <OrderLinesCard order={o} />
 
           <Card title="付款信息">
             <InfoGrid
@@ -1015,22 +1039,31 @@ export function SalePayPage({
                   ),
                 ],
                 ["结算期限", fmtSettleDue(statement?.settleDue)],
-                ["收款方", `${sellerName(o)}（${o.provider ? "服务商" : "商家"}）`],
+                ["付款方", o.buyer],
+                ["收款方", sellerName(o)],
+                ["收款方角色", o.provider ? "服务商" : "商家"],
                 ["履约方式", o.payTerm],
+                ["付款规则", payInFull ? "先款后货：一次性支付全款" : "先货后款：按已确认对账单付款"],
               ]}
             />
             <div className="grid gap-4 sm:grid-cols-2">
               <DialogField
                 label="本次付款金额"
                 required
-                hint={amountOk ? undefined : `请输入 0 ~ ${fmtMoney(due)} 之间的金额`}
+                hint={
+                  payInFull
+                    ? `先款后货须一次性付清全款 ${fmtMoney(remaining)}，金额不可修改`
+                    : amountOk
+                      ? undefined
+                      : `请输入 0 ~ ${fmtMoney(due)} 之间的金额`
+                }
               >
                 <DialogInput
                   label="本次付款金额"
                   type="number"
                   prefix="¥"
                   value={amount}
-                  onChange={setAmount}
+                  onChange={payInFull ? () => undefined : setAmount}
                   invalid={!amountOk}
                 />
               </DialogField>
@@ -1047,7 +1080,48 @@ export function SalePayPage({
             </div>
           </Card>
 
+          {payments.length > 0 && (
+            <Card title="历史支付记录">
+              <div className="overflow-x-auto rounded border border-border">
+                <table className="w-full min-w-[560px] text-xs">
+                  <thead className="bg-muted/40 text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">支付单号</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">支付时间</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">支付方式</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">对应对账单</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">金额</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">状态</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payments.map((p) => (
+                      <tr key={p.no} className="border-t border-border">
+                        <td className="px-3 py-2 font-mono">{p.no}</td>
+                        <td className="px-3 py-2 text-muted-foreground">{p.at}</td>
+                        <td className="px-3 py-2">{p.method}</td>
+                        <td className="px-3 py-2 font-mono text-muted-foreground">{p.statementNo ?? "—"}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(p.amount)}</td>
+                        <td className={cn("px-3 py-2", p.state === "已到账" ? "text-emerald-700" : "text-amber-700")}>
+                          {p.state}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+
           <Card title="支付方式">
+            <InfoGrid
+              cols={3}
+              rows={[
+                ["付款方", o.buyer],
+                ["收款方", sellerName(o)],
+                ["收款方角色", o.provider ? "服务商" : "商家"],
+              ]}
+            />
             <div
               role="radiogroup"
               aria-label="支付方式"
@@ -1097,6 +1171,7 @@ export function SalePayPage({
               cols={2}
               rows={[
                 ["支付方式", transfer ? "线下支付" : "在线支付"],
+                ["付款方", o.buyer],
                 ["收款方", sellerName(o)],
                 ["付款日期", paidAt || "—"],
                 [

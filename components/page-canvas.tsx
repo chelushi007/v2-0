@@ -170,7 +170,13 @@ function HubLayout({ node, onNavigate }: { node: MenuNode; onNavigate: (id: stri
 }
 
 /** 商品管理：列表与发布商品在同一入口内切换 */
-function GoodsManage({ onTitleChange }: { onTitleChange: (title: string | null) => void }) {
+function GoodsManage({
+  onTitleChange,
+  onGoShop,
+}: {
+  onTitleChange: (title: string | null) => void
+  onGoShop: () => void
+}) {
   const [view, setView] = useState<'list' | 'publish'>('list')
   const [draft, setDraft] = useState<GoodsPublishDraft | null>(null)
   const go = (next: 'list' | 'publish', nextDraft: GoodsPublishDraft | null = null) => {
@@ -193,6 +199,7 @@ function GoodsManage({ onTitleChange }: { onTitleChange: (title: string | null) 
       onCreate={() => go('publish')}
       onEditDraft={(d) => go('publish', d)}
       onTitleChange={onTitleChange}
+      onGoShop={onGoShop}
     />
   )
 }
@@ -237,11 +244,11 @@ export function PageCanvas({ path, onNavigate }: Props) {
       {node.id === 'seller-shop' ? (
         <ShopInfo key={node.id} onTitleChange={setSubTitle} />
       ) : node.id === 'seller-goods' ? (
-        <GoodsManage key={node.id} onTitleChange={setSubTitle} />
+        <GoodsManage key={node.id} onTitleChange={setSubTitle} onGoShop={() => onNavigate('seller-shop')} />
       ) : node.id === 'provider-shop' ? (
         <ProviderShopPage key={node.id} onTitleChange={setSubTitle} />
       ) : node.id === 'provider-goods' ? (
-        <ProviderGoods key={node.id} onTitleChange={setSubTitle} />
+        <ProviderGoods key={node.id} onTitleChange={setSubTitle} onGoShop={() => onNavigate('provider-shop')} />
       ) : ordersRoute ? (
         <OrdersPage key={`${node.id}-${orderFocus ?? ''}`} role={ordersRoute.role} kind={ordersRoute.kind} initialKeyword={orderFocus} />
       ) : settleRoute ? (

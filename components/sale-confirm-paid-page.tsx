@@ -10,6 +10,7 @@ import {
   InfoGrid,
   INPUT_CLS,
   OrderInfoCard,
+  OrderLinesCard,
   PageBar,
   TEXTAREA_CLS,
 } from "@/components/sale-page-shared";
@@ -61,6 +62,7 @@ export function SaleConfirmPaidPage({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <OrderInfoCard order={o} amountLabel="应收金额" />
+          <OrderLinesCard order={o} amountLabel="应收金额" />
 
           <Card title="买方付款登记">
             {pending ? (

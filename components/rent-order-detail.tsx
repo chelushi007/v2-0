@@ -51,7 +51,6 @@ import {
   rentShippedQty,
   rentStatusMeta,
   settleAmount,
-  taxLabel,
   type DepositState,
   type OrderRole,
   type RentOrder,
@@ -59,15 +58,15 @@ import {
   type Statement,
 } from "@/lib/orders-data";
 import { providerShopName } from "@/lib/provider-shop-store";
+import { DocLinesTable, OrderGoodsTable, goodsSummary, groupOrderLines } from "@/components/order-goods-table";
 
-/** 页签与销售订单详情对齐：押金并入「支付/发票」，归还并入「售后管理」 */
+/** 页签与销售订单详情对齐：押金 / 租金支付 / 发票并入「对账单」，归还并入「售后管理」 */
 const TABS = [
   "租赁信息",
   "议价记录",
   "租赁合同",
   "对账单",
   "发货单",
-  "支付/发票",
   "售后管理",
   "业务日记",
 ] as const;
@@ -137,12 +136,11 @@ function DocCard({
 function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
   const overdue = overdueDays(o);
   const meta = rentStatusMeta[o.status];
-  const cols =
-    "grid-cols-[minmax(0,1.8fr)_minmax(72px,0.7fr)_minmax(130px,1.2fr)_56px_minmax(96px,1fr)_minmax(96px,1fr)]";
   const lines = rentOrderLines(o);
   const base: InfoItem[] = [
     { label: "订单编号", value: <Mono className="text-sm">{o.id}</Mono> },
-    { label: "商品名称", value: o.goods.name },
+    { label: "商品数", value: `${groupOrderLines(lines).length} 个` },
+    { label: "规格数", value: `${lines.length} 个` },
     {
       label: "订单状态",
       value: (
@@ -155,38 +153,30 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
     },
     {
       label: "订单总额（总租金）",
-      value: (
-        <span className="flex flex-col">
-          <span className="font-semibold tabular-nums">{fmtMoney(rentAmount(o))}</span>
-          <span className="text-xs text-muted-foreground">押金 {fmtMoney(depositTotal(o))}</span>
-        </span>
-      ),
+      value: <span className="font-semibold tabular-nums">{fmtMoney(rentAmount(o))}</span>,
     },
+    { label: "押金合计", value: <span className="tabular-nums">{fmtMoney(depositTotal(o))}</span> },
     { label: "租方（承租方）", value: o.buyer },
-    { label: "出租方（商家）", value: `${o.seller} · ${o.shop}` },
-    {
-      label: "业务类型",
-      value: o.provider
-        ? `委托租赁 · ${o.provider} · ${providerShopName(o.providerShopId)}`
-        : "自营租赁",
-    },
-    {
-      label: "租期",
-      value: `${o.startDate} ~ ${o.returnDate ?? o.dueDate}（${rentDays(o)} 天）`,
-    },
+    { label: "出租方（商家）", value: o.seller },
+    { label: "商家店铺", value: o.shop },
+    { label: "业务类型", value: o.provider ? "委托租赁" : "自营租赁" },
+    { label: "服务商", value: o.provider ?? "—" },
+    { label: "服务商店铺", value: o.provider ? providerShopName(o.providerShopId) : "—" },
+    { label: "起租日", value: o.startDate },
+    { label: o.returnDate ? "归还日" : "约定到期日", value: o.returnDate ?? o.dueDate },
+    { label: "租期天数", value: `${rentDays(o)} 天` },
     { label: "创建时间", value: o.createdAt },
     { label: "履约方式", value: rentTermLabel(o.payTerm) },
     { label: "对账周期", value: o.statementCycle ?? "一次性" },
-    { label: "收款方", value: `${collectorName(o)}（${o.provider ? "服务商" : "商家"}）` },
+    { label: "收款方", value: collectorName(o) },
+    { label: "收款方角色", value: o.provider ? "服务商" : "商家" },
     { label: "原值", value: fmtMoney(rentOriginalValue(o)) },
     ...(role === "provider"
       ? [
           { label: "成交价", value: fmtMoney(dealGoodsAmount(o)) },
           { label: "底价", value: fmtMoney(baseGoodsAmount(o)) },
-          {
-            label: "服务费率",
-            value: `${providerFeeRate(o)}%（${isServiceFeeOrder(o) ? "服务费" : "加价"}）`,
-          },
+          { label: "收益方式", value: isServiceFeeOrder(o) ? "服务费" : "加价" },
+          { label: "服务费率", value: `${providerFeeRate(o)}%` },
           {
             label: "服务收益",
             value: <span className="font-medium text-emerald-700">{fmtMoney(providerGain(o))}</span>,
@@ -216,60 +206,16 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
       <section className="flex flex-col gap-3">
         <GroupTitle
           title="商品信息"
-          extra={
-            <span className="text-xs text-muted-foreground">
-              {o.goods.name}
-              {lines.length > 1 && ` 等 ${lines.length} 个规格`}
-            </span>
-          }
+          extra={<span className="text-xs text-muted-foreground">{goodsSummary(lines)}</span>}
         />
-        <div className="overflow-hidden rounded-md border border-border">
-          <div className={cn("grid bg-muted/40 px-4 py-2 text-xs text-muted-foreground", cols)}>
-            <span>规格</span>
-            <span className="text-right">数量（{o.goods.unit}）</span>
-            <span className="text-right">租金单价（含税）</span>
-            <span className="text-right">税率</span>
-            <span className="text-right">押金标准</span>
-            <span className="text-right">租金小计</span>
-          </div>
-          {lines.map((l, i) => (
-            <div
-              key={l.code}
-              className={cn("grid items-center px-4 py-3 text-sm", cols, i > 0 && "border-t border-border")}
-            >
-              <span className="truncate font-medium" title={l.spec}>
-                {l.spec}
-              </span>
-              <span className="text-right tabular-nums">{l.quantity.toLocaleString()}</span>
-              <span className="flex flex-col items-end tabular-nums">
-                <span>
-                  {fmtRate(l.unitPrice)} / {l.unit} / 天
-                </span>
-                {l.marketRent !== undefined && (
-                  <span className="text-[11px] text-muted-foreground">
-                    市场 {fmtRate(l.marketRent)} / {l.unit} / 天
-                  </span>
-                )}
-                {i === 0 && role === "provider" && o.basePrice !== undefined && (
-                  <span className="text-xs text-muted-foreground">{providerBaseLabel(o, fmtRate)}</span>
-                )}
-              </span>
-              <span className="text-right text-xs text-muted-foreground">{taxLabel(l.taxRate)}</span>
-              <span className="text-right tabular-nums">
-                {fmtRate(l.deposit ?? o.deposit)} / {l.unit}
-              </span>
-              <span className="text-right font-medium tabular-nums">
-                {fmtMoney(l.quantity * l.unitPrice * rentDays(o))}
-              </span>
-            </div>
-          ))}
-          <div className="flex flex-col gap-1 border-t border-border bg-muted/20 px-4 py-2 text-sm">
+        <div className="flex flex-col gap-2">
+          <OrderGoodsTable order={o} />
+          {role === "provider" && o.basePrice !== undefined && (
+            <p className="text-xs text-muted-foreground">{providerBaseLabel(o, fmtRate)}</p>
+          )}
+          <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/20 px-4 py-2 text-sm">
             <div className="flex justify-between text-muted-foreground">
-              <span>
-                {lines.length > 1
-                  ? `${lines.length} 个规格 · ${rentDays(o)} 天`
-                  : `${o.quantity.toLocaleString()} ${o.goods.unit} × ${fmtRate(o.unitPrice)} × ${rentDays(o)} 天`}
-              </span>
+              <span>{`${lines.length} 个规格 · ${rentDays(o)} 天`}</span>
               <span className="tabular-nums">租金合计 {fmtMoney(rentAmount(o))}</span>
             </div>
             <div className="flex justify-between text-muted-foreground">
@@ -394,6 +340,17 @@ function ContractTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
 
 function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
   const paid = o.payments?.find((p) => p.statementNo === s.no);
+  const all = rentOrderLines(o);
+  const stmtLines = (s.lines?.length ? s.lines : all.map((l) => ({ code: l.code, quantity: l.quantity })))
+    .map((sl) => {
+      const line = all.find((x) => x.code === sl.code);
+      return line ? { line, qty: sl.quantity } : null;
+    })
+    .filter((x): x is { line: (typeof all)[number]; qty: number } => x !== null);
+  const periodDays =
+    s.periodStart && s.periodEnd
+      ? Math.max(1, Math.round((Date.parse(s.periodEnd) - Date.parse(s.periodStart)) / 86_400_000))
+      : rentDays(o);
   return (
     <DocCard
       title={`第 ${s.seq} 期对账单`}
@@ -401,26 +358,33 @@ function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
       state={s.state}
       stateTone={s.state === "已确认" ? "good" : s.state === "有异议" ? "warn" : "muted"}
     >
+      <DocLinesTable
+        rows={stmtLines}
+        qtyLabel="本期对账数量"
+        priceLabel={`日租金 × ${periodDays} 天`}
+        factor={periodDays}
+        showOrdered
+      />
       <InfoGrid
         cols={2}
         rows={[
-          ["对账周期", `${s.period ?? "—"}（${s.cycle ?? "一次性"}）`],
+          ["对账方式", s.cycle ?? "一次性"],
+          ["对账周期", s.period ?? "—"],
           ["对账金额", <span key="amt" className="font-medium tabular-nums">{fmtMoney(s.amount)}</span>],
           ["金额构成", s.note ?? "—"],
           ["付款期限", s.settleDue ?? "—"],
           ["发起时间", s.createdAt],
           ["回复时间", s.repliedAt ?? "—"],
-          ["对账联系人", [s.contact, s.phone].filter(Boolean).join(" ") || "—"],
-          [
-            "付款状态",
-            paid ? (
-              <span key="p" className={paid.state === "已到账" ? "text-emerald-700" : "text-amber-700"}>
-                {paid.state} · <Mono>{paid.no}</Mono>
-              </span>
-            ) : (
-              "未付款"
-            ),
-          ],
+          ["对账联系人", s.contact ?? "—"],
+          ["联系电话", s.phone ?? "—"],
+          ["付款状态", paid ? (
+            <span key="p" className={paid.state === "已到账" ? "text-emerald-700" : "text-amber-700"}>
+              {paid.state}
+            </span>
+          ) : (
+            "未付款"
+          )],
+          ["付款单号", paid ? <Mono key="pn">{paid.no}</Mono> : "—"],
         ]}
       />
       {s.reply && (
@@ -430,7 +394,7 @@ function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
   );
 }
 
-function StatementTab({ o, role, actionDefs, onAction }: { o: RentOrder; role: OrderRole } & Acts) {
+function StatementTab({ o, role, actionDefs, onAction, after }: { o: RentOrder; role: OrderRole; after?: React.ReactNode } & Acts) {
   const list = o.statements ?? [];
   const latest = list[list.length - 1];
   const headActs = pickActions(actionDefs, TAB_ACTIONS.对账);
@@ -441,8 +405,17 @@ function StatementTab({ o, role, actionDefs, onAction }: { o: RentOrder; role: O
   const [openKey, setOpenKey] = useState<string | null>(null);
   const records = buildStatementRecords(o, role);
   const opened = openKey ? records.find((r) => r.key === openKey) : undefined;
+  /** 先货后款：对账单经承租方确认后，承租方可在该对账单的操作列直接发起支付 */
+  const payActs = pickActions(actionDefs, ["pay"]);
+  const actsFor = (r: StatementRecord) => {
+    if (r.kind !== "buyer") return sellerActs;
+    const stmt = list.find((s) => s.no === r.no);
+    const unpaid = !o.payments?.some((p) => p.statementNo === r.no && p.state === "已到账");
+    const payable = o.payTerm === "货到付款" && stmt?.state === "已确认" && unpaid;
+    return payable ? [...rowActs, ...payActs] : rowActs;
+  };
   const rowActionsOf = (r: StatementRecord) => {
-    const acts = r.kind === "buyer" ? rowActs : sellerActs;
+    const acts = actsFor(r);
     return acts.length ? (
       <ActionButtons size="xs" actions={acts} onAction={onAction} />
     ) : (
@@ -450,12 +423,13 @@ function StatementTab({ o, role, actionDefs, onAction }: { o: RentOrder; role: O
     );
   };
   if (opened) {
+    const stmt = list.find((s) => s.no === opened.no) ?? latest;
     return (
       <div className="flex flex-col gap-4">
         <DocPageBar title={`对账单 · ${opened.title}`} subtitle={<Mono>{opened.no}</Mono>} onBack={() => setOpenKey(null)}>
-          <ActionButtons actions={opened.kind === "buyer" ? rowActs : sellerActs} onAction={onAction} />
+          <ActionButtons actions={actsFor(opened)} onAction={onAction} />
         </DocPageBar>
-        {opened.kind === "buyer" && latest ? <StatementDetail o={o} s={latest} /> : <SellerSettleDetail o={o} />}
+        {opened.kind === "buyer" && stmt ? <StatementDetail o={o} s={stmt} /> : <SellerSettleDetail o={o} />}
       </div>
     );
   }
@@ -485,6 +459,7 @@ function StatementTab({ o, role, actionDefs, onAction }: { o: RentOrder; role: O
       ) : (
         <StatementRecordsTable rows={records} onDetail={(r) => setOpenKey(r.key)} actions={rowActionsOf} />
       )}
+      {after}
     </div>
   );
 }
@@ -888,7 +863,8 @@ function RentPaymentSection({ o, actionDefs, onAction }: { o: RentOrder } & Acts
             ),
           },
           { label: "付款方", value: o.buyer },
-          { label: "收款方", value: `${collectorName(o)}（${o.provider ? "服务商" : "商家"}）` },
+          { label: "收款方", value: collectorName(o) },
+          { label: "收款方角色", value: o.provider ? "服务商" : "商家" },
           ...(o.payTerm === "先款后货"
             ? [
                 {
@@ -984,20 +960,27 @@ function InvoiceSection({ o }: { o: RentOrder }) {
   );
 }
 
-function PaymentInvoiceTab(props: { o: RentOrder } & Acts) {
+/** 对账单页签：对账记录 + 押金 + 租金支付 + 发票 */
+function StatementPaymentTab(props: { o: RentOrder; role: OrderRole } & Acts) {
   return (
-    <div className="flex flex-col gap-6">
-      <DepositSection {...props} />
-      <div className="border-t border-border" />
-      <RentPaymentSection {...props} />
-      <div className="border-t border-border" />
-      <InvoiceSection o={props.o} />
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {props.o.provider
-          ? "本单为委托租赁：押金由承租方在线缴纳至服务商账户并由平台托管、自动确认到账；租金可在线或线下支付，由服务商确认收款。"
-          : "本单为自营租赁：押金由承租方在线缴纳至商家账户并由平台托管、自动确认到账；租金可在线或线下支付，由商家确认收款。"}
-      </p>
-    </div>
+    <StatementTab
+      {...props}
+      after={
+        <div className="mt-2 flex flex-col gap-6">
+          <div className="border-t border-border" />
+          <DepositSection {...props} />
+          <div className="border-t border-border" />
+          <RentPaymentSection {...props} />
+          <div className="border-t border-border" />
+          <InvoiceSection o={props.o} />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {props.o.provider
+              ? "本单为委托租赁：押金由承租方在线缴纳至服务商账户并由平台托管、自动确认到账；租金可在线或线下支付，由服务商确认收款。"
+              : "本单为自营租赁：押金由承租方在线缴纳至商家账户并由平台托管、自动确认到账；租金可在线或线下支付，由商家确认收款。"}
+          </p>
+        </div>
+      }
+    />
   );
 }
 
@@ -1225,23 +1208,28 @@ export function RentDetailPage({
     租赁信息: true,
     议价记录: Boolean(o.bargains?.length) || canBargain(o),
     租赁合同: Boolean(o.contractNo),
-    对账单: Boolean(o.statements?.length),
-    发货单: Boolean(o.shipCompany || o.logistics || o.shipments?.length),
-    "支付/发票":
+    对账单:
+      Boolean(o.statements?.length) ||
       Boolean(o.payments?.length) ||
       o.invoice === "已开票" ||
       deposit === "已收讫" ||
       deposit === "已退还" ||
       deposit === "待确认",
+    发货单: Boolean(o.shipCompany || o.logistics || o.shipments?.length),
     售后管理: Boolean(o.afterSale) || Boolean(o.returnDate) || o.status === "returning" || o.status === "checking",
     业务日记: true,
   };
   const todo: Partial<Record<Tab, boolean>> = {
     议价记录: pickActions(actionDefs, ["bargain"]).length > 0,
     租赁合同: pickActions(actionDefs, TAB_ACTIONS.合同).length > 0,
-    对账单: pickActions(actionDefs, [...TAB_ACTIONS.对账, ...TAB_ACTIONS.对账行]).length > 0,
+    对账单:
+      pickActions(actionDefs, [
+        ...TAB_ACTIONS.对账,
+        ...TAB_ACTIONS.对账行,
+        ...TAB_ACTIONS.押金,
+        ...TAB_ACTIONS.支付,
+      ]).length > 0,
     发货单: pickActions(actionDefs, [...TAB_ACTIONS.发货, ...TAB_ACTIONS.发货行]).length > 0,
-    "支付/发票": pickActions(actionDefs, [...TAB_ACTIONS.押金, ...TAB_ACTIONS.支付]).length > 0,
     售后管理:
       pickActions(actionDefs, TAB_ACTIONS.归还).length > 0 || (actionDefs ?? []).some((a) => a.group === "售后"),
   };
@@ -1304,9 +1292,8 @@ export function RentDetailPage({
             {tab === "租赁信息" && <GoodsTab o={o} role={role} />}
             {tab === "议价记录" && <BargainTab o={o} role={role} onChange={onChange} />}
             {tab === "租赁合同" && <ContractTab o={o} {...acts} />}
-            {tab === "对账单" && <StatementTab o={o} role={role} {...acts} />}
+            {tab === "对账单" && <StatementPaymentTab o={o} role={role} {...acts} />}
             {tab === "发货单" && <ShipmentTab o={o} role={role} {...acts} />}
-            {tab === "支付/发票" && <PaymentInvoiceTab o={o} {...acts} />}
             {tab === "售后管理" && (
               <AfterSaleTabContent o={o} role={role} onChange={onChange} {...acts} />
             )}

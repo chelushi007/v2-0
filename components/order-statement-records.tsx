@@ -51,23 +51,23 @@ export function buildStatementRecords(o: AnyOrder, role: OrderRole): StatementRe
   const buyerLabel = isRent ? "承租方" : "买方";
   const sellerLabel = o.provider ? "服务商" : "商家";
   const list = o.statements ?? [];
-  const latest = list[list.length - 1];
   const rows: StatementRecord[] = [];
-  if (latest) {
+  // 租赁按期对账会产生多期对账单，逐期列出；销售通常只有一期
+  for (const s of list) {
     rows.push({
-      key: latest.no,
+      key: s.no,
       kind: "buyer",
-      title: `与${buyerLabel}对账`,
-      no: latest.no,
+      title: list.length > 1 ? `与${buyerLabel}对账 · 第 ${s.seq} 期` : `与${buyerLabel}对账`,
+      no: s.no,
       issuer: sellerLabel,
       confirmer: buyerLabel,
-      amount: latest.amount,
-      settleDue: latest.settleDue,
-      createdAt: latest.createdAt,
-      repliedAt: latest.repliedAt,
-      replyLabel: latest.state === "有异议" ? "异议" : "确认",
-      state: latest.state,
-      tone: statementStateTone(latest.state),
+      amount: s.amount,
+      settleDue: s.settleDue,
+      createdAt: s.createdAt,
+      repliedAt: s.repliedAt,
+      replyLabel: s.state === "有异议" ? "异议" : "确认",
+      state: s.state,
+      tone: statementStateTone(s.state),
     });
   }
   const ss = o.sellerSettle;
@@ -110,16 +110,8 @@ export function StatementRecordsTable({
       rowKey={(r) => r.key}
       onDetail={onDetail}
       columns={[
-        {
-          key: "no",
-          label: "对账单",
-          render: (r) => (
-            <span className="flex flex-col">
-              <span className="font-medium">{r.title}</span>
-              <Mono className="text-muted-foreground">{r.no}</Mono>
-            </span>
-          ),
-        },
+        { key: "title", label: "对账单", render: (r) => <span className="font-medium">{r.title}</span> },
+        { key: "no", label: "对账单号", render: (r) => <Mono className="text-muted-foreground">{r.no}</Mono> },
         { key: "issuer", label: "发起方", render: (r) => <span className="text-xs">{r.issuer}</span> },
         { key: "confirmer", label: "确认方", render: (r) => <span className="text-xs">{r.confirmer}</span> },
         {
@@ -130,12 +122,16 @@ export function StatementRecordsTable({
         },
         { key: "due", label: "结算期限", render: (r) => <span className="text-xs">{due(r.settleDue)}</span> },
         {
-          key: "time",
-          label: "创建 / 回复时间",
+          key: "created",
+          label: "创建时间",
+          render: (r) => <span className="text-xs text-muted-foreground">{r.createdAt}</span>,
+        },
+        {
+          key: "replied",
+          label: "回复时间",
           render: (r) => (
-            <span className="flex flex-col text-xs text-muted-foreground">
-              <span>{r.createdAt}</span>
-              <span>{r.repliedAt ? `${r.replyLabel ?? "确认"} ${r.repliedAt}` : "—"}</span>
+            <span className="text-xs text-muted-foreground">
+              {r.repliedAt ? `${r.replyLabel ?? "确认"} ${r.repliedAt}` : "—"}
             </span>
           ),
         },
@@ -195,7 +191,8 @@ export function SellerSettleDetail({ o }: { o: AnyOrder }) {
               "—"
             ),
           ],
-          ["付款方式", ss.method ? `${ss.method}${ss.ref ? ` · ${ss.ref}` : ""}` : "—"],
+          ["付款方式", ss.method ?? "—"],
+          ["付款流水号", ss.ref ?? "—"],
           ...(ss.sellerNote ? ([["商家说明", ss.sellerNote]] as [string, React.ReactNode][]) : []),
           ...(ss.reply
             ? ([

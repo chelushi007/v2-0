@@ -347,6 +347,11 @@ function HintTag({ children, title }: { children: React.ReactNode; title?: strin
   )
 }
 
+/** 按店铺名称查找商家店铺（商品管理按店铺名归属，用于上架前校验保证金） */
+export function merchantShopByName(name: string) {
+  return shops.find((s) => s.name === name)
+}
+
 /** 保证金入口：开店审核通过后一次性缴纳，仅未缴纳时显示操作链接 */
 function DepositAction({ shop, onDeposit }: { shop: Shop; onDeposit: () => void }) {
   const d = shop.deposit ?? DEFAULT_SHOP_DEPOSIT
