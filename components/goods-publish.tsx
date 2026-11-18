@@ -33,12 +33,12 @@ const EMPTY_REGION: Region = { province: '', city: '', district: '' }
 
 
 /** 禁售地区：精确到省或市，city 为空表示整省禁售 */
-type BanArea = { province: string; city?: string }
+export type BanArea = { province: string; city?: string }
 
 function banAreaKey(a: BanArea) {
   return a.city ? `${a.province}/${a.city}` : a.province
 }
-function banAreaLabel(a: BanArea) {
+export function banAreaLabel(a: BanArea) {
   return a.city ? `${a.province} · ${a.city}` : `${a.province}（全省）`
 }
 
