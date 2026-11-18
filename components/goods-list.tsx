@@ -41,6 +41,8 @@ import {
   DEFAULT_LISTING_RULES,
   ListingRulesSections,
   type DeliveryMode,
+  banAreaLabel,
+  listingRulesDetail,
   listingRulesOk,
   type ListingRules,
   type GoodsPublishDraft,
@@ -1330,8 +1332,8 @@ function ProviderCombobox({
   options = PROVIDERS,
   placeholder = "输入服务商名称关键字搜索，或下拉选择",
 }: {
-  value: string[];
-  onChange: (next: string[]) => void;
+  value: string | null;
+  onChange: (next: string | null) => void;
   options?: string[];
   placeholder?: string;
 }) {
@@ -1343,14 +1345,18 @@ function ProviderCombobox({
   const filtered = options.filter((p) => fuzzyMatch(p, query));
   const activeIndex = Math.min(cursor, Math.max(filtered.length - 1, 0));
 
-  // 一张委托单只能委托一家服务商：选择即替换，并收起列表
-  const toggle = (p: string) => {
-    onChange(value.includes(p) ? [] : [p]);
+  // 单选：选择即替换当前服务商，并收起列表
+  const choose = (p: string) => {
+    onChange(p);
     setQuery("");
     setOpen(false);
     inputRef.current?.focus();
   };
-  const remove = (p: string) => onChange(value.filter((x) => x !== p));
+  const clear = () => {
+    onChange(null);
+    setQuery("");
+    inputRef.current?.focus();
+  };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -1363,12 +1369,12 @@ function ProviderCombobox({
       setCursor((c) => Math.max(c - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (open && filtered[activeIndex]) toggle(filtered[activeIndex]);
+      if (open && filtered[activeIndex]) choose(filtered[activeIndex]);
       else setOpen(true);
     } else if (e.key === "Escape") {
       setOpen(false);
-    } else if (e.key === "Backspace" && query === "" && value.length > 0) {
-      remove(value[value.length - 1]);
+    } else if (e.key === "Backspace" && query === "" && value) {
+      clear();
     }
   };
 
@@ -1376,12 +1382,15 @@ function ProviderCombobox({
     <div
       className="relative"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setOpen(false);
+          setQuery("");
+        }
       }}
     >
       <div
         className={cn(
-          "flex min-h-9 w-full cursor-text flex-wrap items-center gap-1 rounded border bg-background px-2 py-1 text-sm",
+          "flex h-9 w-full cursor-text items-center gap-2 rounded border bg-background px-3 text-sm",
           open ? "border-[#1890ff]" : "border-border",
         )}
         onClick={() => {
@@ -1389,27 +1398,6 @@ function ProviderCombobox({
           setOpen(true);
         }}
       >
-        {value.map((p) => (
-          <span
-            key={p}
-            className="flex max-w-full items-center gap-1 rounded bg-[#1890ff]/10 px-1.5 py-0.5 text-xs text-[#1890ff]"
-          >
-            <span className="truncate" title={p}>
-              {p}
-            </span>
-            <button
-              type="button"
-              aria-label={`移除 ${p}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                remove(p);
-              }}
-              className="rounded hover:bg-[#1890ff]/20"
-            >
-              <X className="size-3" aria-hidden />
-            </button>
-          </span>
-        ))}
         <input
           ref={inputRef}
           role="combobox"
@@ -1420,8 +1408,8 @@ function ProviderCombobox({
           aria-activedescendant={
             open && filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined
           }
-          value={query}
-          placeholder={value.length === 0 ? placeholder : "搜索可更换服务商"}
+          value={open ? query : (value ?? "")}
+          placeholder={placeholder}
           onChange={(e) => {
             setQuery(e.target.value);
             setCursor(0);
@@ -1429,8 +1417,25 @@ function ProviderCombobox({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          className="h-6 min-w-[120px] flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className={cn(
+            "h-6 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground",
+            !open && value && "font-medium",
+          )}
         />
+        {value && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`清除已选服务商 ${value}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              clear();
+            }}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           tabIndex={-1}
@@ -1440,7 +1445,7 @@ function ProviderCombobox({
             setOpen((o) => !o);
             inputRef.current?.focus();
           }}
-          className="ml-auto text-muted-foreground"
+          className="text-muted-foreground"
         >
           <ChevronDown
             className={cn("size-4 transition-transform", open && "rotate-180")}
@@ -1461,7 +1466,7 @@ function ProviderCombobox({
             </li>
           ) : (
             filtered.map((p, i) => {
-              const selected = value.includes(p);
+              const selected = value === p;
               return (
                 <li
                   key={p}
@@ -1470,7 +1475,7 @@ function ProviderCombobox({
                   aria-selected={selected}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setCursor(i)}
-                  onClick={() => toggle(p)}
+                  onClick={() => choose(p)}
                   className={cn(
                     "flex cursor-pointer items-center gap-2 px-3 py-1.5",
                     i === activeIndex && "bg-muted",
@@ -1479,16 +1484,15 @@ function ProviderCombobox({
                 >
                   <span
                     className={cn(
-                      "flex size-4 shrink-0 items-center justify-center rounded-sm border",
-                      selected
-                        ? "border-[#1890ff] bg-[#1890ff] text-white"
-                        : "border-border",
+                      "flex size-4 shrink-0 items-center justify-center rounded-full border",
+                      selected ? "border-[#1890ff]" : "border-border",
                     )}
                     aria-hidden
                   >
-                    {selected && <Check className="size-3" />}
+                    {selected && <span className="size-2 rounded-full bg-[#1890ff]" />}
                   </span>
                   <span className="truncate">{p}</span>
+                  {selected && <Check className="ml-auto size-3.5" aria-hidden />}
                 </li>
               );
             })
@@ -1517,7 +1521,7 @@ function defaultPrice(g: Goods, type: BizType) {
   return l;
 }
 
-/** 委托：以整个商品（含全部规格）为单位委托给一家或多家服务商，服务商受理后可加价上架 */
+/** 委托：以整个商品（含全部规格）为单位委托给一家服务商，服务商受理后可加价上架；区域禁售 / 发货 / 运费为委托单独设置，不沿用上架规则 */
 function EntrustDialog({
   items,
   records,
@@ -1535,7 +1539,9 @@ function EntrustDialog({
   const availableOf = (g: Goods) =>
     Math.max(g.stock - lockedStock(g) - entrustedQty(g.code, records), 0);
   const [types, setTypes] = useState<BizType[]>(["sale"]);
-  const [providers, setProviders] = useState<string[]>([]);
+  const [provider, setProvider] = useState<string | null>(null);
+  const [rules, setRules] = useState<ListingRules>(DEFAULT_LISTING_RULES);
+  const rulesOk = listingRulesOk(rules);
   const [feeMode, setFeeMode] = useState<EntrustFeeMode>("markup");
   const feeModes: EntrustFeeMode[] = [feeMode];
   const [markupLimit, setMarkupLimit] = useState("15");
@@ -1617,7 +1623,7 @@ function EntrustDialog({
       return { ...m, [code]: { ...m[code], originalValue: v, rentDeposit: deposit } };
     });
 
-  const k = Math.max(providers.length, 1);
+  const k = 1;
   const allOn = items.every((g) => lines[g.code].on);
   const toggleAll = () =>
     setLines((m) =>
@@ -1646,10 +1652,11 @@ function EntrustDialog({
   const anyIncluded = lineState.some((x) => x.included);
   const ok =
     types.length > 0 &&
-    providers.length > 0 &&
+    provider !== null &&
     feeModes.length > 0 &&
     markupLimitOk &&
     serviceFeeRateOk &&
+    rulesOk &&
     anyIncluded &&
     lineState.every((x) => x.qtyOk && x.saleOk && x.rentOk);
   const totalQty = lineState.reduce((s, x) => s + (x.included ? x.qty : 0), 0);
@@ -1671,8 +1678,10 @@ function EntrustDialog({
         rentDeposit: types.includes("rent") ? Number(d.rentDeposit) : undefined,
         originalValue: types.includes("rent") ? originalValueOf(g) : undefined,
       }));
+    if (!provider) return;
+    const ruleDetail = listingRulesDetail(rules);
     onConfirm(
-      PROVIDERS.filter((p) => providers.includes(p)).map((provider) => ({
+      [provider].map((provider) => ({
         id: nextEntrustId(),
         goodsName: head.name,
         shop: head.shop,
@@ -1688,9 +1697,9 @@ function EntrustDialog({
         serviceFeeRate: allowFee ? Number(serviceFeeRate) : undefined,
         lines: recordLines,
         depositRatio: types.includes("rent") ? depositRatio : undefined,
-        banAreas: head.banAreas,
-        delivery: head.delivery ?? "商家发货",
-        freight: head.delivery === "买家自提" ? undefined : head.freight,
+        banAreas: rules.banEnabled ? rules.banAreas.map(banAreaLabel) : [],
+        delivery: rules.delivery,
+        freight: rules.delivery === "买家自提" ? undefined : ruleDetail.freight,
         status: "pending",
         createdAt,
       })),
@@ -1720,8 +1729,8 @@ function EntrustDialog({
       footer={
         <>
           <span className="mr-auto text-xs text-muted-foreground">
-            {providers.length > 0 && anyIncluded
-              ? `将向「${providers[0]}」发起 1 张委托单，委托 ${lineState.filter((x) => x.included).length} 个规格共 ${totalQty.toLocaleString()} ${head.unit}`
+            {provider && anyIncluded
+              ? `将向「${provider}」发起 1 张委托单，委托 ${lineState.filter((x) => x.included).length} 个规格共 ${totalQty.toLocaleString()} ${head.unit}`
               : "委托以整个商品为单位，可全部或部分规格委托；一张委托单只能选择一家服务商"}
           </span>
           <Button variant="outline" size="sm" onClick={onClose}>
@@ -1786,7 +1795,7 @@ function EntrustDialog({
           </div>
         </DialogField>
         <DialogField label="服务商" required hint="单选，一张委托单只能委托一家服务商">
-          <ProviderCombobox value={providers} onChange={setProviders} />
+          <ProviderCombobox value={provider} onChange={setProvider} />
         </DialogField>
       </div>
 
@@ -2002,33 +2011,13 @@ function EntrustDialog({
         </div>
       </DialogField>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <DialogField label="区域禁售">
-          <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded border border-dashed border-border px-3 py-2 text-xs">
-            {head.banAreas && head.banAreas.length > 0 ? (
-              head.banAreas.map((a) => (
-                <span key={a} className="rounded bg-muted px-1.5 py-0.5">
-                  {a}
-                </span>
-              ))
-            ) : (
-              <span className="text-muted-foreground">无禁售区域，全国可售 / 可租</span>
-            )}
-          </div>
-        </DialogField>
-        <DialogField label="发货方式">
-          <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
-            {head.delivery ?? "商家发货"}
-          </div>
-        </DialogField>
-        {head.delivery !== "买家自提" && (
-          <DialogField label="运费方式">
-            <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
-              {head.freight ? head.freight : <span className="text-muted-foreground">未设置运费方式</span>}
-            </div>
-          </DialogField>
-        )}
-      </div>
+      <DialogField
+        label="委托运营规则"
+        required
+        hint="委托是独立业务，区域禁售、发货方式与运费按本次委托单独设置，不沿用商品上架规则；服务商按此规则上架"
+      >
+        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact />
+      </DialogField>
     </Modal>
   );
 }
