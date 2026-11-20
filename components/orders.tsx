@@ -1274,8 +1274,8 @@ function RentOrders({
     },
     {
       key: "settle",
-      label: "履约方式",
-      width: "84px",
+      label: "执行进度",
+      width: "200px",
       render: (o) => <SettleCell o={o} termOnly />,
     },
     {
@@ -2483,8 +2483,8 @@ function SaleOrders({
     },
     {
       key: "settle",
-      label: "履约方式",
-      width: "84px",
+      label: "执行进度",
+      width: "200px",
       render: (o) => <SettleCell o={o} termOnly />,
     },
     {

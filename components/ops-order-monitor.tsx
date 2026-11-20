@@ -78,7 +78,17 @@ export function OpsOrderMonitor({ kind }: { kind: 'sale' | 'rent' }) {
         return <span className={f.state === 'waived' ? 'tabular-nums text-muted-foreground line-through' : 'tabular-nums font-medium'}>{fmtMoney(f.finalFee ?? f.fee)}</span>
       },
     },
-    { key: 'status', label: '订单状态', width: '90px', render: (r) => <Tag className={r.statusCls}>{r.statusLabel}</Tag> },
+    {
+      key: 'status',
+      label: '订单状态',
+      width: '200px',
+      render: (r) => (
+        <div className="flex flex-col items-start gap-1">
+          <Tag className={r.statusCls}>{r.statusLabel}</Tag>
+          {r.progress && <span className="text-[11px] leading-4 text-muted-foreground">{r.progress}</span>}
+        </div>
+      ),
+    },
     {
       key: 'flags',
       label: '预警',
@@ -121,6 +131,7 @@ export function OpsOrderMonitor({ kind }: { kind: 'sale' | 'rent' }) {
         { label: '收费对象', value: (r) => feeByOrder.get(r.id)?.payerType },
         { label: '服务费状态', value: (r) => { const f = feeByOrder.get(r.id); return f ? feeStateMeta[f.state].label : '未生成' } },
         { label: '订单状态', value: (r) => r.statusLabel },
+        { label: '执行进度', value: (r) => r.progress || '—' },
         { label: '预警', value: (r) => r.flags.map((f) => orderFlagMeta[f].label).join(' / ') },
         { label: '停留天数', value: (r) => r.idleDays },
         { label: '最近更新', value: (r) => r.order.updatedAt },
