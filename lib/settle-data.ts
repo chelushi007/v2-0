@@ -190,9 +190,10 @@ function isCollector(o: AnyOrder, role: OrderRole) {
 }
 
 /**
- * 对账单的开票阶段。
- * 先货后款：对账经买方确认即可开票（货已交付、金额已对齐）；
- * 先款后货：款项到账后开票。
+ * 对账单的开票阶段（货款并行）。
+ * 销售：买方付款后或确认对账单后即可申请 / 开具发票；
+ * 租赁：承租方确认对账单后即可申请 / 开具发票；
+ * 买/租方已在订单上提交开票申请时显示「已申请」。
  */
 function statementInvoice(o: AnyOrder, amount: number, confirmed: boolean, settled: boolean): InvoiceInfo {
   if (o.invoice === "不开票") return { stage: "none" };
@@ -206,14 +207,26 @@ function statementInvoice(o: AnyOrder, amount: number, confirmed: boolean, settl
       issuedAt: o.updatedAt.slice(0, 10),
     };
   }
-  if (o.payTerm === "先款后货") {
-    return settled
-      ? { stage: "pending", amount }
-      : { stage: "locked", lockReason: "先款后货订单在款项到账后开具发票", amount };
+  const unlocked = o.kind === "rent" ? confirmed : confirmed || settled;
+  if (unlocked && o.invoiceRequest) {
+    return {
+      stage: "requested",
+      type: o.invoiceRequest.type,
+      title: o.invoiceRequest.title,
+      taxId: o.invoiceRequest.taxId,
+      email: o.invoiceRequest.email,
+      amount: o.invoiceRequest.amount || amount,
+      requestedAt: o.invoiceRequest.at,
+      note: o.invoiceRequest.note,
+    };
   }
-  return confirmed
+  return unlocked
     ? { stage: "pending", amount }
-    : { stage: "locked", lockReason: "买/租方确认对账单后方可开具发票", amount };
+    : {
+        stage: "locked",
+        lockReason: o.kind === "rent" ? "承租方确认对账单后方可开具发票" : "买方付款或确认对账单后方可开具发票",
+        amount,
+      };
 }
 
 function rawBillsFor(role: OrderRole): Bill[] {
@@ -529,7 +542,7 @@ function applyPatch(b: Bill): Bill {
   }
 
   let invoice = p.invoice ?? b.invoice;
-  // 先款后货：结清后解除开票锁定
+  // 货款并行：对账单结清后解除开票锁定
   if (invoice.stage === "locked" && state === "settled" && b.type !== "押金") invoice = { ...invoice, stage: "pending", lockReason: undefined };
 
   const last = p.events[p.events.length - 1];

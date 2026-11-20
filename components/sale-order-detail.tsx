@@ -173,7 +173,7 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
     { label: "服务商", value: o.provider ?? "—" },
     { label: "服务商店铺", value: o.provider ? providerShopName(o.providerShopId) : "—" },
     { label: "创建时间", value: o.createdAt },
-    { label: "履约方式", value: o.payTerm },
+    { label: "履约方式", value: "货款并行" },
     { label: "支付方式", value: o.payMethod },
     ...(o.status === "negotiating"
       ? [
@@ -372,7 +372,7 @@ function ContractTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
                   ))}
                 </span>,
               ],
-              ["履约方式", o.payTerm],
+              ["履约方式", "货款并行"],
             ]}
           />
           <div>
@@ -460,7 +460,7 @@ function StatementTab({ o, role, actionDefs, onAction, after }: { o: SaleOrder; 
   const payActs = pickActions(actionDefs, ["pay"]);
   const actsFor = (r: StatementRecord) => {
     if (r.kind !== "buyer") return sellerActs;
-    const payable = o.payTerm === "货到付款" && r.state === "已确认";
+    const payable = r.state === "已确认" && !(o.payments ?? []).some((p) => p.statementNo === r.no);
     return payable ? [...rowActs, ...payActs] : rowActs;
   };
   const rowActionsOf = (r: StatementRecord) => {
@@ -851,7 +851,7 @@ function PaymentSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
       <InfoPanel
         items={[
           { label: "支付方式", value: o.payMethod },
-          { label: "履约方式", value: o.payTerm },
+          { label: "履约方式", value: "货款并行" },
           { label: "应付金额", value: <span className="font-medium tabular-nums">{fmtMoney(receivable)}</span> },
           {
             label: "已收金额",

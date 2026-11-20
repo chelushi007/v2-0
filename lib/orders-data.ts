@@ -65,8 +65,15 @@ export function taxLabel(taxRate?: string) {
   return `含税 ${taxRate}`;
 }
 
-/** 先款后货：对账 → 付款 → 发货；货到付款：发货 → 收货(验收) → 对账 → 付款 */
+/**
+ * 履约方式（历史字段）。销售与租赁业务均为「货款并行」：对账、付款、发货互不前置，
+ * 可先发货后付款，也可先付款后发货；若已先对账，则基于对账单付款。
+ * 字段仅用于兼容历史数据，不再参与流程判断与界面设置。
+ */
 export type PayTerm = "先款后货" | "货到付款";
+/** 货款并行的履约说明，列表 / 详情 / 合同共用 */
+export const PAY_TERM_PARALLEL = "货款并行";
+export const PAY_TERM_PARALLEL_DESC = "对账、付款、发货互不前置；已对账时基于对账单付款";
 /** 对账状态：待对账 / 已对账 / 免对账（跳过对账直接付款）；未到对账环节时为空 */
 export type ReconcileState = "待对账" | "已对账" | "免对账";
 
@@ -220,6 +227,10 @@ type OrderBase = {
   statementAmount?: number;
   contractNo?: string;
   remark?: string;
+  /** 买/租方提交的开票申请（销售：付款后或确认对账单后；租赁：确认对账单后） */
+  invoiceRequest?: InvoiceRequest;
+  /** 服务费模式代理订单：服务商向委托商家发起的服务费对账单（不从货款扣收，委托方一次性支付） */
+  serviceFeeSettle?: ServiceFeeSettlement;
   /** 订单已由某一方结束（归档）：已完成订单各方均可结束，结束后不再发起售后 / 开票等操作 */
   closed?: boolean;
   /** 结束订单的角色 */
@@ -420,9 +431,9 @@ export function collectorName(o: { seller: string; provider?: string }) {
   return o.provider ?? o.seller;
 }
 
-/** 押金确认收讫后的下一状态 */
-export function afterDeposit(o: RentOrder): RentStatus {
-  return o.payTerm === "先款后货" ? "toReconcile" : "toShip";
+/** 押金确认收讫后进入执行中：发货、对账、付款并行，起始原始状态为待发货 */
+export function afterDeposit(_o: RentOrder): RentStatus {
+  return "toShip";
 }
 
 export type SaleStatus =
@@ -529,6 +540,55 @@ export type SellerSettlement = {
   settledAt?: string;
   method?: PayMethod;
   ref?: string;
+};
+
+/** 买/租方向收款方提交的开票申请 */
+export type InvoiceRequest = {
+  type: "增值税专用发票" | "增值税普通发票" | "电子普通发票";
+  title: string;
+  taxId: string;
+  /** 申请开票金额（默认取已付款 / 已确认对账金额） */
+  amount: number;
+  email?: string;
+  note?: string;
+  at: string;
+  by: Actor;
+  /** 对应的对账单号（基于对账单申请时） */
+  statementNo?: string;
+};
+
+/**
+ * 服务费对账单状态：服务商发起 → 委托方确认（或异议）→ 委托方一次性支付 → 服务商确认到账。
+ */
+export type ServiceFeeSettleState = "待委托方确认" | "有异议" | "待付款" | "已结算";
+
+/**
+ * 服务费模式下，服务商按「成交金额 × 服务费率」向委托商家收取服务费。
+ * 服务费不从应付商家的货款中扣收，而是由服务商单独发起服务费对账单，委托方确认后一次性支付；服务费支持开票。
+ */
+export type ServiceFeeSettlement = {
+  no: string;
+  state: ServiceFeeSettleState;
+  /** 计费基数：成交货款 */
+  dealAmount: number;
+  /** 服务费率（%） */
+  rate: number;
+  /** 服务费金额 = dealAmount × rate */
+  amount: number;
+  note?: string;
+  /** 委托方确认 / 异议回复 */
+  reply?: string;
+  settleDue?: string;
+  createdAt: string;
+  confirmedAt?: string;
+  paidAt?: string;
+  method?: PayMethod;
+  ref?: string;
+  /** 服务费发票：委托方确认后可申请，服务商开具 */
+  invoice?: "待开票" | "已申请" | "已开票";
+  invoiceRequestedAt?: string;
+  invoiceNo?: string;
+  invoicedAt?: string;
 };
 
 export type SaleOrder = OrderBase & {
@@ -676,29 +736,39 @@ export const saleStatusMeta: Record<SaleStatus, Meta> = {
  * 待对账 + 待付款 → 待对账/付款；待发货 + 待收货 → 待发货/收货。
  * 订单详情与操作仍使用原始状态，列表页签 / 状态列按合并状态展示。
  */
+/**
+ * 「执行中」：待对账 / 待付款 / 待发货 / 待收货（租赁另含租赁中）合并为一个列表状态。
+ * 货与款并行，订单在执行中阶段的对账、付款、发货互不前置；
+ * 具体可做的操作由对账单、支付记录与发货单的进度决定（见 saleProgress / rentProgress）。
+ */
+export const RENT_EXECUTING: RentStatus[] = ["toReconcile", "unpaid", "toShip", "shipped", "renting"];
+export const SALE_EXECUTING: SaleStatus[] = ["toReconcile", "unpaid", "toShip", "shipped"];
+
+export function isRentExecuting(o: Pick<RentOrder, "status">) {
+  return RENT_EXECUTING.includes(o.status);
+}
+export function isSaleExecuting(o: Pick<SaleOrder, "status">) {
+  return SALE_EXECUTING.includes(o.status);
+}
+
 export type RentListStatus =
   | "negotiating"
   | "toDeposit"
-  | "settling"
-  | "fulfilling"
-  | "renting"
+  | "executing"
   | "returning"
   | "checking"
   | "done"
   | "cancelled";
 
 export function rentListStatusOf(s: RentStatus): RentListStatus {
-  if (s === "toReconcile" || s === "unpaid") return "settling";
-  if (s === "toShip" || s === "shipped") return "fulfilling";
-  return s;
+  if (RENT_EXECUTING.includes(s)) return "executing";
+  return s as RentListStatus;
 }
 
 export const rentListStatusOrder: RentListStatus[] = [
   "negotiating",
   "toDeposit",
-  "settling",
-  "fulfilling",
-  "renting",
+  "executing",
   "returning",
   "done",
   "cancelled",
@@ -707,9 +777,7 @@ export const rentListStatusOrder: RentListStatus[] = [
 export const rentListStatusMeta: Record<RentListStatus, Meta> = {
   negotiating: rentStatusMeta.negotiating,
   toDeposit: rentStatusMeta.toDeposit,
-  settling: { label: "待对账/付款", className: amber },
-  fulfilling: { label: "待发货/收货", className: blue },
-  renting: rentStatusMeta.renting,
+  executing: { label: "执行中", className: blue },
   returning: rentStatusMeta.returning,
   checking: rentStatusMeta.checking,
   done: rentStatusMeta.done,
@@ -718,22 +786,19 @@ export const rentListStatusMeta: Record<RentListStatus, Meta> = {
 
 export type SaleListStatus =
   | "negotiating"
-  | "settling"
-  | "fulfilling"
+  | "executing"
   | "done"
   | "afterSale"
   | "cancelled";
 
 export function saleListStatusOf(s: SaleStatus): SaleListStatus {
-  if (s === "toReconcile" || s === "unpaid") return "settling";
-  if (s === "toShip" || s === "shipped") return "fulfilling";
-  return s;
+  if (SALE_EXECUTING.includes(s)) return "executing";
+  return s as SaleListStatus;
 }
 
 export const saleListStatusOrder: SaleListStatus[] = [
   "negotiating",
-  "settling",
-  "fulfilling",
+  "executing",
   "done",
   "afterSale",
   "cancelled",
@@ -741,8 +806,7 @@ export const saleListStatusOrder: SaleListStatus[] = [
 
 export const saleListStatusMeta: Record<SaleListStatus, Meta> = {
   negotiating: saleStatusMeta.negotiating,
-  settling: { label: "待对账/付款", className: amber },
-  fulfilling: { label: "待发货/收货", className: blue },
+  executing: { label: "执行中", className: blue },
   done: saleStatusMeta.done,
   afterSale: saleStatusMeta.afterSale,
   cancelled: saleStatusMeta.cancelled,
@@ -948,10 +1012,19 @@ export function providerGain(o: RentOrder | SaleOrder) {
     : diff * o.quantity;
 }
 
-/** 服务商结算给委托商家的货款：加价模式按底价计，服务费模式为成交货款扣除服务费 */
+/**
+ * 服务商结算给委托商家的货款：加价模式按底价计；
+ * 服务费模式按成交货款全额结算，服务费不从货款中扣收，由服务商另行发起服务费对账（见 serviceFeeSettle）。
+ */
 export function sellerGoodsAmount(o: SaleOrder) {
-  if (isServiceFeeOrder(o)) return dealGoodsAmount(o) - providerGain(o);
+  if (isServiceFeeOrder(o)) return dealGoodsAmount(o);
   return (o.basePrice ?? o.unitPrice) * o.quantity;
+}
+
+/** 服务费模式代理订单应收服务费 = 成交货款 × 服务费率 */
+export function serviceFeeAmount(o: RentOrder | SaleOrder) {
+  if (!isServiceFeeOrder(o)) return 0;
+  return Math.round(dealGoodsAmount(o) * (o.serviceFeeRate ?? 0)) / 100;
 }
 
 /** 列表 / 详情中「底价」位置的说明：服务费模式显示费率而非底价 */
@@ -1042,12 +1115,10 @@ export function providerSettleView(o: SaleOrder): {
 /** 租金应结金额（押金于签约后单独缴纳，不计入） */
 export function settleAmount(o: RentOrder | SaleOrder) {
   if (o.kind === "sale") return saleAmount(o);
-  return o.payTerm === "先款后货"
-    ? rentAmount(o)
-    : rentAmount(o) - (o.deduction ?? 0);
+  return rentAmount(o) - (o.deduction ?? 0);
 }
 
-/** 先款后货租赁的应付总额：全租期租金 + 进场运费（押金单独缴纳，不计入） */
+/** 租赁全租期应付总额：全租期租金 + 进场运费（押金单独缴纳，不计入） */
 export function rentPrepaidTotal(o: RentOrder) {
   return rentAmount(o) + o.freight;
 }
@@ -1059,21 +1130,233 @@ export function rentPaidAmount(o: RentOrder, includePending = true) {
     .reduce((s, p) => s + p.amount, 0);
 }
 
-/** 先款后货租赁尚未支付的租金（含运费） */
+/** 租赁全租期尚未支付的租金（含运费） */
 export function rentPrepaidRemaining(o: RentOrder) {
   return Math.max(0, Math.round((rentPrepaidTotal(o) - rentPaidAmount(o)) * 100) / 100);
 }
 
-/** 付款完成后的下一状态 */
-export function afterPaid<T extends RentOrder | SaleOrder>(o: T): T["status"] {
-  return o.payTerm === "先款后货" ? "toShip" : "done";
+/* ---------- 货款并行：执行中进度 ---------- */
+
+/** 对账进度（销售 / 租赁共用） */
+export type ReconcileProgress = "未对账" | "待确认" | "有异议" | "已对账";
+
+export function reconcileProgressOf(o: { statements?: Statement[] }): ReconcileProgress {
+  const list = o.statements ?? [];
+  if (list.length === 0) return "未对账";
+  const latest = list[list.length - 1];
+  if (latest.state === "待确认") return "待确认";
+  if (latest.state === "有异议") return "有异议";
+  return "已对账";
 }
 
-/** 货到付款订单在交付(验收)完成后进入对账；先款后货直接完成 */
+/** 已确认但尚未登记付款的对账单（按期对账时可能多张） */
+export function unpaidConfirmedStatements(o: { statements?: Statement[]; payments?: Payment[] }) {
+  return (o.statements ?? []).filter(
+    (s) => s.state === "已确认" && !(o.payments ?? []).some((p) => p.statementNo === s.no),
+  );
+}
+
+export type SaleProgress = {
+  reconcile: ReconcileProgress;
+  statementCount: number;
+  confirmedCount: number;
+  /** 已到账金额 / 应付金额 */
+  paid: number;
+  due: number;
+  paidFull: boolean;
+  /** 买方已登记、待收款方确认的付款 */
+  pendingPayment?: Payment;
+  /** 已确认且未付款的对账单 */
+  dueStatements: Statement[];
+  totalQty: number;
+  shippedQty: number;
+  receivedQty: number;
+  inTransit: number;
+  shippedFull: boolean;
+  receivedFull: boolean;
+  /** 货与款均已完成 */
+  fulfilled: boolean;
+};
+
+/** 销售订单执行中进度：对账 / 付款 / 发货 / 收货四条线各自独立 */
+export function saleProgress(o: SaleOrder): SaleProgress {
+  const lines = orderLines(o);
+  const totalQty = lines.reduce((s, l) => s + l.quantity, 0);
+  const shipped = lines.reduce((s, l) => s + shippedQty(o, l.code), 0);
+  const received = lines.reduce((s, l) => s + receivedQty(o, l.code), 0);
+  const inTransit = inTransitShipments(o).length;
+  const paid = buyerPaidAmount(o);
+  const due = buyerDueAmount(o);
+  const statements = o.statements ?? [];
+  return {
+    reconcile: reconcileProgressOf(o),
+    statementCount: statements.length,
+    confirmedCount: statements.filter((s) => s.state === "已确认").length,
+    paid,
+    due,
+    paidFull: paid > 0 && paid + 0.005 >= due,
+    pendingPayment: pendingPayment(o),
+    dueStatements: unpaidConfirmedStatements(o),
+    totalQty,
+    shippedQty: shipped,
+    receivedQty: received,
+    inTransit,
+    shippedFull: lines.every((l) => shippedQty(o, l.code) >= l.quantity),
+    receivedFull: lines.every((l) => receivedQty(o, l.code) >= l.quantity),
+    fulfilled: paid > 0 && paid + 0.005 >= due && lines.every((l) => receivedQty(o, l.code) >= l.quantity),
+  };
+}
+
+/**
+ * 销售订单执行中的原始状态：货款并行后原始状态仅作为「当前主要待办」的提示，
+ * 货到齐且款结清 → 已完成；货未到齐 → 待发货 / 待收货；货已到齐款未清 → 待对账 / 待付款。
+ */
+export function nextSaleStatus(o: SaleOrder): SaleStatus {
+  if (!isSaleExecuting(o)) return o.status;
+  const p = saleProgress(o);
+  if (p.fulfilled) return "done";
+  if (!p.receivedFull) return p.inTransit > 0 ? "shipped" : "toShip";
+  return p.reconcile === "已对账" || p.paid > 0 ? "unpaid" : "toReconcile";
+}
+
+export type RentProgress = {
+  reconcile: ReconcileProgress;
+  statementCount: number;
+  confirmedCount: number;
+  /** 租金已到账（含待确认） / 全租期应付 */
+  paid: number;
+  due: number;
+  pendingPayment?: Payment;
+  dueStatements: Statement[];
+  totalQty: number;
+  shippedQty: number;
+  receivedQty: number;
+  inTransit: number;
+  shippedFull: boolean;
+  receivedFull: boolean;
+};
+
+/** 租赁订单执行中进度：对账 / 付款 / 出场 / 签收各自独立，付款须基于已确认对账单 */
+export function rentProgress(o: RentOrder): RentProgress {
+  const statements = o.statements ?? [];
+  return {
+    reconcile: reconcileProgressOf(o),
+    statementCount: statements.length,
+    confirmedCount: statements.filter((s) => s.state === "已确认").length,
+    paid: rentPaidAmount(o, false),
+    due: rentPrepaidTotal(o) - (o.deduction ?? 0),
+    pendingPayment: pendingPayment(o),
+    dueStatements: unpaidConfirmedStatements(o),
+    totalQty: o.quantity,
+    shippedQty: rentShippedQty(o),
+    receivedQty: rentReceivedQty(o),
+    inTransit: rentInTransitShipments(o).length,
+    shippedFull: rentShippedQty(o) >= o.quantity,
+    receivedFull: rentReceivedQty(o) >= o.quantity,
+  };
+}
+
+/** 租赁租金是否已结清：到账租金 ≥ 全租期应付（扣除验收损耗后） */
+export function rentSettled(o: RentOrder) {
+  return rentPaidAmount(o, false) + 0.005 >= rentPrepaidTotal(o) - (o.deduction ?? 0);
+}
+
+/**
+ * 租赁订单执行中的原始状态：
+ * 已归还验收 → 租金结清即完成，否则待对账 / 待付款（尾款）；
+ * 未归还 → 货到齐进入租赁中，否则按出场进度为待发货 / 待收货；付款不改变状态。
+ */
+export function nextRentStatus(o: RentOrder): RentStatus {
+  if (!isRentExecuting(o)) return o.status;
+  const p = rentProgress(o);
+  if (o.returnDate) {
+    if (rentSettled(o)) return "done";
+    return p.dueStatements.length > 0 || p.reconcile === "已对账" ? "unpaid" : "toReconcile";
+  }
+  if (p.receivedFull) return "renting";
+  return p.inTransit > 0 ? "shipped" : "toShip";
+}
+
+/** 付款完成后的状态：销售按货款并行进度推进，租赁保持原状态 */
+export function afterPaid<T extends RentOrder | SaleOrder>(o: T): T["status"] {
+  if (o.kind === "sale") return nextSaleStatus(o as SaleOrder);
+  return nextRentStatus(o as RentOrder);
+}
+
+/** 交付(验收)完成后的状态：款已结清则完成，否则继续执行中（待对账 / 待付款） */
 export function afterDelivered<T extends RentOrder | SaleOrder>(
   o: T,
 ): T["status"] {
-  return o.payTerm === "货到付款" ? "toReconcile" : "done";
+  if (o.kind === "sale") return nextSaleStatus(o as SaleOrder);
+  return nextRentStatus(o as RentOrder);
+}
+
+/** 执行中进度摘要文案：列表「进度」列与详情顶部共用 */
+export function saleProgressText(o: SaleOrder) {
+  const p = saleProgress(o);
+  const parts: string[] = [];
+  parts.push(
+    p.reconcile === "未对账"
+      ? "未对账"
+      : p.reconcile === "已对账"
+        ? `已对账 ${p.confirmedCount}/${p.statementCount} 期`
+        : `对账${p.reconcile}`,
+  );
+  parts.push(
+    p.paidFull ? "款已结清" : p.pendingPayment ? "付款待确认" : p.paid > 0 ? `已付 ${fmtMoney(p.paid)}` : "未付款",
+  );
+  parts.push(
+    p.receivedFull
+      ? "货已收齐"
+      : p.inTransit > 0
+        ? `在途 ${p.inTransit} 批`
+        : p.shippedQty > 0
+          ? `已发 ${p.shippedQty}/${p.totalQty}`
+          : "未发货",
+  );
+  return parts;
+}
+
+export function rentProgressText(o: RentOrder) {
+  const p = rentProgress(o);
+  const parts: string[] = [];
+  parts.push(
+    p.reconcile === "未对账"
+      ? "未对账"
+      : p.reconcile === "已对账"
+        ? `已对账 ${p.confirmedCount}/${p.statementCount} 期`
+        : `对账${p.reconcile}`,
+  );
+  parts.push(
+    p.dueStatements.length > 0
+      ? `${p.dueStatements.length} 期待付款`
+      : p.pendingPayment
+        ? "付款待确认"
+        : p.paid > 0
+          ? `已付 ${fmtMoney(p.paid)}`
+          : "未付款",
+  );
+  parts.push(
+    o.status === "renting"
+      ? "租赁中"
+      : p.receivedFull
+        ? "货已收齐"
+        : p.inTransit > 0
+          ? `在途 ${p.inTransit} 批`
+          : p.shippedQty > 0
+            ? `已出场 ${p.shippedQty}/${p.totalQty}`
+            : "未发货",
+  );
+  return parts;
+}
+
+/** 买/租方是否可申请开票：销售在付款后或确认对账单后；租赁在确认对账单后；已申请 / 已开票 / 不开票不再申请 */
+export function canRequestInvoice(o: RentOrder | SaleOrder) {
+  if (o.invoice !== "待开票" || o.invoiceRequest || o.closed) return false;
+  if (o.status === "cancelled" || o.status === "negotiating") return false;
+  const confirmed = (o.statements ?? []).some((s) => s.state === "已确认");
+  if (o.kind === "rent") return confirmed;
+  return confirmed || buyerPaidAmount(o as SaleOrder) > 0;
 }
 
 export function fmtMoney(n: number) {

@@ -885,7 +885,7 @@ export const dictsSeed: DictItem[] = [
   { code: "category", name: "商品类目", items: ["钢支撑", "脚手架", "盘扣", "模板", "钢模板", "铝模板", "贝雷片", "工字钢", "钢管", "围挡", "安全网", "塔吊", "施工电梯", "方木"] },
   { code: "unit", name: "计量单位", items: ["吨", "根", "片", "块", "张", "㎡", "台", "套", "米"] },
   { code: "pay_method", name: "支付方式", items: ["在线支付", "线下支付"] },
-  { code: "pay_term", name: "付款条件", items: ["先款后货", "货到付款"] },
+  { code: "pay_term", name: "付款条件", items: ["货款并行"] },
   { code: "invoice_type", name: "发票类型", items: ["增值税专用发票", "增值税普通发票", "电子普通发票"] },
   { code: "contract_sign", name: "合同签署方式", items: ["线上电子签", "线下纸质签"] },
 ];

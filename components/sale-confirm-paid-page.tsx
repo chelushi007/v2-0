@@ -165,7 +165,7 @@ export function SaleConfirmPaidPage({
               cols={2}
               rows={[
                 ["付款方", o.buyer],
-                ["履约方式", o.payTerm],
+                ["履约方式", "货款并行"],
                 ["付款方式", pending?.method ?? o.payMethod],
                 ["到账日期", receivedAt || "—"],
               ]}
@@ -181,9 +181,7 @@ export function SaleConfirmPaidPage({
               </div>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {o.payTerm === "先款后货"
-                ? "确认后订单转「待发货」，请及时安排发货。"
-                : "确认后本期货款结清，订单转「已完成」。"}
+              {"确认后本期货款结清；货款并行，发货不受付款进度限制，货到齐且款结清后订单转「已完成」。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button

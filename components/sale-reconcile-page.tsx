@@ -933,7 +933,7 @@ export function SaleReconcilePage({
   const confirmed = history.filter((s) => s.state === "已确认");
   const confirmedAmount = confirmed.reduce((s, x) => s + x.amount, 0);
   const summaryRows: [string, React.ReactNode][] = [
-    ["履约方式", o.payTerm],
+    ["履约方式", "货款并行"],
     ["对账状态", o.reconcile ?? "—"],
     [
       "上架单",

@@ -166,7 +166,7 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
     { label: o.returnDate ? "归还日" : "约定到期日", value: o.returnDate ?? o.dueDate },
     { label: "租期天数", value: `${rentDays(o)} 天` },
     { label: "创建时间", value: o.createdAt },
-    { label: "履约方式", value: rentTermLabel(o.payTerm) },
+    { label: "履约方式", value: rentTermLabel() },
     { label: "对账周期", value: o.statementCycle ?? "一次性" },
     { label: "收款方", value: collectorName(o) },
     { label: "收款方角色", value: o.provider ? "服务商" : "商家" },
@@ -324,7 +324,7 @@ function ContractTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
               ["租期", `${o.startDate} ~ ${o.dueDate}`],
               ["租金合计", fmtMoney(rentAmount(o))],
               ["押金合计", fmtMoney(depositTotal(o))],
-              ["履约方式", rentTermLabel(o.payTerm)],
+              ["履约方式", rentTermLabel()],
               ...(o.contractFile
                 ? ([["合同扫描件", <AttachmentGallery key="file" items={[o.contractFile]} />]] as Row[])
                 : []),
@@ -411,7 +411,7 @@ function StatementTab({ o, role, actionDefs, onAction, after }: { o: RentOrder; 
     if (r.kind !== "buyer") return sellerActs;
     const stmt = list.find((s) => s.no === r.no);
     const unpaid = !o.payments?.some((p) => p.statementNo === r.no && p.state === "已到账");
-    const payable = o.payTerm === "货到付款" && stmt?.state === "已确认" && unpaid;
+    const payable = stmt?.state === "已确认" && unpaid;
     return payable ? [...rowActs, ...payActs] : rowActs;
   };
   const rowActionsOf = (r: StatementRecord) => {
@@ -865,24 +865,14 @@ function RentPaymentSection({ o, actionDefs, onAction }: { o: RentOrder } & Acts
           { label: "付款方", value: o.buyer },
           { label: "收款方", value: collectorName(o) },
           { label: "收款方角色", value: o.provider ? "服务商" : "商家" },
-          ...(o.payTerm === "先款后货"
-            ? [
-                {
-                  label: "付款方案",
-                  value: o.rentPayPlan
-                    ? o.rentPayPlan === "全部支付"
-                      ? "全部支付 · 一次付清全租期租金及运费"
-                      : "分期支付 · 按对账单逐期支付"
-                    : "待承租方支付时选择（全部支付 / 分期支付）",
-                },
-              ]
-            : []),
+          {
+            label: "付款规则",
+            value: "货款并行 · 出租方按总租期与计租周期（天 / 月）出具对账单，承租方基于已确认对账单付款，发货与付款互不前置",
+            wide: true,
+          },
           {
             label: "与押金关系",
-            value:
-              o.payTerm === "先款后货"
-                ? `押金 ${fmtMoney(depositTotal(o))} 已单独在线缴纳，不计入租金；首期租金对账后支付，两笔到账后发货`
-                : `押金 ${fmtMoney(depositTotal(o))} 已单独在线缴纳，不计入租金；租金待验收计租、对账后另行支付`,
+            value: `押金 ${fmtMoney(depositTotal(o))} 已单独在线缴纳，不计入租金；押金到账后即可发货，租金按对账单另行支付`,
             wide: true,
           },
         ]}

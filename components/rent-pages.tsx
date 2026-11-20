@@ -54,6 +54,7 @@ import {
   pendingPayment,
   rentAmount,
   rentDays,
+  rentSettled,
   rentPaidAmount,
   rentPrepaidRemaining,
   rentPrepaidTotal,
@@ -94,8 +95,8 @@ const fmtRate = (n: number) =>
   `¥ ${n.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}`;
 
 /** 租赁语境下的履约方式说明 */
-export const rentTermLabel = (t: PayTerm) =>
-  t === "先款后货" ? "预付（先付租金押金后发货）" : "后付（起租后按期对账付款）";
+/** 履约方式：租赁业务统一为货款并行，不再区分预付 / 后付 */
+export const rentTermLabel = (_t?: PayTerm) => "货款并行（发货、对账、付款互不前置，付款基于对账单）";
 
 export function RentPageBar({
   title,
@@ -265,7 +266,7 @@ export function RentOrderInfoCard({
           ],
           ["商品", `${goodsCount} 个商品 / ${lines.length} 个规格`],
           ["下单时间", o.createdAt],
-          ["履约方式", rentTermLabel(o.payTerm)],
+          ["履约方式", rentTermLabel()],
           ["承租方（甲方）", o.buyer],
           ["出租方（乙方）", o.seller],
           ["所属店铺", o.shop],
@@ -353,32 +354,30 @@ type SignMode = NonNullable<RentOrder["contractSign"]>;
 type RentContractTemplate = {
   id: string;
   name: string;
-  payTerm: PayTerm;
   desc: string;
   clauses: string[];
 };
 
 const RENT_TEMPLATES: RentContractTemplate[] = [
   {
-    id: "T-RENT-PREPAY",
-    name: "周转材料租赁合同（预付）",
-    payTerm: "先款后货",
-    desc: "承租方确认首期对账单后支付首期租金、押金及进场运费，出租方收款后发货，到场签收日起租。",
+    id: "T-RENT-PARALLEL",
+    name: "周转材料租赁合同（货款并行）",
+    desc: "押金签约后在线缴纳并托管；出租方按总租期与计租周期（天 / 月）出具对账单，承租方基于已确认对账单付款，发货与付款互不前置。",
     clauses: [
-      "承租方在首期对账单确认后 3 个工作日内付清首期租金、押金及进场运费",
-      "出租方收到款项后 5 个工作日内发货，材料到场经承租方签收之日起计租",
-      "后续租金按对账周期预付，逾期 7 天未付出租方有权暂停供货并按日加收 0.05% 违约金",
+      "承租方在合同生效后 3 个工作日内在线缴纳押金，押金由平台托管，归还验收后退还或按损耗扣除",
+      "出租方在押金到账后 5 个工作日内发货，材料到场经承租方签收之日起计租；发货不以租金到账为前提",
+      "出租方按约定计租周期（按天 / 按月）出具对账单，承租方在收到对账单后 3 个工作日内确认、确认后 7 个工作日内按对账单付清",
+      "归还验收后 3 个工作日内完成尾款对账，承租方付清尾款后出租方退还押金",
     ],
   },
   {
-    id: "T-RENT-POSTPAY",
-    name: "周转材料租赁合同（后付）",
-    payTerm: "货到付款",
-    desc: "出租方先发货，承租方签收起租后按对账周期结算租金，归还验收后结清尾款并退还押金。",
+    id: "T-RENT-SIMPLE",
+    name: "周转材料租赁合同（简易版）",
+    desc: "适用于短租、小额业务：一次性对账，承租方确认对账单后付清全租期租金。",
     clauses: [
-      "出租方在合同生效后 5 个工作日内发货，材料到场经承租方签收之日起计租",
-      "租金按对账周期结算，承租方在收到对账单后 3 个工作日内确认、7 个工作日内付清",
-      "归还验收后 3 个工作日内完成尾款对账，承租方付清尾款后出租方退还押金",
+      "押金签约后在线缴纳并托管，到账后出租方发货",
+      "全租期租金一次性对账，承租方确认后 7 个工作日内付清",
+      "归还验收无损耗即退还押金",
     ],
   },
 ];
@@ -405,8 +404,7 @@ export function RentContractPage({
   onBack: () => void;
   onSubmit: (v: RentContractSubmit) => void;
 }) {
-  const matched =
-    RENT_TEMPLATES.find((t) => t.payTerm === o.payTerm) ?? RENT_TEMPLATES[0];
+  const matched = RENT_TEMPLATES[0];
   const [no, setNo] = useState(o.contractNo ?? `HT${o.id.slice(2)}`);
   const [mode, setMode] = useState<SignMode>("线上");
   const [templateId, setTemplateId] = useState(matched.id);
@@ -416,7 +414,7 @@ export function RentContractPage({
 
   const template =
     RENT_TEMPLATES.find((t) => t.id === templateId) ?? matched;
-  const mismatch = template.payTerm !== o.payTerm;
+  const mismatch = false;
   const days = rentDays(o);
   const rent = rentAmount(o);
   const deposit = depositTotal(o);
@@ -574,7 +572,7 @@ export function RentContractPage({
                   `${o.goods.name} ${o.quantity.toLocaleString()} ${o.goods.unit}`,
                 ],
                 ["租期", `${days} 天`],
-                ["履约方式", o.payTerm === "先款后货" ? "预付" : "后付"],
+                ["履约方式", "货款并行"],
               ]}
             />
             <div className="flex flex-col gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
@@ -638,8 +636,7 @@ export function RentContractConfirmPage({
   const customNo = offline
     ? customNoOf([...o.timeline].reverse().find((t) => t.label.includes("登记线下"))?.note)
     : undefined;
-  const template =
-    RENT_TEMPLATES.find((t) => t.payTerm === o.payTerm) ?? RENT_TEMPLATES[0];
+  const template = RENT_TEMPLATES[0];
   const [agree, setAgree] = useState(false);
   const [note, setNote] = useState("");
   const days = rentDays(o);
@@ -793,6 +790,12 @@ function addMonths(date: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
+function addDays(date: string, n: number) {
+  const d = new Date(`${date}T00:00:00`);
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
 export type RentStatementDraft = Omit<Statement, "seq" | "state" | "createdAt"> & {
   /** 金额构成，写入时间线说明 */
   breakdown: string;
@@ -811,7 +814,8 @@ export function RentReconcilePage({
   const latest = history[history.length - 1];
   const redo = latest?.state === "有异议";
   const seq = redo ? latest.seq : history.length + 1;
-  const prepay = o.payTerm === "先款后货";
+  // 货款并行：出租方按总租期与计租周期（天 / 月）自定义创建对账单，不再区分预付 / 后付
+  const prepay = true;
   const first = history.filter((s) => s.state === "已确认").length === 0;
   const settling = o.returnDate !== undefined;
   const defaultStart = redo
@@ -822,17 +826,23 @@ export function RentReconcilePage({
   // 先货后款只保留「自定义」，起止日默认带入全租期（起租日 ~ 到期 / 归还日），可按需调整
   const confirmed = history.filter((x) => x.state === "已确认");
   const locked = confirmed.length > 0;
-  const cycleOptions: StatementCycle[] = prepay ? statementCycles : ["自定义"];
-  const [cycle, setCycle] = useState<StatementCycle>(
-    prepay ? (o.statementCycle ?? latest?.cycle ?? "一次性") : "自定义",
-  );
+  const cycleOptions: StatementCycle[] = statementCycles;
+  const [cycle, setCycle] = useState<StatementCycle>(o.statementCycle ?? latest?.cycle ?? "一次性");
+  // 自定义计租周期：每期 N 天 / N 月，截止日按起始日顺延
+  const [periodUnit, setPeriodUnit] = useState<"天" | "月">("天");
+  const [periodCount, setPeriodCount] = useState("30");
   const once = cycle === "一次性";
   const termEnd = o.returnDate ?? o.dueDate;
+  const customEnd = (from: string, unit = periodUnit, count = periodCount) => {
+    const n = Math.max(1, Math.floor(Number(count) || 1));
+    const e = unit === "月" ? addMonths(from, n) : addDays(from, n);
+    return e > termEnd && settling ? termEnd : e;
+  };
   const rangeFor = (c: StatementCycle, from: string) =>
     c === "一次性"
       ? { start: o.startDate, end: termEnd }
       : c === "自定义"
-        ? { start: !prepay && confirmed.length === 0 ? o.startDate : from, end: termEnd }
+        ? { start: from, end: settling ? termEnd : customEnd(from) }
         : { start: from, end: addMonths(from, c === "按季度" ? 3 : 1) };
   const [start, setStart] = useState(() =>
     redo && latest.periodStart ? latest.periodStart : rangeFor(cycle, defaultStart).start,
@@ -862,8 +872,8 @@ export function RentReconcilePage({
   );
   const [contact, setContact] = useState(redo ? (latest.contact ?? "") : "");
   const [phone, setPhone] = useState(redo ? (latest.phone ?? "") : "");
-  // 先款后货：承租方确认对账单后即付款发货，无需约定结算期限
-  const needSettleDue = !prepay;
+  // 货款并行：对账单可约定结算期限，承租方在期限内基于对账单付款
+  const needSettleDue = true;
   const [settleDue, setSettleDue] = useState("");
   const [note, setNote] = useState("");
   const [attachment, setAttachment] = useState("");
@@ -930,9 +940,7 @@ export function RentReconcilePage({
                       ? "每月对账一次，按期付款"
                       : c === "按季度"
                         ? "每季度对账一次"
-                        : prepay
-                          ? "自行填写本期起止日"
-                          : "默认带入全租期起止日，可按需调整";
+                        : "按天 / 按月自定义计租周期";
                 return (
                   <button
                     key={c}
@@ -958,13 +966,11 @@ export function RentReconcilePage({
             <div className="flex items-start gap-2 rounded border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
               <CalendarRange className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
-                {!prepay
-                  ? "先货后款仅支持自定义对账周期：起止日默认带入全租期（起租日 ~ 到期 / 归还日），可按实际使用情况调整后发起。"
-                  : locked
+                {locked
                   ? `首期已按「${cycle}」确认，后续各期沿用该方式，本期起始日自上期截止日顺延。`
                   : once
                     ? "全租期租金一次结清，起止日按起租日与到期 / 归还日自动带入；后续如有逾期或损耗，可再发起结算期对账。"
-                    : "首期发起后对账方式即固定；租赁中可按期多次发起对账，归还验收后发起末期结算（含损耗扣款）。"}
+                    : "货款并行：对账与发货、付款互不前置，出租方可在发货前后任意时点按总租期与计租周期出具对账单，承租方基于已确认对账单付款；归还验收后发起末期结算（含损耗扣款）。"}
               </span>
             </div>
             {!once && (
@@ -980,6 +986,47 @@ export function RentReconcilePage({
                 </div>
               </div>
             )}
+            {cycle === "自定义" && !settling && (
+              <DialogField label="计租周期" required hint="每期按天或按月计租，截止日按起始日顺延；全租期可拆分为多期">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">每期</span>
+                  <input
+                    type="number"
+                    min={1}
+                    aria-label="计租周期数量"
+                    value={periodCount}
+                    onChange={(e) => {
+                      setPeriodCount(e.target.value);
+                      setEnd(customEnd(start, periodUnit, e.target.value));
+                    }}
+                    className={cn(INPUT_CLS, "w-24")}
+                  />
+                  <div role="radiogroup" aria-label="计租周期单位" className="flex items-center gap-1">
+                    {(["天", "月"] as const).map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        role="radio"
+                        aria-checked={periodUnit === u}
+                        onClick={() => {
+                          setPeriodUnit(u);
+                          setEnd(customEnd(start, u, periodCount));
+                        }}
+                        className={cn(
+                          "h-9 rounded border px-3 text-sm transition-colors",
+                          periodUnit === u ? "border-[#1890ff] bg-[#1890ff]/5 text-[#1890ff]" : "border-border hover:border-[#1890ff]/50",
+                        )}
+                      >
+                        按{u}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    全租期 {termDays} 天，约 {Math.ceil(termDays / Math.max(1, periodUnit === "月" ? 30 * (Number(periodCount) || 1) : Number(periodCount) || 1))} 期
+                  </span>
+                </div>
+              </DialogField>
+            )}
             <div className="grid gap-4 sm:grid-cols-3">
               <DialogField label="本期起始日" required>
                 <input
@@ -992,6 +1039,7 @@ export function RentReconcilePage({
                     setStart(v);
                     if (cycle === "按月") setEnd(addMonths(v, 1));
                     if (cycle === "按季度") setEnd(addMonths(v, 3));
+                    if (cycle === "自定义" && !settling) setEnd(customEnd(v));
                   }}
                   className={INPUT_CLS}
                 />
@@ -1676,7 +1724,7 @@ export type RentPaySubmit = {
  * 租金按履约方式在不同节点另行支付。此卡片在缴纳押金 / 支付租金页面说明两笔款项的关系与当前所处节点。
  */
 function DepositRentSplitCard({ order: o, stage }: { order: RentOrder; stage: "deposit" | "rent" }) {
-  const prepaid = o.payTerm === "先款后货";
+  const prepaid = false;
   const dp = o.depositPayment;
   const depositDone = depositStateOf(o) === "已收讫" || Boolean(dp);
   const steps: { key: string; label: string; desc: string; kind: "deposit" | "rent" | "flow" }[] = prepaid
@@ -1688,9 +1736,9 @@ function DepositRentSplitCard({ order: o, stage }: { order: RentOrder; stage: "d
       ]
     : [
         { key: "deposit", label: "缴纳押金", desc: `${fmtMoney(depositTotal(o))} · 在线缴纳，平台托管`, kind: "deposit" },
-        { key: "ship", label: "出租方发货", desc: "押金到账后即安排出场", kind: "flow" },
-        { key: "receive", label: "验收计租", desc: "签收到场批次后开始计租", kind: "flow" },
-        { key: "rent", label: "对账并支付租金", desc: `按实际租期对账，租金 ${fmtMoney(settleAmount(o))}`, kind: "rent" },
+        { key: "ship", label: "出租方发货", desc: "押金到账后即可出场，不以租金到账为前提", kind: "flow" },
+        { key: "statement", label: "按周期对账", desc: "出租方按总租期与计租周期（天 / 月）出具对账单", kind: "flow" },
+        { key: "rent", label: "按对账单付款", desc: `承租方基于已确认对账单付款，全租期租金 ${fmtMoney(settleAmount(o))}`, kind: "rent" },
       ];
   const currentKey = stage === "deposit" ? "deposit" : "rent";
   const currentIdx = steps.findIndex((x) => x.key === currentKey);
@@ -1698,8 +1746,8 @@ function DepositRentSplitCard({ order: o, stage }: { order: RentOrder; stage: "d
     <Card title="押金与租金分开支付">
       <p className="text-xs leading-relaxed text-muted-foreground">
         {prepaid
-          ? "本单为「先款后货」：押金与首期租金是两笔独立款项，押金签约后在线缴纳并托管，首期租金对账确认后另行支付，两笔均到账后出租方才发货。"
-          : "本单为「货到付款」：押金签约后在线缴纳并托管，押金到账即发货；租金不随押金一并支付，待租赁物验收计租后按对账单另行支付。"}
+          ? ""
+          : "货款并行：押金签约后在线缴纳并托管，押金到账后出租方即可发货；租金不随押金一并支付，由出租方按计租周期出具对账单，承租方基于已确认的对账单付款，发货与付款互不前置。"}
       </p>
       <ol className="grid gap-2 sm:grid-cols-4">
         {steps.map((st, idx) => {
@@ -1778,7 +1826,8 @@ export function RentPayPage({
   onSubmit: (v: RentPaySubmit) => void;
 }) {
   const s = o.statements?.[o.statements.length - 1];
-  const prepaid = o.payTerm === "先款后货";
+  // 货款并行：租金付款必须基于已确认的对账单，不再按全租期预付拆分
+  const prepaid = false;
   const history = o.payments ?? [];
   // 先款后货：带出全租期应付（租金 + 进场运费），承租方自定义本次支付金额，剩余部分后续继续支付；押金已单独缴纳，不在本页范围
   const installment = !deposit && prepaid;
@@ -1806,7 +1855,7 @@ export function RentPayPage({
   const valid = payer.trim() && (online || voucher) && (!installment || customOk);
   const collector = collectorName(o);
   const collectorTitle = o.provider ? "服务商" : "商家";
-  const afterDepositLabel = o.payTerm === "先款后货" ? "待对账（首期租金）" : "待发货";
+  const afterDepositLabel = "执行中（出租方可发货 / 发起对账）";
 
   const title = deposit
     ? "缴纳押金"
@@ -2065,11 +2114,7 @@ export function RentPayPage({
                 ],
                 [
                   deposit ? "缴纳后" : "付款后",
-                  deposit
-                    ? afterDepositLabel
-                    : o.payTerm === "先款后货"
-                      ? "待出租方发货"
-                      : "订单完成",
+                  deposit ? afterDepositLabel : "执行中（本期租金待出租方确认到账）",
                 ],
               ]}
             />
@@ -2160,13 +2205,7 @@ export function RentConfirmPayPage({
   const valid = received > 0 && receivedAt && (diff === 0 || note.trim());
   const collectorTitle = o.provider ? "服务商" : "商家";
 
-  const statusAfter = deposit
-    ? o.payTerm === "先款后货"
-      ? "待对账"
-      : "待发货"
-    : o.payTerm === "先款后货"
-      ? "待发货"
-      : "已完成";
+  const statusAfter = deposit ? "执行中" : o.returnDate ? "已完成（尾款结清）" : "执行中";
 
   return (
     <div className="flex flex-col gap-4">
@@ -2283,12 +2322,8 @@ export function RentConfirmPayPage({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {deposit
-                ? o.payTerm === "先款后货"
-                  ? "确认押金收讫后订单转「待对账」，可向承租方发起首期租金对账。"
-                  : "确认押金收讫后订单转「待发货」，请安排租赁物出场。"
-                : o.payTerm === "先款后货"
-                  ? "确认到账后订单转「待发货」，请及时安排材料出场。"
-                  : "确认到账后本期租金结清；租赁中的订单可继续按期对账。"}
+                ? "确认押金收讫后订单进入「执行中」，可安排租赁物出场，也可按计租周期发起对账。"
+                : "确认到账后本期对账单结清；执行中的订单可继续按期对账，归还验收且尾款结清后订单完成。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -3268,9 +3303,7 @@ export function RentReceivePage({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {completesAll
-                ? o.payTerm === "货到付款"
-                  ? "全部签收后订单转为「租赁中」并开始计租，租赁期间按期对账付款。"
-                  : "全部签收后订单转为「租赁中」并开始计租，租金押金已预付。"
+                ? "全部签收后订单转为「租赁中」并开始计租，租赁期间按对账单付款。"
                 : "部分批次签收后订单状态不变，签收记录保留在发货历史中；全部批次到场签收后开始计租。"}
             </p>
             <div className="flex flex-col gap-2">
@@ -3570,7 +3603,8 @@ export function RentCollectPage({
   const [receivedQty, setReceivedQty] = useState(String(rentTotalQty(o)));
   const [note, setNote] = useState("");
 
-  const prepay = o.payTerm === "先款后货";
+  // 归还验收后：租金已结清则完结并退押金，否则出具尾款对账单
+  const prepay = rentSettled(o);
   const qty = Math.max(0, Math.floor(Number(receivedQty) || 0));
   const shortage = Math.max(0, rentTotalQty(o) - qty);
   const settled: RentOrder = { ...o, returnDate };
@@ -3713,8 +3747,8 @@ export function RentCollectPage({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {prepay
-                ? "确认后订单完结，押金原路退还承租方。"
-                : "确认后订单进入「待对账」，按实际计租天数向承租方出具尾款结算单。"}
+                ? "租金已结清，确认后订单完结，可在订单操作中退还 / 扣除押金。"
+                : "确认后订单仍为「执行中」，请按实际计租天数向承租方出具尾款对账单，尾款结清后订单完结。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -3771,7 +3805,7 @@ export function RentReturnPage({
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
 
-  const prepay = o.payTerm === "先款后货";
+  const prepay = rentSettled(o);
   const pickup = mode === "出租方上门回收";
   const planned: RentOrder = { ...o, returnDate: date };
   const days = rentDays(planned);
@@ -3923,8 +3957,8 @@ export function RentReturnPage({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {prepay
-                ? "提交后订单进入「归还中」，出租方清点收回后押金原路退还。"
-                : "提交后订单进入「归还中」，出租方清点收回后按实际天数出具尾款结算单。"}
+                ? "提交后订单进入「归还中」，租金已结清，出租方清点收回后退还押金。"
+                : "提交后订单进入「归还中」，出租方清点收回后按实际天数出具尾款对账单。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button

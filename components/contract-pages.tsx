@@ -305,7 +305,7 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
       key: "payTerm",
       label: "履约方式",
       width: "84px",
-      render: (c) => <span className="text-xs">{c.order.payTerm}</span>,
+      render: () => <span className="text-xs">货款并行</span>,
     },
     {
       key: "amount",
@@ -460,7 +460,7 @@ function clauseSummary(c: Contract): [string, string][] {
       ["租期", `${c.term.start} 至 ${c.term.end}，共 ${c.term.days} 天；到期前 7 日内承租方可申请续租`],
       ["租金", "按各规格约定日租金 × 数量 × 实际租用天数结算，随对账单按期支付"],
       ["押金", `按各规格约定押金单价 × 数量收取，合计 ${fmtMoney(c.depositTotal ?? 0)}；归还验收合格后 3 个工作日内退还，损耗按验收单扣除`],
-      ["付款条件", `${o.payTerm}；进出场运费 ${fmtMoney(r?.freight ?? 0)} 由承租方承担，随首期对账单收取`],
+      ["付款条件", `货款并行；出租方按计租周期（天 / 月）出具对账单，承租方基于已确认对账单付款；进出场运费 ${fmtMoney(r?.freight ?? 0)} 由承租方承担，随首期对账单收取`],
       ["交付与归还", `出租方按约定日期送达 ${r?.address ?? "约定地点"}；归还时由出租方验收并出具验收单`],
       ["违约责任", "逾期归还按日租金 1.5 倍计收；逾期付款按应付金额 0.05%/日计收违约金"],
     ];
@@ -468,7 +468,7 @@ function clauseSummary(c: Contract): [string, string][] {
   return [
     ["买卖标的", goods],
     ["成交总价", `按各规格约定单价 × 数量计算，合计 ${fmtMoney(c.amount)}`],
-    ["付款条件", `${o.payTerm}；${o.payTerm === "先款后货" ? "货款到账后 3 个工作日内发货" : "签收并确认对账后 7 日内付款"}`],
+    ["付款条件", "货款并行；对账、付款、发货互不前置，已对账时基于对账单付款，确认对账后 7 日内付清"],
     ["交付方式", "出卖方负责送达买方指定地点，买方签收并在 48 小时内提出质量异议"],
     ["质量标准", "符合国家及行业标准，与门户商品页描述一致；周转材料按约定成色交付"],
     ["发票", "增值税专用发票，对账确认并收款后 10 个工作日内开具"],
@@ -498,7 +498,7 @@ function ContractInfoCard({ contract: c }: { contract: Contract }) {
           ["代理方", c.agent ?? "—"],
           ["合同金额", <span key="a" className="font-medium tabular-nums">{fmtMoney(c.amount)}</span>],
           ["押金", c.depositTotal ? fmtMoney(c.depositTotal) : "—"],
-          ["付款条件", o.payTerm],
+          ["付款条件", "货款并行"],
           ["租期起始", c.term ? c.term.start : "—"],
           ["租期截止", c.term ? c.term.end : "—"],
           ["租期天数", c.term ? `${c.term.days} 天` : "—"],
