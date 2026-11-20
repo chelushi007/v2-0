@@ -1566,12 +1566,14 @@ function EntrustDialog({
   backLabel,
   onClose,
   onConfirm,
+  onManageFreight,
 }: {
   items: Goods[];
   records: EntrustRecord[];
   backLabel?: string;
   onClose: () => void;
   onConfirm: (records: EntrustRecord[]) => void;
+  onManageFreight?: () => void;
 }) {
   const head = items[0];
   const availableOf = (g: Goods) =>
@@ -2117,7 +2119,7 @@ function EntrustDialog({
         required
         hint="委托是独立业务，区域禁售、发货方式与运费按本次委托单独设置，不沿用商品上架规则；服务商按此规则上架"
       >
-        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact />
+        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact onManageFreight={onManageFreight} />
       </DialogField>
     </Modal>
   );
@@ -2194,11 +2196,13 @@ function ListDialog({
   backLabel,
   onClose,
   onConfirm,
+  onManageFreight,
 }: {
   items: Goods[];
   backLabel?: string;
   onClose: () => void;
   onConfirm: (created: { code: string; listing: Listing }[]) => void;
+  onManageFreight?: () => void;
 }) {
   const head = items[0];
   const relist = items.every((g) => g.status === "off");
@@ -2632,7 +2636,7 @@ function ListDialog({
       </ListGroup>
 
       <ListGroup title="区域禁售与运费（上架单共用）">
-        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact />
+        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact onManageFreight={onManageFreight} />
       </ListGroup>
     </Modal>
   );
@@ -4121,6 +4125,7 @@ export function GoodsList({
   onEditDraft,
   onTitleChange,
   onGoShop,
+  onManageFreight,
 }: {
   onCreate: () => void;
   /** 草稿「继续编辑」：在当前页打开发布表单并预填草稿内容 */
@@ -4129,6 +4134,8 @@ export function GoodsList({
   onTitleChange?: (title: string | null) => void;
   /** 上架被保证金拦截时跳转店铺管理缴纳 */
   onGoShop?: () => void;
+  /** 上架 / 委托运费设置中跳转「运费模板」管理页 */
+  onManageFreight?: () => void;
 }) {
   const [goods, setGoods] = useState<Goods[]>(goodsData);
   /** 待运营商品上架 / 委托前校验：所属店铺未缴纳开店保证金时弹窗提醒，不进入上架 / 委托页 */
@@ -4316,6 +4323,7 @@ export function GoodsList({
           key={dialogGoods.name}
           items={dialogItems}
           backLabel={backLabel}
+          onManageFreight={onManageFreight}
           onClose={() => setDialog(null)}
           onConfirm={(created) => {
             const byCode = new Map(created.map((c) => [c.code, c.listing]));
@@ -4346,6 +4354,7 @@ export function GoodsList({
           items={dialogItems}
           records={records}
           backLabel={backLabel}
+          onManageFreight={onManageFreight}
           onClose={() => setDialog(null)}
           onConfirm={(created) => {
             addEntrusts(created);
