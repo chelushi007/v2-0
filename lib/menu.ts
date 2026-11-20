@@ -62,6 +62,11 @@ export const menuTree: MenuNode[] = [
         label: '商品管理',
         description: '全部商品的查询、上下架、批量操作与发布商品',
       },
+      {
+        id: 'seller-freight',
+        label: '运费模板',
+        description: '维护运费计费模板，发布商品、上架与委托时选择模板带出运费规则',
+      },
       ...workbenchCommon('seller', '商家'),
     ],
   },

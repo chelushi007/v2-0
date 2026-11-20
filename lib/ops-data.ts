@@ -5,8 +5,16 @@ import {
   fmtMoney,
   rentOrdersData,
   rentStatusMeta,
+  rentListStatusMeta,
+  rentListStatusOf,
+  rentProgressText,
+  isRentExecuting,
   saleOrdersData,
   saleStatusMeta,
+  saleListStatusMeta,
+  saleListStatusOf,
+  saleProgressText,
+  isSaleExecuting,
   settleAmount,
   type RentOrder,
   type SaleOrder,
@@ -885,7 +893,7 @@ export const dictsSeed: DictItem[] = [
   { code: "category", name: "商品类目", items: ["钢支撑", "脚手架", "盘扣", "模板", "钢模板", "铝模板", "贝雷片", "工字钢", "钢管", "围挡", "安全网", "塔吊", "施工电梯", "方木"] },
   { code: "unit", name: "计量单位", items: ["吨", "根", "片", "块", "张", "㎡", "台", "套", "米"] },
   { code: "pay_method", name: "支付方式", items: ["在线支付", "线下支付"] },
-  { code: "pay_term", name: "付款条件", items: ["先款后货", "货到付款"] },
+  { code: "pay_term", name: "付款条件", items: ["货款并行"] },
   { code: "invoice_type", name: "发票类型", items: ["增值税专用发票", "增值税普通发票", "电子普通发票"] },
   { code: "contract_sign", name: "合同签署方式", items: ["线上电子签", "线下纸质签"] },
 ];
@@ -1276,6 +1284,8 @@ export type MonitorRow = {
   kind: "rent" | "sale";
   statusLabel: string;
   statusCls: string;
+  /** 执行中订单的对账 / 付款 / 发货进度（货款并行） */
+  progress: string;
   amount: number;
   collector: string;
   source: "自营" | "服务商代理";
@@ -1297,13 +1307,22 @@ export function monitorRows(): MonitorRow[] {
       if (o.status === "afterSale") flags.push("dispute");
       if (!["done", "cancelled", "renting", "negotiating", "afterSale"].includes(o.status) && idleDays > Math.max(3, stalledAfter)) flags.push("stalled");
       if (amount >= 500_000) flags.push("highValue");
-      const meta = o.kind === "rent" ? rentStatusMeta[(o as RentOrder).status] : saleStatusMeta[(o as SaleOrder).status];
+      // 列表状态与用户工作台保持一致：待对账 / 付款 / 发货 / 收货 / 租赁中统一归为「执行中」，并展示三线进度
+      const meta =
+        o.kind === "rent"
+          ? rentListStatusMeta[rentListStatusOf((o as RentOrder).status)]
+          : saleListStatusMeta[saleListStatusOf((o as SaleOrder).status)];
+      const progress =
+        o.kind === "rent"
+          ? isRentExecuting(o as RentOrder) ? rentProgressText(o as RentOrder).join(" · ") : ""
+          : isSaleExecuting(o as SaleOrder) ? saleProgressText(o as SaleOrder).join(" · ") : "";
       return {
         id: o.id,
         order: o,
         kind: o.kind,
         statusLabel: meta.label,
         statusCls: meta.className,
+        progress,
         amount,
         collector: o.provider ?? o.seller,
         source: o.provider ? "服务商代理" : "自营",

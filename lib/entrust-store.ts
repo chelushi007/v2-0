@@ -12,7 +12,11 @@ export type EntrustFeeMode = "markup" | "serviceFee";
 
 export const feeModeMeta: Record<EntrustFeeMode, { label: string; short: string; desc: string }> = {
   markup: { label: "允许加价", short: "加价", desc: "服务商在委托价基础上加价上架，差价为服务商收益" },
-  serviceFee: { label: "收取服务费", short: "服务费", desc: "服务商按委托价原价上架，按成交金额 × 服务费率收取服务费" },
+  serviceFee: {
+    label: "收取服务费",
+    short: "服务费",
+    desc: "服务商按委托价原价上架，按成交金额 × 服务费率收取服务费；服务费不从货款中扣收，由服务商发起服务费对账、委托方一次性支付",
+  },
 };
 
 /** 委托单上与服务商收益方式相关的约定 */
@@ -62,8 +66,10 @@ export type EntrustRecord = EntrustFeeTerms & {
   provider: string;
   types: EntrustBizType[];
   lines: EntrustLine[];
-  /** 出租押金比例（%），自商品上架设置带出，各规格共用 */
+  /** 出租押金比例（%），默认自商品上架设置带出，委托时可自定义，各规格共用 */
   depositRatio?: number;
+  /** 委托方选择的税率（「不含税」或 1% / 3% / 6% / 9% / 13%），受理与上架原样带入，服务商不可修改 */
+  taxRate?: string;
   /** 区域禁售：自商品设置带出，服务商受理 / 上架需遵守 */
   banAreas?: string[];
   /** 发货方式（随商品带入）：商家发货 / 买家自提 */
@@ -97,6 +103,7 @@ const seedRecords: EntrustRecord[] = [
     feeModes: ["markup"],
     markupLimit: 20,
     acceptedFeeMode: "markup",
+    taxRate: "13%",
     depositRatio: 30,
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
     freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
@@ -144,6 +151,7 @@ const seedRecords: EntrustRecord[] = [
     feeModes: ["serviceFee"],
     markupLimit: 15,
     serviceFeeRate: 8,
+    taxRate: "13%",
     depositRatio: 60,
     banAreas: ["海南省"],
     freight: "按件计费：首 200 块 ¥ 600，每续 100 块加收 ¥ 200；订单满 ¥ 50,000 包邮",
@@ -174,6 +182,7 @@ const seedRecords: EntrustRecord[] = [
     feeModes: ["markup"],
     markupLimit: 20,
     acceptedFeeMode: "markup",
+    taxRate: "13%",
     depositRatio: 30,
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
     freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",
@@ -213,6 +222,7 @@ const seedRecords: EntrustRecord[] = [
     feeModes: ["markup"],
     markupLimit: 15,
     serviceFeeRate: 8,
+    taxRate: "13%",
     depositRatio: 30,
     banAreas: ["西藏自治区", "新疆维吾尔自治区"],
     freight: "按吨计费：¥ 320 / 吨，起运 3 吨；订单满 ¥ 80,000 包邮",

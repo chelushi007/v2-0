@@ -5,6 +5,7 @@ import { Plus, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ShopInfo } from '@/components/shop-info'
 import { GoodsList } from '@/components/goods-list'
+import { FreightTemplatePage } from '@/components/freight-template-page'
 import { GoodsPublish, type GoodsPublishDraft } from '@/components/goods-publish'
 import { ProviderGoods } from '@/components/provider-goods'
 import { ProviderShopPage } from '@/components/provider-shop'
@@ -173,9 +174,11 @@ function HubLayout({ node, onNavigate }: { node: MenuNode; onNavigate: (id: stri
 function GoodsManage({
   onTitleChange,
   onGoShop,
+  onManageFreight,
 }: {
   onTitleChange: (title: string | null) => void
   onGoShop: () => void
+  onManageFreight: () => void
 }) {
   const [view, setView] = useState<'list' | 'publish'>('list')
   const [draft, setDraft] = useState<GoodsPublishDraft | null>(null)
@@ -200,6 +203,7 @@ function GoodsManage({
       onEditDraft={(d) => go('publish', d)}
       onTitleChange={onTitleChange}
       onGoShop={onGoShop}
+      onManageFreight={onManageFreight}
     />
   )
 }
@@ -244,7 +248,14 @@ export function PageCanvas({ path, onNavigate }: Props) {
       {node.id === 'seller-shop' ? (
         <ShopInfo key={node.id} onTitleChange={setSubTitle} />
       ) : node.id === 'seller-goods' ? (
-        <GoodsManage key={node.id} onTitleChange={setSubTitle} onGoShop={() => onNavigate('seller-shop')} />
+        <GoodsManage
+          key={node.id}
+          onTitleChange={setSubTitle}
+          onGoShop={() => onNavigate('seller-shop')}
+          onManageFreight={() => onNavigate('seller-freight')}
+        />
+      ) : node.id === 'seller-freight' ? (
+        <FreightTemplatePage key={node.id} />
       ) : node.id === 'provider-shop' ? (
         <ProviderShopPage key={node.id} onTitleChange={setSubTitle} />
       ) : node.id === 'provider-goods' ? (

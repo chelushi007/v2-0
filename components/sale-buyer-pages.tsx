@@ -45,6 +45,8 @@ import {
   receivedQty,
   receivedShipments,
   saleAmount,
+  buyerPaidAmount,
+  buyerDueAmount,
   type Attachment,
   type PayMethod,
   type PaymentVoucher,
@@ -656,9 +658,9 @@ export function SaleReceivePage({
               ]}
             />
             <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-              {o.payTerm === "货到付款"
-                ? "确认收货后订单进入「待对账」，等待卖方发送对账单后付款。"
-                : "货款已付清，确认收货后订单完成。"}
+              {buyerPaidAmount(o) + 0.005 >= buyerDueAmount(o)
+                ? "货款已付清，全部签收后订单完成。"
+                : "货款并行：确认收货不影响付款进度，款项可按对账单或直接支付，货到齐且款结清后订单完成。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -993,8 +995,8 @@ export function SalePayPage({
   const due = skipReconcile
     ? saleAmount(o)
     : (statement?.amount ?? o.statementAmount ?? saleAmount(o));
-  // 先款后货：一次性支付全款，金额不可拆分
-  const payInFull = o.payTerm === "先款后货";
+  // 货款并行：未对账时可直接付款（金额可自定义）；已对账时按对账单金额付款
+  const payInFull = Boolean(statement);
   const remaining = Math.max(0, Math.round((due - paid) * 100) / 100);
 
   const [amount, setAmount] = useState(String(payInFull ? remaining : due));
@@ -1042,8 +1044,8 @@ export function SalePayPage({
                 ["付款方", o.buyer],
                 ["收款方", sellerName(o)],
                 ["收款方角色", o.provider ? "服务商" : "商家"],
-                ["履约方式", o.payTerm],
-                ["付款规则", payInFull ? "先款后货：一次性支付全款" : "先货后款：按已确认对账单付款"],
+                ["履约方式", "货款并行"],
+                ["付款规则", payInFull ? "基于已确认对账单付款" : "未对账直接付款，与发货互不前置"],
               ]}
             />
             <div className="grid gap-4 sm:grid-cols-2">
@@ -1052,7 +1054,7 @@ export function SalePayPage({
                 required
                 hint={
                   payInFull
-                    ? `先款后货须一次性付清全款 ${fmtMoney(remaining)}，金额不可修改`
+                    ? `按对账单金额付款 ${fmtMoney(remaining)}，金额不可修改`
                     : amountOk
                       ? undefined
                       : `请输入 0 ~ ${fmtMoney(due)} 之间的金额`
@@ -1190,9 +1192,7 @@ export function SalePayPage({
               </span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {o.payTerm === "先款后货"
-                ? "付款后订单进入「待发货」，卖方发货后可确认收货。"
-                : "付款后订单完成，卖方将在收款后开具发票。"}
+              {"货款并行：付款后可申请开票；卖方可在付款前后任意时点发货，货到齐且款结清后订单完成。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button

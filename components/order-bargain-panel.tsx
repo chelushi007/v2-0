@@ -87,9 +87,10 @@ function afterBargainSettled(o: AnyOrder): AnyOrder {
     return { ...o, status: "toDeposit", bidPrice: undefined, depositState: "待缴纳" };
   return {
     ...o,
-    status: o.payTerm === "先款后货" ? "toReconcile" : "toShip",
+    // 议价成交后进入执行中：发货、对账、付款并行
+    status: "toShip",
     bidPrice: undefined,
-    reconcile: o.payTerm === "先款后货" ? "待对账" : o.reconcile,
+    reconcile: o.reconcile ?? "待对账",
   };
 }
 

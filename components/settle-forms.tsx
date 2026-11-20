@@ -90,7 +90,7 @@ function BillInfoCard({ bill: b }: { bill: Bill }) {
           ["最近更新", b.updatedAt],
           ["关联订单", <span key="o" className="font-mono text-xs">{o.id}</span>],
           ["订单类型", orderKindLabel(o)],
-          ["履约方式", o.payTerm],
+          ["履约方式", "货款并行"],
           ["业务模式", o.provider ? "服务商代理" : "商家自营"],
           ["服务商", o.provider ?? "—"],
         ]}
@@ -238,9 +238,9 @@ function InvoiceCard({ bill: b, role, onIssue, onRequest }: { bill: Bill; role: 
         <p className="text-xs leading-relaxed text-muted-foreground">
           {b.type === "代理结算"
             ? `代理结算单已确认，${b.payee}（委托商家）可按底价货款 + 转付运费向 ${b.payer}（服务商）开具发票。`
-            : b.order.payTerm === "货到付款"
-              ? `货到付款（先货后款）订单：对账单已由买/租方确认，${b.payee} 即可开具发票，无需等待款项到账。`
-              : `先款后货订单：款项已到账，${b.payee} 可开具发票。`}
+            : b.order.kind === "rent"
+              ? `租赁订单：对账单已由承租方确认，${b.payee} 即可开具发票。`
+              : `销售订单：买方已付款或已确认对账单，${b.payee} 即可开具发票。`}
           开票金额默认为结算金额 {fmtMoney(inv.amount ?? b.amount)}。
         </p>
       ) : (
@@ -621,11 +621,11 @@ export function IssueInvoicePage({ bill: b, onBack, onSubmit }: { bill: Bill; on
               <span className="text-lg font-semibold tabular-nums">{fmtMoney(amount > 0 ? amount : 0)}</span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {b.order.payTerm === "货到付款" && b.type !== "代理结算"
-                ? "货到付款（先货后款）：对账确认即视为交易金额确定，可先开票后收款。"
-                : b.type === "代理结算"
-                  ? "委托商家按底价货款 + 转付运费向服务商开票；服务商留存的服务费由服务商另行向买方开票。"
-                  : "先款后货：款项已到账，按实际到账金额开票。"}
+              {b.type === "代理结算"
+                ? "委托商家按货款 + 转付运费向服务商开票；服务费模式下的服务费由服务商另行向委托商家开具服务费发票。"
+                : b.order.kind === "rent"
+                  ? "租赁：承租方确认对账单即视为租金金额确定，可先开票后收款。"
+                  : "销售：买方付款后或确认对账单后均可开票，按对账 / 到账金额开具。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button

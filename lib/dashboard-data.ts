@@ -175,7 +175,7 @@ export function buildDashboard(role: OrderRole, goods: GoodsStats, shopStats?: P
       contractTodo(),
       renewalTodo(),
       todo(role, "statement", "待发对账单", "货已交付或到期，向买/租方发送对账单", orders.filter((o) => o.status === "toReconcile" && !o.provider)),
-      todo(role, "ship", "待发货", "已收款或约定货到付款，等待安排出场", orders.filter((o) => o.status === "toShip"), true),
+      todo(role, "ship", "待发货", "货款并行，可随时安排出场", orders.filter((o) => o.status === "toShip"), true),
       todo(role, "receipt", "待确认到账", "买/租方已上传线下付款凭证", orders.filter((o) => pendingPayment(o) && collectorRole(o) === "seller")),
       todo(role, "check", "归还待验收", "承租方已归还，需验收并结算押金", rents.filter((o) => o.status === "checking" && !o.provider)),
       todo(role, "after", "售后待处理", "买/租方发起的退货、退租或质量问题", orders.filter((o) => o.status === "afterSale")),

@@ -306,7 +306,7 @@ function SettleMonitorDetail({ row: r, onClose, onNotify }: { row: BillMonitorRo
                   ['订单', <span key="o" className="flex items-center gap-1.5">{kindTag(r.orderKind)}<span className="font-mono">{o.id}</span></span>],
                   ['商品', `${o.goods.name} · ${o.goods.spec}`],
                   ['数量', `${o.quantity} ${o.goods.unit}`],
-                  ['付款条件', o.payTerm],
+                  ['付款条件', '货款并行'],
                   ['订单状态', (o.kind === 'rent' ? rentStatusMeta[o.status].label : saleStatusMeta[o.status].label) + (o.closed ? '（已结束）' : '')],
                   ['合同', o.contractNo ? [o.contractNo, o.contractState].filter(Boolean).join(' · ') : '—'],
                   ...(ro ? ([['租期', `${ro.startDate} ~ ${ro.dueDate}`], ['实际归还', ro.returnDate ?? '—'], ['押金合计', fmtMoney(ro.deposit * ro.quantity)]] as [string, React.ReactNode][]) : []),

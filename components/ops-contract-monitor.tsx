@@ -362,7 +362,7 @@ function ContractMonitorDetail({ row: r, onClose, onNotify }: { row: ContractMon
                   ['订单状态', orderStatusLabel(o) + (o.closed ? '（已结束）' : '')],
                   ['商品', `${o.goods.name} · ${o.goods.spec}`],
                   ['数量', `${o.quantity} ${o.goods.unit}`],
-                  ['付款条件', o.payTerm],
+                  ['付款条件', '货款并行'],
                   ['下单时间', o.createdAt],
                 ]}
               />

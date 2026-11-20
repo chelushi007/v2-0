@@ -82,7 +82,7 @@ type Listing = {
   maxDays?: number;
   /** 税率，「不含税」表示报价不含税 */
   taxRate?: string;
-  /** 履约方式 */
+  /** 履约方式（历史字段）：销售 / 租赁均为货款并行，不再在上架时设置 */
   payTerm?: "先款后货" | "货到付款";
   /** 是否支持议价 */
   negotiable?: boolean;
@@ -695,6 +695,44 @@ const goodsData: Goods[] = [
     ],
     createdAt: "2024-10-28 15:40",
     updatedAt: "2024-10-28 16:05",
+  },
+  {
+    code: "G2024110601",
+    shop: "沪上循环物资租售旗舰店",
+    name: "盘扣式脚手架立杆",
+    spec: "Φ60×3.2 / 2.0m",
+    category: "循环物资",
+    subCategory: "脚手架类",
+    unit: "根",
+    stock: 6000,
+    status: "pending",
+    location: "上海市 宝山区 罗店镇 沪太路 5888 号堆场",
+    images: ["/images/goods-scaffold-tube.png"],
+    banAreas: [],
+    freight: "按件计费：首 500 根 ¥ 800，每续 500 根加收 ¥ 300；订单满 ¥ 30,000 包邮",
+    description: "Q355B 热镀锌盘扣立杆，盘扣间距 500mm，配套横杆 / 斜杆齐全，所属店铺已缴纳开店保证金，可直接上架或委托服务商运营。",
+    listings: [],
+    createdAt: "2024-11-08 09:30",
+    updatedAt: "2024-11-08 09:30",
+  },
+  {
+    code: "G2024110602",
+    shop: "沪上循环物资租售旗舰店",
+    name: "盘扣式脚手架立杆",
+    spec: "Φ60×3.2 / 1.5m",
+    category: "循环物资",
+    subCategory: "脚手架类",
+    unit: "根",
+    stock: 4000,
+    status: "pending",
+    location: "上海市 宝山区 罗店镇 沪太路 5888 号堆场",
+    images: ["/images/goods-scaffold-tube.png"],
+    banAreas: [],
+    freight: "按件计费：首 500 根 ¥ 800，每续 500 根加收 ¥ 300；订单满 ¥ 30,000 包邮",
+    description: "Q355B 热镀锌盘扣立杆，盘扣间距 500mm，配套横杆 / 斜杆齐全，所属店铺已缴纳开店保证金，可直接上架或委托服务商运营。",
+    listings: [],
+    createdAt: "2024-11-08 09:30",
+    updatedAt: "2024-11-08 09:30",
   },
   {
     code: "G2024110501",
@@ -1528,12 +1566,14 @@ function EntrustDialog({
   backLabel,
   onClose,
   onConfirm,
+  onManageFreight,
 }: {
   items: Goods[];
   records: EntrustRecord[];
   backLabel?: string;
   onClose: () => void;
   onConfirm: (records: EntrustRecord[]) => void;
+  onManageFreight?: () => void;
 }) {
   const head = items[0];
   const availableOf = (g: Goods) =>
@@ -1546,6 +1586,10 @@ function EntrustDialog({
   const feeModes: EntrustFeeMode[] = [feeMode];
   const [markupLimit, setMarkupLimit] = useState("15");
   const [serviceFeeRate, setServiceFeeRate] = useState("");
+  /** 税率：委托方选择，受理方带入不可改；默认取商品上架设置中的税率 */
+  const [taxRate, setTaxRate] = useState(
+    () => items.map((g) => defaultPrice(g, "sale")?.taxRate ?? defaultPrice(g, "rent")?.taxRate).find(Boolean) ?? "13%",
+  );
   const allowMarkup = feeMode === "markup";
   const allowFee = feeMode === "serviceFee";
   /** 服务费模式：服务商按原价上架，委托价即原价，不可修改 */
@@ -1605,9 +1649,26 @@ function EntrustDialog({
   };
   const setLine = (code: string, patch: Partial<EntrustDraftLine>) =>
     setLines((m) => ({ ...m, [code]: { ...m[code], ...patch } }));
-  const depositRatio = items
-    .map((g) => defaultPrice(g, "rent")?.depositRatio)
-    .find((r) => r !== undefined);
+  /** 押金比例：默认自上架设置带出，委托时可自定义；修改后各规格押金按「单件原值 × 比例」联动重算 */
+  const [depositRatioText, setDepositRatioText] = useState(() => {
+    const r = items.map((g) => defaultPrice(g, "rent")?.depositRatio).find((x) => x !== undefined);
+    return r !== undefined ? String(r) : "30";
+  });
+  const depositRatio = depositRatioText !== "" && Number(depositRatioText) >= 0 ? Number(depositRatioText) : undefined;
+  const depositRatioOk = depositRatio !== undefined && depositRatio > 0 && depositRatio <= 100;
+  const changeDepositRatio = (v: string) => {
+    setDepositRatioText(v);
+    const ratio = Number(v);
+    if (v === "" || !(ratio > 0)) return;
+    setLines((m) =>
+      Object.fromEntries(
+        Object.entries(m).map(([c, d]) => {
+          const ov = Number(d.originalValue);
+          return [c, ov > 0 ? { ...d, rentDeposit: String(round2((ov * ratio) / 100)) } : d];
+        }),
+      ),
+    );
+  };
   /** 出租单件原值：默认自上架设置带出，可在委托时修改；修改后按押金比例联动押金 */
   const originalValueOf = (g: Goods) => {
     const v = lines[g.code]?.originalValue;
@@ -1656,6 +1717,7 @@ function EntrustDialog({
     feeModes.length > 0 &&
     markupLimitOk &&
     serviceFeeRateOk &&
+    (!types.includes("rent") || depositRatioOk) &&
     rulesOk &&
     anyIncluded &&
     lineState.every((x) => x.qtyOk && x.saleOk && x.rentOk);
@@ -1695,6 +1757,7 @@ function EntrustDialog({
         ),
         markupLimit: allowMarkup ? Number(markupLimit) : undefined,
         serviceFeeRate: allowFee ? Number(serviceFeeRate) : undefined,
+        taxRate,
         lines: recordLines,
         depositRatio: types.includes("rent") ? depositRatio : undefined,
         banAreas: rules.banEnabled ? rules.banAreas.map(banAreaLabel) : [],
@@ -1799,6 +1862,46 @@ function EntrustDialog({
         </DialogField>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <DialogField
+          label="税率"
+          required
+          hint={taxRate === "不含税" ? "委托价为不含税报价，服务商受理 / 上架时带入，不可修改" : "服务商受理 / 上架时原样带入，不可修改"}
+        >
+          <select
+            aria-label="税率"
+            value={taxRate}
+            onChange={(e) => setTaxRate(e.target.value)}
+            className="h-9 w-full rounded border bg-background px-2 text-sm outline-none focus:border-[#1890ff]"
+          >
+            {TAX_RATES.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </DialogField>
+        {isRent && (
+          <DialogField
+            label="押金比例"
+            required
+            hint="默认取商品上架设置，可自定义；各规格押金 = 单件原值 × 押金比例"
+          >
+            <div className="w-40">
+              <DialogInput
+                label="押金比例"
+                type="number"
+                value={depositRatioText}
+                onChange={changeDepositRatio}
+                placeholder="如 30"
+                suffix="%"
+                invalid={!depositRatioOk}
+              />
+            </div>
+          </DialogField>
+        )}
+      </div>
+
       <DialogField
         label="服务商收益方式"
         required
@@ -1850,7 +1953,7 @@ function EntrustDialog({
                   <span className="text-[11px] leading-4 text-muted-foreground">
                     {isMarkup
                       ? "服务商加价不得超过委托价 × 该比例"
-                      : "按成交金额 × 费率，从货款中扣收"}
+                      : "按成交金额 × 费率，不从货款扣收，由服务商发起服务费对账后一次性支付"}
                   </span>
                 </div>
               </div>
@@ -2016,7 +2119,7 @@ function EntrustDialog({
         required
         hint="委托是独立业务，区域禁售、发货方式与运费按本次委托单独设置，不沿用商品上架规则；服务商按此规则上架"
       >
-        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact />
+        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact onManageFreight={onManageFreight} />
       </DialogField>
     </Modal>
   );
@@ -2042,8 +2145,6 @@ function OriginalPrice({
 }
 
 const TAX_RATES = ["不含税", "1%", "3%", "6%", "9%", "13%"];
-const PAY_TERMS = ["先款后货", "货到付款"] as const;
-type PayTerm = (typeof PAY_TERMS)[number];
 
 type ListDraftLine = {
   on: boolean;
@@ -2095,11 +2196,13 @@ function ListDialog({
   backLabel,
   onClose,
   onConfirm,
+  onManageFreight,
 }: {
   items: Goods[];
   backLabel?: string;
   onClose: () => void;
   onConfirm: (created: { code: string; listing: Listing }[]) => void;
+  onManageFreight?: () => void;
 }) {
   const head = items[0];
   const relist = items.every((g) => g.status === "off");
@@ -2117,7 +2220,6 @@ function ListDialog({
   const [minDays, setMinDays] = useState("");
   const [maxDays, setMaxDays] = useState("");
   const [taxRate, setTaxRate] = useState("13%");
-  const [payTerm, setPayTerm] = useState<PayTerm>("先款后货");
   const [negotiable, setNegotiable] = useState(false);
   const [lossRule, setLossRule] = useState("");
   const [depositRatio, setDepositRatio] = useState("30");
@@ -2181,7 +2283,6 @@ function ListDialog({
           quantity: qty,
           used: 0,
           taxRate,
-          payTerm,
           negotiable,
         };
         const listing: Listing =
@@ -2506,26 +2607,6 @@ function ListDialog({
               ))}
             </select>
           </DialogField>
-          <DialogField label="履约方式" required>
-            <div
-              role="radiogroup"
-              aria-label="履约方式"
-              className="flex h-9 items-center gap-4 text-sm"
-            >
-              {PAY_TERMS.map((t) => (
-                <label key={t} className="flex items-center gap-1.5">
-                  <input
-                    type="radio"
-                    name="list-pay-term"
-                    checked={payTerm === t}
-                    onChange={() => setPayTerm(t)}
-                    className="accent-[#1890ff]"
-                  />
-                  {t}
-                </label>
-              ))}
-            </div>
-          </DialogField>
           <DialogField label="议价">
             <label className="flex h-9 items-center gap-2 text-sm">
               <input
@@ -2555,7 +2636,7 @@ function ListDialog({
       </ListGroup>
 
       <ListGroup title="区域禁售与运费（上架单共用）">
-        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact />
+        <ListingRulesSections value={rules} onChange={setRules} unitLabel={head.unit} compact onManageFreight={onManageFreight} />
       </ListGroup>
     </Modal>
   );
@@ -3636,7 +3717,7 @@ function ListingDetail({
             </DescItem>
           )}
           <DescItem label="税率">{first.taxRate ?? "—"}</DescItem>
-          <DescItem label="履约方式">{first.payTerm ?? "—"}</DescItem>
+          <DescItem label="履约方式">货款并行（对账、付款、发货互不前置）</DescItem>
           <DescItem label="议价">
             {first.negotiable ? `支持${rent ? "租" : "买"}方发起议价` : "不支持"}
           </DescItem>
@@ -4044,6 +4125,7 @@ export function GoodsList({
   onEditDraft,
   onTitleChange,
   onGoShop,
+  onManageFreight,
 }: {
   onCreate: () => void;
   /** 草稿「继续编辑」：在当前页打开发布表单并预填草稿内容 */
@@ -4052,10 +4134,12 @@ export function GoodsList({
   onTitleChange?: (title: string | null) => void;
   /** 上架被保证金拦截时跳转店铺管理缴纳 */
   onGoShop?: () => void;
+  /** 上架 / 委托运费设置中跳转「运费模板」管理页 */
+  onManageFreight?: () => void;
 }) {
   const [goods, setGoods] = useState<Goods[]>(goodsData);
-  /** 待运营商品上架前校验：所属店铺未缴纳开店保证金时弹窗提醒，不进入上架页 */
-  const [depositReminder, setDepositReminder] = useState<Goods | null>(null);
+  /** 待运营商品上架 / 委托前校验：所属店铺未缴纳开店保证金时弹窗提醒，不进入上架 / 委托页 */
+  const [depositReminder, setDepositReminder] = useState<{ goods: Goods; action: "上架" | "委托" } | null>(null);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [applied, setApplied] = useState<Filters>(emptyFilters);
   const [dialog, setDialog] = useState<{
@@ -4127,13 +4211,13 @@ export function GoodsList({
       );
       return;
     }
-    // 仅「待运营」商品上架时校验保证金；运营中 / 已下架等曾上架成功的商品不再拦截
+    // 仅「待运营」商品上架 / 委托时校验保证金；运营中 / 已下架等曾上架成功的商品不再拦截
     if (
-      action === "list" &&
+      (action === "list" || action === "entrust") &&
       g.status === "pending" &&
       depositUnpaid(merchantShopByName(g.shop)?.deposit)
     ) {
-      setDepositReminder(g);
+      setDepositReminder({ goods: g, action: action === "list" ? "上架" : "委托" });
       return;
     }
     setDialog({ action, code: g.code });
@@ -4239,6 +4323,7 @@ export function GoodsList({
           key={dialogGoods.name}
           items={dialogItems}
           backLabel={backLabel}
+          onManageFreight={onManageFreight}
           onClose={() => setDialog(null)}
           onConfirm={(created) => {
             const byCode = new Map(created.map((c) => [c.code, c.listing]));
@@ -4269,6 +4354,7 @@ export function GoodsList({
           items={dialogItems}
           records={records}
           backLabel={backLabel}
+          onManageFreight={onManageFreight}
           onClose={() => setDialog(null)}
           onConfirm={(created) => {
             addEntrusts(created);
@@ -4548,9 +4634,10 @@ export function GoodsList({
 
       {depositReminder && (
         <DepositReminderDialog
-          shopName={depositReminder.shop}
-          deposit={merchantShopByName(depositReminder.shop)?.deposit}
-          goodsName={depositReminder.name}
+          shopName={depositReminder.goods.shop}
+          deposit={merchantShopByName(depositReminder.goods.shop)?.deposit}
+          goodsName={depositReminder.goods.name}
+          action={depositReminder.action}
           onClose={() => setDepositReminder(null)}
           onGoPay={
             onGoShop

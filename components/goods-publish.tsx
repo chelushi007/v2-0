@@ -24,6 +24,15 @@ import { MaterialPicker } from '@/components/material-picker'
 import { GoodsDetailTable, lineComplete, newGoodsLine, type GoodsLine } from '@/components/goods-detail-table'
 import { type Material } from '@/lib/materials-data'
 import { RichTextEditor } from '@/components/rich-text-editor'
+import {
+  EMPTY_FREIGHT,
+  FREIGHT_MODES,
+  enabledFreightTemplates,
+  freightRuleText,
+  useFreightTemplates,
+  type FreightMode,
+  type FreightRule,
+} from '@/lib/freight-templates'
 
 /* ---------- 基础数据 ---------- */
 
@@ -63,33 +72,8 @@ const INITIAL_BAN_TEMPLATES: BanTemplate[] = [
   },
 ]
 
-type FreightMode = '包邮' | '固定运费' | '按数量计费' | '按距离计费' | '到付'
-type FreightRule = {
-  mode: FreightMode
-  /** 固定运费 / 按距离起步费 / 按数量首件运费 */
-  base: string
-  perKm: string
-  freeOver: string
-  /** 按数量计费：首件数量、续件数量、续件运费 */
-  firstQty: string
-  addQty: string
-  addFee: string
-}
-const EMPTY_FREIGHT: FreightRule = { mode: '包邮', base: '', perKm: '', freeOver: '', firstQty: '', addQty: '', addFee: '' }
-
-/** 运费模板：选中后带出计费方式与金额 */
-const FREIGHT_TEMPLATES: { name: string; desc: string; rule: FreightRule }[] = [
-  { name: '周转材料-包邮', desc: '全国包邮，由商家承担运费', rule: { ...EMPTY_FREIGHT, mode: '包邮' } },
-  { name: '周转材料-固定运费', desc: '每单固定 300 元，满 20000 元免运费', rule: { ...EMPTY_FREIGHT, mode: '固定运费', base: '300', freeOver: '20000' } },
-  {
-    name: '周转材料-按数量计费',
-    desc: '首 100 件 300 元，每增加 100 件加收 150 元',
-    rule: { ...EMPTY_FREIGHT, mode: '按数量计费', firstQty: '100', base: '300', addQty: '100', addFee: '150' },
-  },
-  { name: '大件-按距离计费', desc: '起步 500 元，超出 50km 每公里 8 元', rule: { ...EMPTY_FREIGHT, mode: '按距离计费', base: '500', perKm: '8' } },
-  { name: '运费到付', desc: '由买方承担运费，物流到付', rule: { ...EMPTY_FREIGHT, mode: '到付' } },
-]
-const FREIGHT_MODES: FreightMode[] = ['包邮', '固定运费', '按数量计费', '按距离计费', '到付']
+/** 运费模板默认规则：模板本身在「运费模板」页面维护（lib/freight-templates） */
+const DEFAULT_FREIGHT_RULE: FreightRule = enabledFreightTemplates()[0]?.rule ?? EMPTY_FREIGHT
 
 /* ---------- 通用表单控件 ---------- */
 
@@ -783,7 +767,7 @@ export const DELIVERY_MODES: DeliveryMode[] = ['商家发货', '买家自提']
 
 export type ListingRules = { banEnabled: boolean; banAreas: BanArea[]; delivery: DeliveryMode; freight: FreightRule }
 
-export const DEFAULT_LISTING_RULES: ListingRules = { banEnabled: false, banAreas: [], delivery: '商家发货', freight: FREIGHT_TEMPLATES[0].rule }
+export const DEFAULT_LISTING_RULES: ListingRules = { banEnabled: false, banAreas: [], delivery: '商家发货', freight: DEFAULT_FREIGHT_RULE }
 
 export function listingRulesOk(r: ListingRules) {
   const num = (v: string) => (v === '' ? NaN : Number(v))
@@ -840,12 +824,15 @@ export function ListingRulesSections({
   unitLabel = '件',
   regionLabel,
   compact,
+  onManageFreight,
 }: {
   value: ListingRules
   onChange: (next: ListingRules) => void
   unitLabel?: string
   regionLabel?: string
   compact?: boolean
+  /** 跳转「运费模板」管理页 */
+  onManageFreight?: () => void
 }) {
   const { banEnabled, banAreas, delivery, freight } = value
   const setBanEnabled = (v: boolean) => onChange({ ...value, banEnabled: v })
@@ -858,7 +845,8 @@ export function ListingRulesSections({
   const [banTemplates, setBanTemplates] = useState<BanTemplate[]>(INITIAL_BAN_TEMPLATES)
   const [banTemplateId, setBanTemplateId] = useState('')
   const [banManagerOpen, setBanManagerOpen] = useState(false)
-  const [freightTemplate, setFreightTemplate] = useState(FREIGHT_TEMPLATES[0].name)
+  const freightTemplates = enabledFreightTemplates(useFreightTemplates())
+  const [freightTemplate, setFreightTemplate] = useState(freightTemplates[0]?.name ?? '')
 
   const Wrap = compact ? CompactSection : Section
 
@@ -886,7 +874,7 @@ export function ListingRulesSections({
 
   const applyFreightTemplate = (name: string) => {
     setFreightTemplate(name)
-    const t = FREIGHT_TEMPLATES.find((x) => x.name === name)
+    const t = freightTemplates.find((x) => x.name === name)
     if (t) setFreight(t.rule)
   }
   const updateFreight = (patch: Partial<FreightRule>) => setFreight({ ...freight, ...patch })
@@ -1068,7 +1056,7 @@ export function ListingRulesSections({
           <Wrap
             title="运费设置"
             extra={
-              <button type="button" className="text-xs text-[#1890ff] hover:underline">
+              <button type="button" className="text-xs text-[#1890ff] hover:underline" onClick={onManageFreight}>
                 管理运费模板
               </button>
             }
@@ -1077,7 +1065,7 @@ export function ListingRulesSections({
               <Field label="选择模板">
                 <TemplatePicker
                   label="运费模板"
-                  templates={FREIGHT_TEMPLATES}
+                  templates={freightTemplates.map((t) => ({ name: t.name, desc: freightRuleText(t.rule, unitLabel) }))}
                   value={freightTemplate}
                   onChange={applyFreightTemplate}
                 />

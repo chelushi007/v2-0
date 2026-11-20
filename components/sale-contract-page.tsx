@@ -21,29 +21,30 @@ import {
 
 type SignMode = NonNullable<SaleOrder['contractSign']>
 
-/** 合同模板按上架单约定的履约方式区分：先款后货 / 货到付款的付款与交付条款不同 */
+/** 合同模板：销售业务统一为货款并行，模板按条款详略区分 */
 type ContractTemplate = {
   id: string
   name: string
-  payTerm: PayTerm
   desc: string
   clauses: string[]
 }
 
 const TEMPLATES: ContractTemplate[] = [
   {
-    id: 'T-SALE-PREPAY',
-    name: '周转材料购销合同（先款后货）',
-    payTerm: '先款后货',
-    desc: '买方对账确认后付款，卖方收到货款后发货。',
-    clauses: ['买方在对账单确认后 3 个工作日内付清货款', '卖方收到全款后 5 个工作日内发货', '货物验收以签收单为准，异议期 7 天'],
+    id: 'T-SALE-PARALLEL',
+    name: '周转材料购销合同（货款并行）',
+    desc: '对账、付款、发货互不前置；已对账时买方基于对账单付款，货到齐且款结清后交易完成。',
+    clauses: [
+      '卖方在合同生效后 5 个工作日内发货，可分批发货；发货不以货款到账为前提',
+      '买方可在对账前直接付款，卖方发起对账后买方在 3 个工作日内确认对账单、确认后 7 个工作日内按对账单付清',
+      '货物验收以签收单为准，异议期 7 天；买方付款后或确认对账单后可申请开票',
+    ],
   },
   {
-    id: 'T-SALE-COD',
-    name: '周转材料购销合同（货到付款）',
-    payTerm: '货到付款',
-    desc: '卖方先发货，买方验收后对账付款。',
-    clauses: ['卖方在合同生效后 5 个工作日内发货', '买方收货验收后 3 个工作日内确认对账单', '买方在对账确认后 7 个工作日内付清货款'],
+    id: 'T-SALE-SIMPLE',
+    name: '周转材料购销合同（简易版）',
+    desc: '适用于小额、一次性交易：一次性对账，确认后付清货款。',
+    clauses: ['卖方在合同生效后 5 个工作日内一次性发货', '买方签收后 3 个工作日内确认对账单并付清货款', '货物验收以签收单为准，异议期 7 天'],
   },
 ]
 
@@ -90,7 +91,7 @@ function ReadonlyField({ children }: { children: React.ReactNode }) {
 }
 
 export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOrder; onBack: () => void; onSubmit: (v: ContractSubmit) => void }) {
-  const matched = TEMPLATES.find((t) => t.payTerm === o.payTerm) ?? TEMPLATES[0]
+  const matched = TEMPLATES[0]
   const [no, setNo] = useState(`HT${o.id.slice(2)}`)
   const [mode, setMode] = useState<SignMode>('线上')
   const [templateId, setTemplateId] = useState(matched.id)
@@ -100,7 +101,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
   const [ackMinOrder, setAckMinOrder] = useState(false)
 
   const template = TEMPLATES.find((t) => t.id === templateId) ?? matched
-  const templateMismatch = template.payTerm !== o.payTerm
+  const templateMismatch = false
   const lines = orderLines(o)
   const amount = saleAmount(o)
   const tax = goodsTax(o)
@@ -214,7 +215,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
                 ...(mode === '线下' ? ([['自定义编号', customNo.trim() || '—']] as [string, React.ReactNode][]) : []),
                 ['合同模板', template.name],
                 ['标的', goodsSummary(lines)],
-                ['履约方式', o.payTerm],
+                ['履约方式', '货款并行'],
                 ['税率', taxText],
                 ['起订量校验', below.length ? <span key="mo" className="text-amber-700">{below.length} 项未达</span> : '全部达标'],
               ]}
