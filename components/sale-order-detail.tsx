@@ -50,6 +50,9 @@ import {
   sellerPayable,
   saleAmount,
   saleStatusMeta,
+  isSaleExecuting,
+  saleListStatusMeta,
+  saleProgressText,
   taxLabel,
   taxRatesOf,
   type OrderRole,
@@ -147,7 +150,8 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
   const lines = orderLines(o);
   const tax = goodsTax(o);
   const below = belowMinOrderLines(o);
-  const meta = saleStatusMeta[o.status];
+  const meta = isSaleExecuting(o) ? saleListStatusMeta.executing : saleStatusMeta[o.status];
+  const progress = isSaleExecuting(o) ? saleProgressText(o) : [];
   const goodsCount = groupOrderLines(lines).length;
   const base: InfoItem[] = [
     { label: "订单编号", value: <Mono className="text-sm">{o.id}</Mono> },
@@ -156,8 +160,13 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
     {
       label: "订单状态",
       value: (
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           <Tag className={meta.className}>{meta.label}</Tag>
+          {progress.map((t, i) => (
+            <span key={i} className="text-xs text-muted-foreground">
+              {["对账", "付款", "发货"][i]}·{t}
+            </span>
+          ))}
           {o.closed && <Tag className="bg-muted text-muted-foreground ring-border">已结束</Tag>}
         </span>
       ),

@@ -50,6 +50,9 @@ import {
   rentReceivedQty,
   rentShippedQty,
   rentStatusMeta,
+  isRentExecuting,
+  rentListStatusMeta,
+  rentProgressText,
   settleAmount,
   type DepositState,
   type OrderRole,
@@ -135,7 +138,8 @@ function DocCard({
 
 function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
   const overdue = overdueDays(o);
-  const meta = rentStatusMeta[o.status];
+  const meta = isRentExecuting(o) ? rentListStatusMeta.executing : rentStatusMeta[o.status];
+  const progress = isRentExecuting(o) ? rentProgressText(o) : [];
   const lines = rentOrderLines(o);
   const base: InfoItem[] = [
     { label: "订单编号", value: <Mono className="text-sm">{o.id}</Mono> },
@@ -146,6 +150,11 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
       value: (
         <span className="flex flex-wrap items-center gap-2">
           <Tag className={meta.className}>{meta.label}</Tag>
+          {progress.map((t, i) => (
+            <span key={i} className="text-xs text-muted-foreground">
+              {["对账", "付款", "发货"][i]}·{t}
+            </span>
+          ))}
           {o.closed && <Tag className="bg-muted text-muted-foreground ring-border">已结束</Tag>}
           {overdue > 0 && <Tag className="bg-amber-50 text-amber-700 ring-amber-200">逾期 {overdue} 天</Tag>}
         </span>
