@@ -15,12 +15,15 @@ export function DepositReminderDialog({
   shopName,
   deposit,
   goodsName,
+  action = '上架',
   onClose,
   onGoPay,
 }: {
   shopName: string
   deposit?: ShopDeposit
   goodsName: string
+  /** 被拦截的操作：上架 / 委托 */
+  action?: '上架' | '委托'
   onClose: () => void
   /** 跳转至店铺管理缴纳保证金；未提供时仅可关闭 */
   onGoPay?: () => void
@@ -55,8 +58,8 @@ export function DepositReminderDialog({
           <div className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
             <p className="leading-relaxed">
-              店铺「{shopName}」开店申请已审批通过，但尚未缴纳平台开店保证金，待运营商品暂不能上架。
-              缴纳并经平台确认后，方可提交「{goodsName}」的上架申请。
+              店铺「{shopName}」开店申请已审批通过，但尚未缴纳平台开店保证金，待运营商品暂不能{action}。
+              缴纳并经平台确认后，方可{action === '委托' ? '将「' + goodsName + '」委托给服务商运营' : '提交「' + goodsName + '」的上架申请'}。
             </p>
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">

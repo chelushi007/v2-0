@@ -130,6 +130,8 @@ type EntrustedGoods = {
   delivery?: "商家发货" | "买家自提";
   /** 商家商品的运费方式 */
   freight?: string;
+  /** 委托方选择的税率，受理 / 上架原样带入，不可修改 */
+  taxRate?: string;
   /** 商家发起委托的时间 */
   entrustedAt: string;
   /** 服务商受理的时间，未受理 / 已退回时为空 */
@@ -178,6 +180,7 @@ function rowsFromRecord(r: EntrustRecord): EntrustedGoods[] {
       banAreas: r.banAreas,
       delivery: r.delivery,
       freight: r.freight,
+      taxRate: r.taxRate,
       entrustedAt: `${r.createdAt} 00:00`,
       acceptedAt: r.acceptedAt,
       feeModes: r.feeModes,
@@ -435,10 +438,32 @@ const seed: EntrustedGoods[] = [
     updatedAt: "2024-10-26 10:12",
   },
   {
+    id: "E2024110101",
+    feeModes: ["serviceFee"],
+    serviceFeeRate: 5,
+    taxRate: "13%",
+    code: "G2024110601",
+    name: "盘扣式脚手架立杆",
+    spec: "Φ60×3.2 / 2.0m",
+    subCategory: "脚手架类",
+    unit: "根",
+    seller: "沪上循环物资租售旗舰店",
+    type: "sale",
+    quantity: 3000,
+    basePrice: 68,
+    banAreas: [],
+    freight: "按件计费：首 500 根 ¥ 800，每续 500 根加收 ¥ 300；订单满 ¥ 30,000 包邮",
+    entrustedAt: "2024-11-08 10:20",
+    status: "pending",
+    listings: [],
+    updatedAt: "2024-11-08 10:20",
+  },
+  {
     id: "E2024100003",
     feeModes: ["serviceFee"],
     markupLimit: 10,
     serviceFeeRate: 6,
+    taxRate: "13%",
     code: "G2024070006",
     name: "H 型钢",
     spec: "Q235B / 12m",
@@ -906,6 +931,11 @@ function GoodsRulesPanel({ goods }: { goods: EntrustedGoods }) {
           {goods.delivery ?? "商家发货"}
         </div>
       </DialogField>
+      <DialogField label="税率" hint="由委托方选择，受理 / 上架带入，不可修改">
+        <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
+          {goods.taxRate ? (goods.taxRate === "不含税" ? "不含税报价" : `含税 ${goods.taxRate}`) : <span className="text-muted-foreground">委托方未设置</span>}
+        </div>
+      </DialogField>
       <DialogField label="运费方式">
         <div className="flex min-h-9 items-center rounded border border-dashed border-border px-3 py-2 text-xs leading-5">
           {goods.delivery === "买家自提" ? (
@@ -1273,6 +1303,7 @@ function ListDialog({
     head?.banAreas && head.banAreas.length > 0 ? head.banAreas.join("、") : "无禁售区域，全国可售 / 可租";
   const deliveryText = head?.delivery ?? "商家发货";
   const freightText = deliveryText === "买家自提" ? "买家自提，不产生运费" : (head?.freight ?? "委托方未设置运费方式");
+  const taxText = head?.taxRate ? (head.taxRate === "不含税" ? "不含税报价" : `含税 ${head.taxRate}`) : "委托方未设置";
   const ok =
     included.length > 0 &&
     lineState.every((x) => x.qtyOk && x.markupOk) &&
@@ -1648,8 +1679,12 @@ function ListDialog({
         </div>
       </DialogField>
 
-      <DialogField label="区域禁售与运费" hint="随委托商品带入，由委托方在商品发布时设定，服务商上架不可修改">
+      <DialogField label="税率与区域禁售、运费" hint="随委托单带入，由委托方设定，服务商上架不可修改">
         <dl className="grid gap-x-6 gap-y-2 rounded border border-border bg-muted/30 px-3 py-3 text-sm sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <dt className="text-xs text-muted-foreground">税率</dt>
+            <dd className="min-w-0 break-words leading-5">{taxText}</dd>
+          </div>
           <div className="flex flex-col gap-1">
             <dt className="text-xs text-muted-foreground">区域禁售</dt>
             <dd className="min-w-0 break-words leading-5">{banText}</dd>
