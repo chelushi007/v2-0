@@ -68,7 +68,6 @@ import {
   rentShippedQty,
   rentStatusMeta,
   settleAmount,
-  statementCycles,
   type Attachment,
   type DepositSettlement,
   type PayMethod,
@@ -266,7 +265,6 @@ export function RentOrderInfoCard({
           ],
           ["商品", `${goodsCount} 个商品 / ${lines.length} 个规格`],
           ["下单时间", o.createdAt],
-          ["履约方式", rentTermLabel()],
           ["承租方（甲方）", o.buyer],
           ["出租方（乙方）", o.seller],
           ["所属店铺", o.shop],
@@ -295,11 +293,19 @@ export function RentOrderInfoCard({
           [
             amountLabel,
             <span key="amt" className="font-semibold tabular-nums">
-              {fmtMoney(rent + deposit + o.freight)}
+              {fmtMoney(rent + o.freight)}
               <span className="ml-1 font-normal text-xs text-muted-foreground">
-                租金 {fmtMoney(rent)} + 押金 {fmtMoney(deposit)}
+                租金 {fmtMoney(rent)}
                 {o.freight ? ` + 运费 ${fmtMoney(o.freight)}` : ""}
+                （不含押金）
               </span>
+            </span>,
+          ],
+          [
+            "押金",
+            <span key="dep" className="tabular-nums">
+              {fmtMoney(deposit)}
+              <span className="ml-1 text-xs text-muted-foreground">单独缴纳，退租验收后退还</span>
             </span>,
           ],
         ]}
@@ -572,7 +578,6 @@ export function RentContractPage({
                   `${o.goods.name} ${o.quantity.toLocaleString()} ${o.goods.unit}`,
                 ],
                 ["租期", `${days} 天`],
-                ["履约方式", "货款并行"],
               ]}
             />
             <div className="flex flex-col gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
@@ -796,6 +801,65 @@ function addDays(date: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
+/** 对账单商品明细：按商品 / 规格列示本期对账数量、日租金、计租天数与租金小计（发起对账 / 确认对账共用） */
+export function RentStatementLinesTable({
+  order: o,
+  statement,
+  days,
+}: {
+  order: RentOrder;
+  /** 已生成的对账单：按其明细数量展示；为空时按订单全部商品 */
+  statement?: Statement;
+  /** 本期计租天数 */
+  days: number;
+}) {
+  const all = rentOrderLines(o);
+  const rows = (statement?.lines?.length ? statement.lines : all.map((l) => ({ code: l.code, quantity: l.quantity })))
+    .map((sl) => {
+      const line = all.find((x) => x.code === sl.code);
+      return line ? { ...line, quantity: sl.quantity } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const total = rows.reduce((n, l) => n + l.unitPrice * l.quantity * days, 0);
+  const cols = "grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_0.8fr_1fr_0.8fr_1fr]";
+  return (
+    <div className="overflow-hidden rounded border border-border text-sm">
+      <div className={cn("grid bg-muted/50 px-4 py-2 text-xs text-muted-foreground", cols)}>
+        <span>商品</span>
+        <span>规格</span>
+        <span className="text-right">本期数量</span>
+        <span className="text-right">日租金</span>
+        <span className="text-right">计租天数</span>
+        <span className="text-right">租金小计</span>
+      </div>
+      {rows.map((l) => (
+        <div key={l.code} className={cn("grid items-center border-t border-border px-4 py-2.5", cols)}>
+          <span className="truncate font-medium" title={l.name}>
+            {l.name}
+          </span>
+          <span className="truncate text-muted-foreground" title={l.spec}>
+            {l.spec}
+          </span>
+          <span className="text-right tabular-nums">
+            {l.quantity.toLocaleString()} {l.unit}
+          </span>
+          <span className="text-right tabular-nums">
+            {fmtRate(l.unitPrice)} / {l.unit} / 天
+          </span>
+          <span className="text-right tabular-nums">{days} 天</span>
+          <span className="text-right font-medium tabular-nums">{fmtMoney(l.unitPrice * l.quantity * days)}</span>
+        </div>
+      ))}
+      <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2 text-xs">
+        <span className="text-muted-foreground">
+          共 {rows.length} 个规格 · {rows.reduce((n, l) => n + l.quantity, 0).toLocaleString()} {rentQtyUnit(o)}
+        </span>
+        <span className="font-medium tabular-nums text-foreground">本期租金 {fmtMoney(total)}</span>
+      </div>
+    </div>
+  );
+}
+
 export type RentStatementDraft = Omit<Statement, "seq" | "state" | "createdAt"> & {
   /** 金额构成，写入时间线说明 */
   breakdown: string;
@@ -814,47 +878,41 @@ export function RentReconcilePage({
   const latest = history[history.length - 1];
   const redo = latest?.state === "有异议";
   const seq = redo ? latest.seq : history.length + 1;
-  // 货款并行：出租方按总租期与计租周期（天 / 月）自定义创建对账单，不再区分预付 / 后付
-  const prepay = true;
+  // 货款并行：出租方按订单约定的对账方式与计租周期（天 / 月）创建对账单，不再区分预付 / 后付
   const first = history.filter((s) => s.state === "已确认").length === 0;
   const settling = o.returnDate !== undefined;
   const defaultStart = redo
     ? (latest.periodStart ?? o.startDate)
     : (latest?.periodEnd ?? o.startDate);
 
-  // 对账方式：先款后货首期发起时选择（一次性 / 按月 / 按季度 / 自定义），有已确认的对账单后沿用首期方式、不可更改；
-  // 先货后款只保留「自定义」，起止日默认带入全租期（起租日 ~ 到期 / 归还日），可按需调整
+  // 对账方式与计租周期由订单约定带入，发起对账时不可更改；全租期可按周期多次对账
   const confirmed = history.filter((x) => x.state === "已确认");
-  const locked = confirmed.length > 0;
-  const cycleOptions: StatementCycle[] = statementCycles;
-  const [cycle, setCycle] = useState<StatementCycle>(o.statementCycle ?? latest?.cycle ?? "一次性");
-  // 自定义计租周期：每期 N 天 / N 月，截止日按起始日顺延
-  const [periodUnit, setPeriodUnit] = useState<"天" | "月">("天");
-  const [periodCount, setPeriodCount] = useState("30");
+  const cycle: StatementCycle = o.statementCycle ?? latest?.cycle ?? "一次性";
+  /** 计租周期单位：按月 / 按季度以「月」为周期在月份控件选择，自定义以「天」为周期在日期控件选择 */
+  const periodUnit: "天" | "月" = cycle === "按月" || cycle === "按季度" ? "月" : "天";
+  const monthsPerPeriod = cycle === "按季度" ? 3 : 1;
   const once = cycle === "一次性";
   const termEnd = o.returnDate ?? o.dueDate;
-  const customEnd = (from: string, unit = periodUnit, count = periodCount) => {
-    const n = Math.max(1, Math.floor(Number(count) || 1));
-    const e = unit === "月" ? addMonths(from, n) : addDays(from, n);
-    return e > termEnd && settling ? termEnd : e;
-  };
-  const rangeFor = (c: StatementCycle, from: string) =>
-    c === "一次性"
+  const clampEnd = (e: string) => (settling && e > termEnd ? termEnd : e);
+  const rangeFor = (from: string) =>
+    once
       ? { start: o.startDate, end: termEnd }
-      : c === "自定义"
-        ? { start: from, end: settling ? termEnd : customEnd(from) }
-        : { start: from, end: addMonths(from, c === "按季度" ? 3 : 1) };
+      : periodUnit === "天"
+        ? { start: from, end: clampEnd(addDays(from, 30)) }
+        : { start: from, end: clampEnd(addMonths(from, monthsPerPeriod)) };
   const [start, setStart] = useState(() =>
-    redo && latest.periodStart ? latest.periodStart : rangeFor(cycle, defaultStart).start,
+    redo && latest.periodStart ? latest.periodStart : rangeFor(defaultStart).start,
   );
   const [end, setEnd] = useState(() =>
-    redo && latest.periodEnd ? latest.periodEnd : rangeFor(cycle, defaultStart).end,
+    redo && latest.periodEnd ? latest.periodEnd : rangeFor(defaultStart).end,
   );
-  const applyCycle = (c: StatementCycle) => {
-    setCycle(c);
-    const r = rangeFor(c, defaultStart);
-    setStart(r.start);
-    setEnd(r.end);
+  /** 按月 / 按季度：在月份控件选择所属月份，起始日不早于上期截止日（或起租日），截止日按周期顺延 */
+  const pickMonth = (ym: string) => {
+    if (!ym) return;
+    const first = `${ym}-01`;
+    const from = first < defaultStart && defaultStart.slice(0, 7) === ym ? defaultStart : first;
+    setStart(from);
+    setEnd(clampEnd(addMonths(from, monthsPerPeriod)));
   };
   // 对账进度：已确认期次累计计租天数 / 全租期天数
   const termDays = Math.max(1, daysBetween(o.startDate, termEnd) || 0);
@@ -879,7 +937,8 @@ export function RentReconcilePage({
   const [attachment, setAttachment] = useState("");
 
   const days = Math.max(1, daysBetween(start, end) || 0);
-  const rent = rentOrderLines(o).reduce((s, l) => s + l.unitPrice * l.quantity, 0) * days;
+  const stmtLines = rentOrderLines(o);
+  const rent = stmtLines.reduce((s, l) => s + l.unitPrice * l.quantity, 0) * days;
   const deposit = withDeposit ? depositTotal(o) : 0;
   const deduction = withDeduction ? (o.deduction ?? 0) : 0;
   const amount = rent + deposit - deduction;
@@ -929,48 +988,31 @@ export function RentReconcilePage({
             </div>
           )}
 
-          <Card title="对账方式与周期">
-            <div role="radiogroup" aria-label="对账方式" className={cn("grid gap-2", prepay ? "sm:grid-cols-4" : "sm:grid-cols-2")}>
-              {cycleOptions.map((c) => {
-                const active = cycle === c;
-                const desc =
-                  c === "一次性"
-                    ? "全租期租金一次结清"
-                    : c === "按月"
-                      ? "每月对账一次，按期付款"
-                      : c === "按季度"
-                        ? "每季度对账一次"
-                        : "按天 / 按月自定义计租周期";
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    disabled={locked && !active}
-                    onClick={() => applyCycle(c)}
-                    className={cn(
-                      "flex flex-col items-start gap-0.5 rounded border px-3 py-2 text-left text-sm transition-colors",
-                      active
-                        ? "border-[#1890ff] bg-[#1890ff]/5 text-foreground"
-                        : "border-border text-muted-foreground hover:border-[#1890ff]/60",
-                      locked && !active && "cursor-not-allowed opacity-60 hover:border-border",
-                    )}
-                  >
-                    <span className={cn("font-medium", active && "text-[#1890ff]")}>{c}</span>
-                    <span className="text-[11px] leading-4 text-muted-foreground">{desc}</span>
-                  </button>
-                );
-              })}
-            </div>
+          <Card
+            title="对账方式与周期"
+            extra={
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Tag className="bg-[#1890ff]/10 text-[#1890ff] ring-[#1890ff]/30">{cycle}</Tag>
+                订单约定，不可更改
+              </span>
+            }
+          >
+            <InfoGrid
+              cols={3}
+              rows={[
+                ["对账方式", `${cycle}（下单时约定）`],
+                ["计租周期", once ? "全租期一次结清" : `按${periodUnit}计租${periodUnit === "月" ? `，每期 ${monthsPerPeriod} 个月` : "，起止日自选"}`],
+                ["全租期", `${o.startDate} ~ ${termEnd}（${termDays} 天）`],
+              ]}
+            />
             <div className="flex items-start gap-2 rounded border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
               <CalendarRange className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
-                {locked
-                  ? `首期已按「${cycle}」确认，后续各期沿用该方式，本期起始日自上期截止日顺延。`
-                  : once
-                    ? "全租期租金一次结清，起止日按起租日与到期 / 归还日自动带入；后续如有逾期或损耗，可再发起结算期对账。"
-                    : "货款并行：对账与发货、付款互不前置，出租方可在发货前后任意时点按总租期与计租周期出具对账单，承租方基于已确认对账单付款；归还验收后发起末期结算（含损耗扣款）。"}
+                {once
+                  ? "全租期租金一次结清，起止日按起租日与到期 / 归还日自动带入；后续如有逾期或损耗，可再发起结算期对账。"
+                  : periodUnit === "月"
+                    ? `按订单约定的「${cycle}」对账：在月份控件中选择本期所属月份，起止日自动带出，可多次对账直至全租期结束；本期起始日自上期截止日顺延。`
+                    : "按订单约定的「自定义」周期按天对账：在日期控件中选择本期起止日期，可多次对账直至全租期结束；本期起始日自上期截止日顺延。"}
               </span>
             </div>
             {!once && (
@@ -986,62 +1028,33 @@ export function RentReconcilePage({
                 </div>
               </div>
             )}
-            {cycle === "自定义" && !settling && (
-              <DialogField label="计租周期" required hint="每期按天或按月计租，截止日按起始日顺延；全租期可拆分为多期">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">每期</span>
-                  <input
-                    type="number"
-                    min={1}
-                    aria-label="计租周期数量"
-                    value={periodCount}
-                    onChange={(e) => {
-                      setPeriodCount(e.target.value);
-                      setEnd(customEnd(start, periodUnit, e.target.value));
-                    }}
-                    className={cn(INPUT_CLS, "w-24")}
-                  />
-                  <div role="radiogroup" aria-label="计租周期单位" className="flex items-center gap-1">
-                    {(["天", "月"] as const).map((u) => (
-                      <button
-                        key={u}
-                        type="button"
-                        role="radio"
-                        aria-checked={periodUnit === u}
-                        onClick={() => {
-                          setPeriodUnit(u);
-                          setEnd(customEnd(start, u, periodCount));
-                        }}
-                        className={cn(
-                          "h-9 rounded border px-3 text-sm transition-colors",
-                          periodUnit === u ? "border-[#1890ff] bg-[#1890ff]/5 text-[#1890ff]" : "border-border hover:border-[#1890ff]/50",
-                        )}
-                      >
-                        按{u}
-                      </button>
-                    ))}
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    全租期 {termDays} 天，约 {Math.ceil(termDays / Math.max(1, periodUnit === "月" ? 30 * (Number(periodCount) || 1) : Number(periodCount) || 1))} 期
-                  </span>
-                </div>
-              </DialogField>
-            )}
             <div className="grid gap-4 sm:grid-cols-3">
+              {!once && periodUnit === "月" && (
+                <DialogField label="本期所属月份" required hint="按月份选择，起止日自动带出">
+                  <input
+                    type="month"
+                    aria-label="本期所属月份"
+                    value={start.slice(0, 7)}
+                    min={defaultStart.slice(0, 7)}
+                    max={settling ? termEnd.slice(0, 7) : undefined}
+                    onChange={(e) => pickMonth(e.target.value)}
+                    className={cn(INPUT_CLS, "tabular-nums")}
+                  />
+                </DialogField>
+              )}
               <DialogField label="本期起始日" required>
                 <input
                   type="date"
                   aria-label="本期起始日"
                   value={start}
-                  disabled={once || locked}
+                  min={once ? undefined : defaultStart}
+                  disabled={once || periodUnit === "月"}
                   onChange={(e) => {
                     const v = e.target.value;
                     setStart(v);
-                    if (cycle === "按月") setEnd(addMonths(v, 1));
-                    if (cycle === "按季度") setEnd(addMonths(v, 3));
-                    if (cycle === "自定义" && !settling) setEnd(customEnd(v));
+                    if (v && end <= v) setEnd(clampEnd(addDays(v, 1)));
                   }}
-                  className={INPUT_CLS}
+                  className={cn(INPUT_CLS, "tabular-nums")}
                 />
               </DialogField>
               <DialogField
@@ -1054,20 +1067,26 @@ export function RentReconcilePage({
                   aria-label="本期截止日"
                   value={end}
                   min={start}
+                  disabled={once}
                   onChange={(e) => setEnd(e.target.value)}
-                  className={cn(INPUT_CLS, exceeds && "border-amber-400")}
+                  className={cn(INPUT_CLS, "tabular-nums", exceeds && "border-amber-400")}
                 />
               </DialogField>
-              <DialogField label="计租天数">
-                <ReadonlyField>
-                  {days} 天
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    {o.quantity.toLocaleString()} {o.goods.unit} ×{" "}
-                    {fmtRate(o.unitPrice)}
-                  </span>
-                </ReadonlyField>
-              </DialogField>
+              {(once || periodUnit === "天") && (
+                <DialogField label="计租天数">
+                  <ReadonlyField>
+                    {days} 天
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {rentTotalQty(o).toLocaleString()} {rentQtyUnit(o)} · {stmtLines.length} 个规格
+                    </span>
+                  </ReadonlyField>
+                </DialogField>
+              )}
             </div>
+          </Card>
+
+          <Card title="本期商品明细" extra={<span className="text-xs text-muted-foreground">对账单随附全部商品明细，按本期计租天数计算租金</span>}>
+            <RentStatementLinesTable order={o} days={days} />
           </Card>
 
           <Card title="本期金额">
@@ -1076,7 +1095,7 @@ export function RentReconcilePage({
                 <span>
                   本期租金
                   <span className="ml-2 text-xs text-muted-foreground">
-                    {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.unitPrice)} × {days} 天
+                    {stmtLines.length} 个规格 · 日租金合计 {fmtMoney(stmtLines.reduce((n, l) => n + l.unitPrice * l.quantity, 0))} × {days} 天
                   </span>
                 </span>
                 <span className="tabular-nums">{fmtMoney(rent)}</span>
@@ -1084,9 +1103,7 @@ export function RentReconcilePage({
               <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-muted-foreground">
                 <span className="flex items-center gap-2">
                   押金
-                  <span className="text-xs">
-                    {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.deposit)} · 签约后单独缴纳并由平台托管，不随租金对账
-                  </span>
+                  <span className="text-xs">签约后单独缴纳并由平台托管，不随租金对账</span>
                 </span>
                 <span className="tabular-nums">{fmtMoney(depositTotal(o))} · 已单独缴纳</span>
               </div>
@@ -1186,8 +1203,9 @@ export function RentReconcilePage({
               rows={[
                 ["对账单号", <span key="no" className="font-mono">{no}</span>],
                 ["期数", redo ? `第 ${seq} 期（重发）` : once ? "全量对账" : `第 ${seq} 期`],
-                ["对账方式", cycle],
+                ["对账方式", `${cycle} · 按${once ? "全租期" : periodUnit}`],
                 ["计租天数", `${days} 天`],
+                ["商品明细", `${stmtLines.length} 个规格`],
                 ...(!once
                   ? ([["对账进度", `${settledDays + days} / ${termDays} 天`]] as [string, React.ReactNode][])
                   : []),
@@ -1236,7 +1254,7 @@ export function RentReconcilePage({
                     period,
                     periodStart: start,
                     periodEnd: end,
-                    lines: [{ code: o.goods.code, quantity: o.quantity }],
+                    lines: stmtLines.map((l) => ({ code: l.code, quantity: l.quantity })),
                     contact: contact || undefined,
                     phone: phone || undefined,
                     settleDue: settleDue || undefined,
@@ -1290,7 +1308,7 @@ export function RentStatementConfirmPage({
     s?.periodStart && s.periodEnd
       ? Math.max(1, daysBetween(s.periodStart, s.periodEnd))
       : rentDays(o);
-  const rent = o.unitPrice * o.quantity * days;
+  const rent = rentOrderLines(o).reduce((n, l) => n + l.unitPrice * l.quantity, 0) * days;
   const others = amount - rent;
   const valid = result === "confirm" || reason.trim().length > 0;
   // 对账进度：与出租方发起对账页口径一致，已确认期次累计计租天数 / 全租期天数
@@ -1344,13 +1362,12 @@ export function RentStatementConfirmPage({
                 ],
               ]}
             />
+            <RentStatementLinesTable order={o} statement={s} days={days} />
             <div className="overflow-hidden rounded border border-border text-sm">
               <div className="flex items-center justify-between px-4 py-2.5">
                 <span>
                   本期租金
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    {o.quantity.toLocaleString()} {o.goods.unit} × {fmtRate(o.unitPrice)} × {days} 天
-                  </span>
+                  <span className="ml-2 text-xs text-muted-foreground">按上表商品明细 × {days} 天</span>
                 </span>
                 <span className="tabular-nums">{fmtMoney(rent)}</span>
               </div>

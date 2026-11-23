@@ -137,7 +137,13 @@ export function PrototypeShell() {
               <span className="text-base font-semibold tracking-wide">租售店铺</span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-              <SidebarTree nodes={nodes} activeId={activeId} expanded={expanded} onSelect={navigate} onToggle={toggle} />
+              <SidebarTree
+                nodes={nodes}
+                activeId={activeId === 'seller-freight' ? 'seller-goods' : activeId}
+                expanded={expanded}
+                onSelect={navigate}
+                onToggle={toggle}
+              />
             </div>
           </aside>
 

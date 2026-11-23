@@ -90,7 +90,6 @@ function BillInfoCard({ bill: b }: { bill: Bill }) {
           ["最近更新", b.updatedAt],
           ["关联订单", <span key="o" className="font-mono text-xs">{o.id}</span>],
           ["订单类型", orderKindLabel(o)],
-          ["履约方式", "货款并行"],
           ["业务模式", o.provider ? "服务商代理" : "商家自营"],
           ["服务商", o.provider ?? "—"],
         ]}
@@ -101,7 +100,7 @@ function BillInfoCard({ bill: b }: { bill: Bill }) {
 }
 
 /** 结算单商品信息：对账类结算单按本期对账数量展示，其余按订单全部明细 */
-function BillGoodsCard({ bill: b }: { bill: Bill }) {
+export function BillGoodsCard({ bill: b }: { bill: Bill }) {
   const o = b.order;
   const all = linesOfOrder(o);
   const rows = (b.statementLines?.length ? b.statementLines : all.map((l) => ({ code: l.code, quantity: l.quantity })))
@@ -184,7 +183,7 @@ function PaymentsCard({ bill: b }: { bill: Bill }) {
   );
 }
 
-function InvoiceCard({ bill: b, role, onIssue, onRequest }: { bill: Bill; role: OrderRole; onIssue: () => void; onRequest: () => void }) {
+export function InvoiceCard({ bill: b, role, onIssue, onRequest }: { bill: Bill; role: OrderRole; onIssue: () => void; onRequest: () => void }) {
   const inv = b.invoice;
   const acts = billActions(b, role);
   return (

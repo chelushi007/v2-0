@@ -13,7 +13,7 @@ import { AfterSalesTab, type AfterSaleChange } from "@/components/after-sales-ta
 import { BargainPanel, canBargain, openBargainCount } from "@/components/order-bargain-panel";
 import { OrderReadOnlyProvider } from "@/components/order-read-only";
 import { AttachmentGallery, VoucherPreview } from "@/components/payment-voucher";
-import { RentPageBar, rentTermLabel } from "@/components/rent-pages";
+import { RentPageBar } from "@/components/rent-pages";
 import { SellerSettleDetail, StatementRecordsTable, buildStatementRecords, type StatementRecord } from "@/components/order-statement-records";
 import {
   ActionButtons,
@@ -175,7 +175,6 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
     { label: o.returnDate ? "归还日" : "约定到期日", value: o.returnDate ?? o.dueDate },
     { label: "租期天数", value: `${rentDays(o)} 天` },
     { label: "创建时间", value: o.createdAt },
-    { label: "履约方式", value: rentTermLabel() },
     { label: "对账周期", value: o.statementCycle ?? "一次性" },
     { label: "收款方", value: collectorName(o) },
     { label: "收款方角色", value: o.provider ? "服务商" : "商家" },
@@ -333,7 +332,6 @@ function ContractTab({ o, actionDefs, onAction }: { o: RentOrder } & Acts) {
               ["租期", `${o.startDate} ~ ${o.dueDate}`],
               ["租金合计", fmtMoney(rentAmount(o))],
               ["押金合计", fmtMoney(depositTotal(o))],
-              ["履约方式", rentTermLabel()],
               ...(o.contractFile
                 ? ([["合同扫描件", <AttachmentGallery key="file" items={[o.contractFile]} />]] as Row[])
                 : []),
@@ -931,35 +929,7 @@ function RentPaymentSection({ o, actionDefs, onAction }: { o: RentOrder } & Acts
   );
 }
 
-function InvoiceSection({ o }: { o: RentOrder }) {
-  const issued = o.invoice === "已开票";
-  return (
-    <section className="flex flex-col gap-3">
-      <TabHeader
-        title="发票"
-        summary={
-          o.invoice === "不开票" ? (
-            <StateTag tone="muted">承租方选择不开票</StateTag>
-          ) : issued ? (
-            <StateTag tone="good">已开票</StateTag>
-          ) : (
-            <StateTag tone="warn">待开票</StateTag>
-          )
-        }
-      />
-      <InfoPanel
-        items={[
-          { label: "开票状态", value: o.invoice },
-          { label: "发票号码", value: o.invoiceNo ? <Mono>{o.invoiceNo}</Mono> : "—" },
-          { label: "支付方式", value: o.payMethod },
-          { label: "对账状态", value: o.reconcile ?? "—" },
-        ]}
-      />
-    </section>
-  );
-}
-
-/** 对账单页签：对账记录 + 押金 + 租金支付 + 发票 */
+/** 对账单页签：对账记录 + 押金 + 租金支付；发票统一在「结算管理 · 发票管理」中办理 */
 function StatementPaymentTab(props: { o: RentOrder; role: OrderRole } & Acts) {
   return (
     <StatementTab
@@ -970,8 +940,9 @@ function StatementPaymentTab(props: { o: RentOrder; role: OrderRole } & Acts) {
           <DepositSection {...props} />
           <div className="border-t border-border" />
           <RentPaymentSection {...props} />
-          <div className="border-t border-border" />
-          <InvoiceSection o={props.o} />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            发票：本单的开票申请、开具与查看统一在「结算管理 · 结算单 · 发票管理」中办理，订单内不再重复操作。
+          </p>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {props.o.provider
               ? "本单为委托租赁：押金由承租方在线缴纳至服务商账户并由平台托管、自动确认到账；租金可在线或线下支付，由服务商确认收款。"
@@ -1144,11 +1115,6 @@ function ProgressCard({ o }: { o: RentOrder }) {
             : "未归还",
       done: o.status === "done",
     },
-    {
-      label: "发票",
-      value: o.invoice,
-      done: o.invoice === "已开票" || o.invoice === "不开票",
-    },
   ];
   return (
     <Card title="履约进度">
@@ -1210,7 +1176,6 @@ export function RentDetailPage({
     对账单:
       Boolean(o.statements?.length) ||
       Boolean(o.payments?.length) ||
-      o.invoice === "已开票" ||
       deposit === "已收讫" ||
       deposit === "已退还" ||
       deposit === "待确认",

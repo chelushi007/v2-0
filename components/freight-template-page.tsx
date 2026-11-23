@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Copy, Pencil, Plus, Power, Star, Trash2, Truck } from 'lucide-react'
+import { ArrowLeft, Copy, Pencil, Plus, Power, Star, Store, Trash2, Truck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { DialogField, DialogInput, Modal, PRIMARY_BTN, Tag } from '@/components/goods-list'
@@ -42,8 +42,8 @@ type Draft = { name: string; shop: string; rule: FreightRule; remark: string }
 
 const emptyDraft = (): Draft => ({ name: '', shop: '', rule: { ...EMPTY_FREIGHT }, remark: '' })
 
-/** 运费模板管理：商家维护运费计费模板，发布商品 / 上架 / 委托时选择模板带出计费方式 */
-export function FreightTemplatePage() {
+/** 运费模板管理：商家维护运费计费模板，发布商品 / 上架 / 委托时选择模板带出计费方式；入口在商品管理的「管理运费模板」 */
+export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
   const templates = useFreightTemplates()
   const [keyword, setKeyword] = useState('')
   const [mode, setMode] = useState<FreightMode | ''>('')
@@ -84,6 +84,15 @@ export function FreightTemplatePage() {
 
   return (
     <div className="flex flex-col gap-4">
+      {onBack && (
+        <div>
+          <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm text-[#1890ff] hover:underline">
+            <ArrowLeft className="size-4" aria-hidden />
+            返回商品管理
+          </button>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="模板总数" value={`${templates.length} 个`} hint={`启用 ${enabledCount} · 停用 ${templates.length - enabledCount}`} />
         <Stat
@@ -116,67 +125,104 @@ export function FreightTemplatePage() {
             <input type="checkbox" checked={onlyEnabled} onChange={(e) => setOnlyEnabled(e.target.checked)} className="accent-[#1890ff]" />
             仅看启用
           </label>
+          <span className="text-xs text-muted-foreground">共 {rows.length} 个模板</span>
           <Button size="sm" className={cn('ml-auto', PRIMARY_BTN)} onClick={openCreate}>
             <Plus className="size-4" aria-hidden />
             新建运费模板
           </Button>
         </div>
 
-        <div className="overflow-x-auto rounded border border-border">
-          <table className="w-full min-w-[960px] text-sm">
-            <thead className="bg-muted/40 text-xs text-muted-foreground">
-              <tr className="[&>th]:px-3 [&>th]:py-2 [&>th]:text-left [&>th]:font-medium">
+        <div className="overflow-x-auto rounded-md border border-border">
+          <table className="w-full min-w-[920px] table-fixed text-sm">
+            <colgroup>
+              <col className="w-[22%]" />
+              <col className="w-[27%]" />
+              <col className="w-[14%]" />
+              <col className="w-[8%]" />
+              <col className="w-[9%]" />
+              <col className="w-[20%]" />
+            </colgroup>
+            <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <tr className="[&>th]:h-10 [&>th]:px-4 [&>th]:text-left [&>th]:font-medium">
                 <th>模板</th>
-                <th>计费方式</th>
-                <th>计费规则</th>
+                <th>计费方式与规则</th>
                 <th>适用店铺</th>
                 <th className="text-right">引用商品</th>
                 <th>状态</th>
-                <th>更新时间</th>
                 <th className="text-right">操作</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-border">
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan={6} className="px-4 py-14 text-center text-sm text-muted-foreground">
+                    <Truck className="mx-auto mb-2 size-6 text-muted-foreground/60" aria-hidden />
                     没有符合条件的运费模板
                   </td>
                 </tr>
               )}
               {rows.map((t) => (
-                <tr key={t.id} className={cn('border-t border-border align-top [&>td]:px-3 [&>td]:py-2.5', !t.enabled && 'text-muted-foreground')}>
+                <tr
+                  key={t.id}
+                  className={cn('align-top transition-colors hover:bg-muted/30 [&>td]:px-4 [&>td]:py-3', !t.enabled && 'bg-muted/10 text-muted-foreground')}
+                >
                   <td>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="flex items-center gap-1.5 font-medium text-foreground">
-                        {t.name}
-                        {t.isDefault && (
-                          <Tag className="bg-amber-50 text-amber-700 ring-amber-200">
-                            <Star className="mr-0.5 size-3" aria-hidden />
-                            默认
-                          </Tag>
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={cn(
+                          'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md',
+                          t.enabled ? 'bg-[#1890ff]/10 text-[#1890ff]' : 'bg-muted text-muted-foreground',
                         )}
+                      >
+                        <Truck className="size-4" aria-hidden />
                       </span>
-                      <span className="font-mono text-[11px] text-muted-foreground">{t.id}</span>
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <span className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                          <span className="truncate" title={t.name}>
+                            {t.name}
+                          </span>
+                          {t.isDefault && (
+                            <Tag className="bg-amber-50 text-amber-700 ring-amber-200">
+                              <Star className="mr-0.5 size-3" aria-hidden />
+                              默认
+                            </Tag>
+                          )}
+                        </span>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {t.id} · 更新于 {t.updatedAt}
+                        </span>
+                      </div>
                     </div>
                   </td>
                   <td>
-                    <Tag className={MODE_TAG[t.rule.mode]}>{t.rule.mode}</Tag>
-                  </td>
-                  <td className="max-w-[320px]">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="leading-5">{freightRuleText(t.rule)}</span>
+                    <div className="flex flex-col gap-1.5">
+                      <div>
+                        <Tag className={MODE_TAG[t.rule.mode]}>{t.rule.mode}</Tag>
+                      </div>
+                      <span className="leading-5 text-foreground">{freightRuleText(t.rule)}</span>
                       {t.remark && <span className="text-xs text-muted-foreground">{t.remark}</span>}
                     </div>
                   </td>
-                  <td>{t.shop ?? <span className="text-muted-foreground">全部店铺通用</span>}</td>
-                  <td className="text-right tabular-nums">{t.usedBy}</td>
                   <td>
-                    <Tag className={t.enabled ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-muted text-muted-foreground ring-border'}>
-                      {t.enabled ? '启用中' : '已停用'}
-                    </Tag>
+                    {t.shop ? (
+                      <span className="inline-flex items-start gap-1 leading-5">
+                        <Store className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                        <span>{t.shop}</span>
+                      </span>
+                    ) : (
+                      <Tag className="bg-muted text-muted-foreground ring-border">全部店铺通用</Tag>
+                    )}
                   </td>
-                  <td className="whitespace-nowrap text-xs text-muted-foreground">{t.updatedAt}</td>
+                  <td className="text-right tabular-nums">
+                    <span className={cn('font-medium', t.usedBy > 0 ? 'text-foreground' : 'text-muted-foreground')}>{t.usedBy}</span>
+                    <span className="ml-0.5 text-xs text-muted-foreground">件</span>
+                  </td>
+                  <td>
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      <span className={cn('size-1.5 rounded-full', t.enabled ? 'bg-emerald-500' : 'bg-muted-foreground/40')} aria-hidden />
+                      {t.enabled ? '启用中' : '已停用'}
+                    </span>
+                  </td>
                   <td>
                     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs">
                       <Action icon={Pencil} onClick={() => openEdit(t)}>

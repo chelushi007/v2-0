@@ -86,7 +86,6 @@ const TAB_ACTIONS = {
   发货: ["ship", "notify", "urge"],
   发货行: ["receive", "track"],
   支付: ["pay", "confirmPaid", "urgePay", "payDirect"],
-  发票: ["invoice"],
 } as const;
 
 /** 已在页签内承接的操作 id；页头只保留取消 / 结束订单等全局操作 */
@@ -182,7 +181,6 @@ function GoodsTab({ o, role }: { o: SaleOrder; role: OrderRole }) {
     { label: "服务商", value: o.provider ?? "—" },
     { label: "服务商店铺", value: o.provider ? providerShopName(o.providerShopId) : "—" },
     { label: "创建时间", value: o.createdAt },
-    { label: "履约方式", value: "货款并行" },
     { label: "支付方式", value: o.payMethod },
     ...(o.status === "negotiating"
       ? [
@@ -381,7 +379,6 @@ function ContractTab({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
                   ))}
                 </span>,
               ],
-              ["履约方式", "货款并行"],
             ]}
           />
           <div>
@@ -860,7 +857,6 @@ function PaymentSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
       <InfoPanel
         items={[
           { label: "支付方式", value: o.payMethod },
-          { label: "履约方式", value: "货款并行" },
           { label: "应付金额", value: <span className="font-medium tabular-nums">{fmtMoney(receivable)}</span> },
           {
             label: "已收金额",
@@ -931,62 +927,7 @@ function PaymentSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
   );
 }
 
-function InvoiceSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
-  const issued = o.invoice === "已开票";
-  const acts = pickActions(actionDefs, TAB_ACTIONS.发票);
-  return (
-    <section className="flex flex-col gap-3">
-      <TabHeader
-        title="发票信息"
-        summary={
-          o.invoice === "不开票" ? (
-            <StateTag tone="muted">买方选择不开票</StateTag>
-          ) : issued ? (
-            <StateTag tone="good">已开票</StateTag>
-          ) : (
-            <StateTag tone="warn">待开票</StateTag>
-          )
-        }
-      >
-        <ActionButtons actions={acts} onAction={onAction} />
-      </TabHeader>
-      {o.invoice === "不开票" ? (
-        <EmptyState text="买方选择不开票" />
-      ) : !issued ? (
-        <EmptyState
-          text={
-            o.status === "done"
-              ? acts.length
-                ? "订单已完成，可点击上方按钮开票"
-                : "订单已完成，待商家开票"
-              : "订单完成后可开票"
-          }
-        />
-      ) : (
-        <DocCard title="增值税发票" no={o.invoiceNo ?? `FP${o.id.slice(2)}`} state="已开票" stateTone="good">
-          <InfoGrid
-            cols={2}
-            rows={[
-              ["开票时间", stampOf(o, "发票") ?? "—"],
-              ["开票金额", <span key="amt" className="font-medium">{fmtMoney(o.statementAmount ?? saleAmount(o))}</span>],
-              ["税率", taxRatesOf(o).map(taxLabel).join(" / ")],
-              ["税额", goodsTax(o) > 0 ? fmtMoney(goodsTax(o)) : "—"],
-              ["发票抬头", o.buyer],
-              ["销售方", o.seller],
-            ]}
-          />
-          <div>
-            <Button variant="outline" size="sm">
-              下载电子发票
-            </Button>
-          </div>
-        </DocCard>
-      )}
-    </section>
-  );
-}
-
-/** 对账单页签：对账记录 + 支付信息 + 发票信息 */
+/** 对账单页签：对账记录 + 支付信息；发票申请与开具统一在「结算管理 · 发票管理」中办理 */
 function StatementPaymentTab(props: { o: SaleOrder; role: OrderRole } & Acts) {
   return (
     <StatementTab
@@ -995,8 +936,9 @@ function StatementPaymentTab(props: { o: SaleOrder; role: OrderRole } & Acts) {
         <div className="mt-2 flex flex-col gap-6">
           <div className="border-t border-border" />
           <PaymentSection {...props} />
-          <div className="border-t border-border" />
-          <InvoiceSection {...props} />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            发票：本单的开票申请、开具与查看统一在「结算管理 · 结算单 · 发票管理」中办理，订单内不再重复操作。
+          </p>
         </div>
       }
     />
@@ -1034,11 +976,6 @@ function ProgressCard({ o }: { o: SaleOrder }) {
       label: "支付",
       value: isPaid(o) ? `已收款 · ${o.payMethod}` : o.status === "unpaid" ? "待付款" : "未开始",
       done: isPaid(o),
-    },
-    {
-      label: "发票",
-      value: o.invoice ?? "待开票",
-      done: o.invoice === "已开票" || o.invoice === "不开票",
     },
   ];
   return (
@@ -1102,8 +1039,7 @@ export function SaleDetailPage({
     订单合同: Boolean(o.contractNo),
     对账单:
       Boolean(o.statements?.length || o.statementAmount || o.reconcile) ||
-      Boolean(o.payments?.length) ||
-      o.invoice === "已开票",
+      Boolean(o.payments?.length),
     发货单: Boolean(o.logistics || o.pickupNo || o.shipments?.length),
     售后管理: Boolean(o.afterSale),
     业务日记: true,
@@ -1117,7 +1053,6 @@ export function SaleDetailPage({
         ...TAB_ACTIONS.对账,
         ...TAB_ACTIONS.对账行,
         ...TAB_ACTIONS.支付,
-        ...TAB_ACTIONS.发票,
       ]).length > 0,
     发货单: pickActions(actionDefs, [...TAB_ACTIONS.发货, ...TAB_ACTIONS.发货行]).length > 0,
     售后管理: (actionDefs ?? []).some((a) => a.group === "售后"),

@@ -9,7 +9,6 @@ import { SaleContractPage } from "@/components/sale-contract-page";
 import { SaleReconcilePage } from "@/components/sale-reconcile-page";
 import { SaleShipPage } from "@/components/sale-ship-page";
 import { SaleConfirmPaidPage } from "@/components/sale-confirm-paid-page";
-import { invoiceProfileOf } from "@/lib/invoice-profiles";
 import { initiateLabel, initiateNote } from "@/lib/contract-data";
 import { VoucherPreview } from "@/components/payment-voucher";
 import {
@@ -92,14 +91,12 @@ import {
   rentProgress,
   rentProgressText,
   nextSaleStatus,
-  canRequestInvoice,
   buyerPaidAmount,
   rentRemainingQty,
   rentSettled,
   nextRentStatus,
   rentPrepaidTotal,
   rentPaidAmount,
-  type InvoiceRequest,
   rentInTransitShipments,
   rentReceivedQty,
   rentShippedQty,
@@ -469,11 +466,12 @@ function settleActions<T extends RentOrder | SaleOrder>(
         });
     }
   } else if (collector) {
-    if (!p.paidFull && p.reconcile !== "待确认")
+    // 销售订单只对账一次（全部商品一次性对账）：仅在尚未对账或买方提出异议时可（重新）发起
+    if (!p.paidFull && (!latest || p.reconcile === "有异议"))
       list.push({
         id: "statement",
         group: "对账",
-        label: latest ? (p.reconcile === "有异议" ? "重新对账" : "继续对账") : "发起对账",
+        label: latest ? "重新对账" : "发起对账",
         instant: true,
         apply: (x) => x,
         toast: () => "",
@@ -557,64 +555,6 @@ function settleActions<T extends RentOrder | SaleOrder>(
     }
   }
   return list;
-}
-
-/** 买/租方申请开票（销售：付款后或确认对账单后；租赁：确认对账单后），记录在订单上并同步至结算管理 */
-function invoiceRequestAction<T extends RentOrder | SaleOrder>(o: T, role: OrderRole): ActionDef<T>[] {
-  if (role !== "buyer" || !canRequestInvoice(o)) return [];
-  const by = actorOf[role];
-  const profile = invoiceProfileOf(o.buyer);
-  const confirmed = (o.statements ?? []).filter((s) => s.state === "已确认");
-  const basis =
-    o.kind === "sale"
-      ? Math.max(buyerPaidAmount(o as SaleOrder), confirmed.reduce((s, x) => s + x.amount, 0))
-      : confirmed.reduce((s, x) => s + x.amount, 0);
-  const collector = o.provider ?? o.seller;
-  return [
-    {
-      id: "invoiceRequest",
-      group: "支付",
-      label: "申请开票",
-      title: "申请开票",
-      intro: (
-        <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
-          {o.kind === "sale"
-            ? "销售订单在付款后或确认对账单后即可申请开票，"
-            : "租赁订单在确认对账单后即可按已确认租金申请开票，"}
-          申请提交给开票方「{collector}」，开具进度可在「结算管理 · 发票」中查看。
-        </p>
-      ),
-      fields: [
-        { key: "type", label: "发票类型", initial: "增值税专用发票" },
-        { key: "title", label: "发票抬头", required: true, initial: profile.title },
-        { key: "taxId", label: "纳税人识别号", required: true, initial: profile.taxId },
-        { key: "email", label: "收票邮箱", initial: profile.email },
-        { key: "amount", label: "开票金额", type: "number", prefix: "¥", required: true, initial: String(basis) },
-        { key: "note", label: "备注" },
-      ],
-      apply: (x, v) =>
-        withEvent(
-          {
-            ...x,
-            invoiceRequest: {
-              type: (v.type as InvoiceRequest["type"]) || "增值税专用发票",
-              title: v.title,
-              taxId: v.taxId,
-              email: v.email || undefined,
-              amount: Number(v.amount) || basis,
-              note: v.note || undefined,
-              at: nowStamp(),
-              by,
-              statementNo: confirmed[confirmed.length - 1]?.no,
-            },
-          },
-          `买/租方提交开票申请 ${fmtMoney(Number(v.amount) || basis)}`,
-          by,
-          `${v.type || "增值税专用发票"} · ${v.title}`,
-        ),
-      toast: () => "开票申请已提交，等待开票方开具",
-    },
-  ];
 }
 
 function Summary({ children }: { children: React.ReactNode }) {
@@ -740,7 +680,6 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
         });
     }
   }
-  list.push(...invoiceRequestAction(o, role));
   return list;
 }
 
@@ -760,7 +699,7 @@ function closeOrderAction<T extends RentOrder | SaleOrder>(o: T, role: OrderRole
   const counterpart = role === "buyer" ? (o.provider ? "服务商" : "商家") : "买/租方";
 
   if (role === "seller") {
-    if (invoiceOpen) warns.push("本单发票尚未开具，结束后将不能再从订单发起开票");
+    if (invoiceOpen) warns.push("本单发票尚未开具，请在「结算管理 · 发票管理」中开具");
     if (depositOpen) warns.push("押金尚未退还 / 扣除，请先在「押金」环节完成结算");
     if (o.provider && settleOpen) warns.push("与服务商的代理结算单尚未结清，结束订单不影响结算单继续流转");
   } else if (role === "buyer") {
@@ -770,7 +709,7 @@ function closeOrderAction<T extends RentOrder | SaleOrder>(o: T, role: OrderRole
   } else {
     warns.push(`结束后将不能再受理${counterpart}的${thing}申请`);
     if (settleOpen) warns.push("与委托商家的代理结算单尚未结清，结束订单不影响结算单继续流转");
-    if (invoiceOpen) warns.push("本单发票尚未开具，结束后将不能再从订单发起开票");
+    if (invoiceOpen) warns.push("本单发票尚未开具，请在「结算管理 · 发票管理」中开具");
   }
 
   const lead =
@@ -1112,7 +1051,7 @@ function RentOrders({
     {
       key: "goodsCount",
       label: "商品数",
-      width: "72px",
+      width: "56px",
       align: "right",
       render: (o) => (
         <span className="font-mono text-xs">{orderGoodsCount(rentOrderLines(o))}</span>
@@ -1980,7 +1919,6 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
       (a) => !(role === "buyer" && a.id === "dispute"),
     ),
   );
-  list.push(...invoiceRequestAction(o, role));
 
   // 售后（全部退货）：买方在签收后发起，由受理方（自营为商家、代理为服务商）响应；
   // 具体操作在订单详情「售后管理」页签内完成，此处仅声明入口
@@ -2016,18 +1954,7 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         apply: (x) => x,
         toast: () => "",
       });
-    if (s === "done") {
-      if (o.invoice === "已开票")
-        list.push({
-          id: "invoice",
-          group: "支付",
-          label: "查看发票",
-          instant: true,
-          apply: (x) => x,
-          toast: () => "已打开电子发票",
-        });
-      if (!req && !o.closed) list.push(afterSaleEntry("afterSaleApply", "申请退货"));
-    }
+    if (s === "done" && !req && !o.closed) list.push(afterSaleEntry("afterSaleApply", "申请退货"));
     if (s === "afterSale" && req) {
       if (req.state === "处理中" && !req.returnLogistics)
         list.push(afterSaleEntry("afterSaleReturn", "填写退货物流", true));
@@ -2050,41 +1977,6 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
         instant: true,
         apply: (x) => x,
         toast: () => "",
-      });
-    if ((s === "done" || (exec && Boolean(o.invoiceRequest))) && o.invoice === "待开票" && !o.provider)
-      list.push({
-        id: "invoice",
-        group: "支付",
-        label: "开票",
-        title: "开具发票",
-        intro: (
-          <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
-            已按购买方「{o.buyer}」在平台登记的开票信息自动带出抬头、税号、开户行与收票邮箱，如有变更可直接修改。
-          </p>
-        ),
-        fields: [
-          { key: "title", label: "发票抬头", required: true, initial: invoiceProfileOf(o.buyer).title },
-          { key: "taxNo", label: "纳税人识别号", required: true, initial: invoiceProfileOf(o.buyer).taxId },
-          { key: "bankInfo", label: "开户行及账号", initial: invoiceProfileOf(o.buyer).bank },
-          { key: "address", label: "地址电话", initial: invoiceProfileOf(o.buyer).address },
-          { key: "email", label: "收票邮箱", initial: invoiceProfileOf(o.buyer).email },
-          {
-            key: "amount",
-            label: "开票金额",
-            type: "number",
-            prefix: "¥",
-            required: true,
-            initial: String(o.statementAmount ?? saleAmount(o)),
-          },
-        ],
-        apply: (x, v) =>
-          withEvent(
-            { ...x, invoice: "已开票", invoiceNo: `FP${x.id.slice(2)}` },
-            `商家开具发票 ${fmtMoney(Number(v.amount) || saleAmount(x))}`,
-            by,
-            v.title,
-          ),
-        toast: () => "发票已开具",
       });
   }
   if (role === "provider") {
@@ -2381,7 +2273,7 @@ function SaleOrders({
     {
       key: "goodsCount",
       label: "商品数",
-      width: "72px",
+      width: "56px",
       align: "right",
       render: (o) => (
         <span className="font-mono text-xs">{orderGoodsCount(orderLines(o))}</span>

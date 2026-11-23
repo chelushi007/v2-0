@@ -30,6 +30,7 @@ import {
   IssueInvoicePage,
   RequestInvoicePage,
 } from "@/components/settle-forms";
+import { InvoicePage } from "@/components/settle-invoice-page";
 import { TODAY, actorOf, fmtMoney, type OrderRole } from "@/lib/orders-data";
 import {
   billActions,
@@ -53,7 +54,7 @@ import {
   type LedgerKind,
 } from "@/lib/settle-data";
 
-export type SettleView = "overview" | "bill" | "detail";
+export type SettleView = "overview" | "bill" | "detail" | "invoice";
 
 type Props = {
   role: OrderRole;
@@ -120,7 +121,7 @@ function useToast() {
 
 type BillPage = { kind: "detail" | "pay" | "confirm" | "issue" | "request"; id: string };
 
-function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
+function BillsPage({ role, onOpenOrder, onGo }: Pick<Props, "role" | "onOpenOrder" | "onGo">) {
   const version = useSettleVersion();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- version 变化时重新叠加本地操作
   const all = useMemo(() => billsFor(role), [role, version]);
@@ -416,10 +417,13 @@ function BillsPage({ role, onOpenOrder }: Pick<Props, "role" | "onOpenOrder">) {
           onSelect={setState}
           ariaLabel="结算单状态"
           right={
-            <button type="button" className="inline-flex items-center gap-1 hover:text-foreground">
-              <Download className="size-3.5" aria-hidden />
-              导出
-            </button>
+            <span className="flex items-center gap-3">
+              <ActionLink onClick={() => onGo("invoice")}>发票管理</ActionLink>
+              <button type="button" className="inline-flex items-center gap-1 hover:text-foreground">
+                <Download className="size-3.5" aria-hidden />
+                导出
+              </button>
+            </span>
           }
         />
         <OrderTable
@@ -760,7 +764,8 @@ function OverviewPage({ role, onGo, onOpenOrder }: Props) {
 }
 
 export function SettlePage(props: Props) {
-  if (props.view === "bill") return <BillsPage role={props.role} onOpenOrder={props.onOpenOrder} />;
+  if (props.view === "bill") return <BillsPage role={props.role} onOpenOrder={props.onOpenOrder} onGo={props.onGo} />;
   if (props.view === "detail") return <LedgerPage role={props.role} onOpenOrder={props.onOpenOrder} />;
+  if (props.view === "invoice") return <InvoicePage role={props.role} onOpenOrder={props.onOpenOrder} onGoBills={() => props.onGo("bill")} />;
   return <OverviewPage {...props} />;
 }

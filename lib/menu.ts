@@ -3,6 +3,8 @@ export type MenuNode = {
   label: string
   description?: string
   emphasized?: boolean
+  /** 不在左侧导航显示，仅通过页面内入口进入（面包屑与路由仍可用） */
+  hidden?: boolean
   children?: MenuNode[]
 }
 
@@ -25,6 +27,13 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
         id: `${prefix}-settle-bill`,
         label: '结算单',
         description: '订单对账单、押金与代理结算单的跟踪：按类型 / 方向 / 状态查询，逾期提醒，跳转订单处理',
+        children: [
+          {
+            id: `${prefix}-settle-invoice`,
+            label: '发票管理',
+            description: '以结算单为单位的发票申请、开具与查看：按开票状态 / 订单类型 / 发票类型查询，查看发票单详情并下载电子发票',
+          },
+        ],
       },
       {
         id: `${prefix}-settle-detail`,
@@ -65,7 +74,8 @@ export const menuTree: MenuNode[] = [
       {
         id: 'seller-freight',
         label: '运费模板',
-        description: '维护运费计费模板，发布商品、上架与委托时选择模板带出运费规则',
+        hidden: true,
+        description: '维护运费计费模板，发布商品、上架与委托时选择模板带出运费规则；从商品管理的「管理运费模板」进入',
       },
       ...workbenchCommon('seller', '商家'),
     ],

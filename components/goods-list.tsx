@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ImageIcon,
   Plus,
+  Truck,
   Search,
   ShieldCheck,
   X,
@@ -3166,12 +3167,14 @@ function FilterPanel({
   onSearch,
   onReset,
   onCreate,
+  onManageFreight,
 }: {
   draft: Filters;
   onDraftChange: (f: Filters) => void;
   onSearch: () => void;
   onReset: () => void;
   onCreate: () => void;
+  onManageFreight?: () => void;
 }) {
   const statusLabel =
     statusOptions.find((o) => o.value === draft.status)?.label ?? "";
@@ -3259,7 +3262,11 @@ function FilterPanel({
         <Button variant="outline" onClick={onReset}>
           重置
         </Button>
-        <Button variant="outline" className="ml-auto" onClick={onCreate}>
+        <Button variant="outline" className="ml-auto" onClick={onManageFreight}>
+          <Truck data-icon="inline-start" />
+          管理运费模板
+        </Button>
+        <Button variant="outline" onClick={onCreate}>
           <Plus data-icon="inline-start" />
           发布商品
         </Button>
@@ -4395,6 +4402,7 @@ export function GoodsList({
               setApplied(emptyFilters);
             }}
             onCreate={onCreate}
+            onManageFreight={onManageFreight}
           />
 
           <div className="overflow-hidden rounded-md border border-border bg-card">

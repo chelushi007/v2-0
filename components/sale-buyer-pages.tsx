@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import {
   DialogField,
   DialogInput,
+  Modal,
   PRIMARY_BTN,
   Tag,
 } from "@/components/goods-list";
@@ -976,6 +977,81 @@ export type PaySubmit = {
 };
 
 
+/** 对账单详情弹窗：付款页点击对账单编号查看，核对无误后再付款 */
+function StatementDetailDialog({
+  o,
+  statement,
+  onClose,
+}: {
+  o: SaleOrder;
+  statement: Statement;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      title={`对账单详情 · ${statement.no}`}
+      titleId="sale-pay-statement-detail"
+      width="max-w-[760px]"
+      onClose={onClose}
+      footer={
+        <Button variant="outline" size="sm" onClick={onClose}>
+          关闭
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <InfoGrid
+          cols={2}
+          rows={[
+            [
+              "对账单号",
+              <span key="no" className="font-mono">
+                {statement.no}
+              </span>,
+            ],
+            [
+              "状态",
+              <Tag
+                key="st"
+                className={
+                  statement.state === "已确认"
+                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                    : statement.state === "有异议"
+                      ? "bg-red-50 text-red-700 ring-red-200"
+                      : "bg-amber-50 text-amber-700 ring-amber-200"
+                }
+              >
+                {statement.state}
+              </Tag>,
+            ],
+            ["对账方式", statement.cycle ?? "一次性"],
+            ["对账范围", statement.period ?? "全部商品"],
+            ["发送方", sellerName(o)],
+            ["发送时间", statement.createdAt],
+            ["买方确认时间", statement.repliedAt ?? "—"],
+            ["结算期限", fmtSettleDue(statement.settleDue)],
+            [
+              "对账联系人",
+              statement.contact
+                ? `${statement.contact}${statement.phone ? ` · ${statement.phone}` : ""}`
+                : "—",
+            ],
+            ["附件", statement.attachment ?? "—"],
+            ["对账说明", statement.note ?? "—"],
+            [
+              "对账金额",
+              <span key="amt" className="font-semibold tabular-nums">
+                {fmtMoney(statement.amount)}
+              </span>,
+            ],
+          ]}
+        />
+        <StatementLinesTable o={o} statement={statement} />
+      </div>
+    </Modal>
+  );
+}
+
 export function SalePayPage({
   order: o,
   skipReconcile = false,
@@ -995,23 +1071,29 @@ export function SalePayPage({
   const due = skipReconcile
     ? saleAmount(o)
     : (statement?.amount ?? o.statementAmount ?? saleAmount(o));
-  // 货款并行：未对账时可直接付款（金额可自定义）；已对账时按对账单金额付款
-  const payInFull = Boolean(statement);
+  // 销售订单一次性付清：已对账按对账单金额、未对账按订单金额，均一次付清全部应付款
+  const payInFull = true;
   const remaining = Math.max(0, Math.round((due - paid) * 100) / 100);
+  /** 按对账单付款时，须先核对对账单内容再付款 */
+  const byStatement = !skipReconcile && Boolean(statement);
 
-  const [amount, setAmount] = useState(String(payInFull ? remaining : due));
+  const [amount] = useState(String(remaining));
   const [method, setMethod] = useState<PayMethod>(o.payMethod);
   const [voucher, setVoucher] = useState<PaymentVoucher | null>(null);
   const [paidAt, setPaidAt] = useState(TODAY);
   const [note, setNote] = useState("");
+  const [statementChecked, setStatementChecked] = useState(false);
+  const [showStatement, setShowStatement] = useState(false);
 
   const amt = Number(amount);
-  const amountOk = payInFull
-    ? amt === remaining && remaining > 0
-    : Number.isFinite(amt) && amt > 0 && amt <= due;
+  const amountOk = amt === remaining && remaining > 0;
   const payments = o.payments ?? [];
   const transfer = method === "线下支付";
-  const valid = amountOk && (!transfer || voucher !== null) && paidAt.length > 0;
+  const valid =
+    amountOk &&
+    (!transfer || voucher !== null) &&
+    paidAt.length > 0 &&
+    (!byStatement || statementChecked);
 
   return (
     <div className="flex flex-col gap-4">
@@ -1033,9 +1115,15 @@ export function SalePayPage({
                       未对账，直接付款
                     </span>
                   ) : statement ? (
-                    <span key="no" className="font-mono">
+                    <button
+                      key="no"
+                      type="button"
+                      onClick={() => setShowStatement(true)}
+                      className="inline-flex items-center gap-1 font-mono text-[#1890ff] hover:underline"
+                    >
                       {statement.no}
-                    </span>
+                      <Eye className="size-3.5" aria-hidden />
+                    </button>
                   ) : (
                     "—"
                   ),
@@ -1044,20 +1132,60 @@ export function SalePayPage({
                 ["付款方", o.buyer],
                 ["收款方", sellerName(o)],
                 ["收款方角色", o.provider ? "服务商" : "商家"],
-                ["履约方式", "货款并行"],
-                ["付款规则", payInFull ? "基于已确认对账单付款" : "未对账直接付款，与发货互不前置"],
+                ["付款规则", byStatement ? "基于已确认对账单一次性付清" : "未对账直接一次性付清，与发货互不前置"],
               ]}
             />
+            {byStatement && statement && (
+              <div
+                className={cn(
+                  "flex flex-col gap-3 rounded-md border px-4 py-3",
+                  statementChecked ? "border-emerald-200 bg-emerald-50/60" : "border-amber-200 bg-amber-50/60",
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-sm font-medium">
+                    <FileText className="size-4 text-muted-foreground" aria-hidden />
+                    付款前请先确认对账单
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowStatement(true)}
+                    className="inline-flex items-center gap-1 text-xs text-[#1890ff] hover:underline"
+                  >
+                    <Eye className="size-3.5" aria-hidden />
+                    查看对账单详情 {statement.no}
+                  </button>
+                </div>
+                <InfoGrid
+                  cols={3}
+                  rows={[
+                    ["对账金额", <span key="a" className="font-medium tabular-nums">{fmtMoney(statement.amount)}</span>],
+                    ["买方确认时间", statement.repliedAt ?? "—"],
+                    ["结算期限", fmtSettleDue(statement.settleDue)],
+                  ]}
+                />
+                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={statementChecked}
+                    onChange={(e) => setStatementChecked(e.target.checked)}
+                    className="mt-0.5 accent-[#1890ff]"
+                  />
+                  <span>
+                    我已核对对账单 <span className="font-mono">{statement.no}</span> 的商品数量、单价与金额，确认按对账单金额{" "}
+                    <span className="font-medium tabular-nums">{fmtMoney(remaining)}</span> 一次性付款
+                  </span>
+                </label>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <DialogField
                 label="本次付款金额"
                 required
                 hint={
-                  payInFull
-                    ? `按对账单金额付款 ${fmtMoney(remaining)}，金额不可修改`
-                    : amountOk
-                      ? undefined
-                      : `请输入 0 ~ ${fmtMoney(due)} 之间的金额`
+                  byStatement
+                    ? `按对账单金额一次性付清 ${fmtMoney(remaining)}，金额不可修改`
+                    : `按订单金额一次性付清 ${fmtMoney(remaining)}，金额不可修改`
                 }
               >
                 <DialogInput
@@ -1065,7 +1193,7 @@ export function SalePayPage({
                   type="number"
                   prefix="¥"
                   value={amount}
-                  onChange={payInFull ? () => undefined : setAmount}
+                  onChange={() => undefined}
                   invalid={!amountOk}
                 />
               </DialogField>
@@ -1192,7 +1320,9 @@ export function SalePayPage({
               </span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {"货款并行：付款后可申请开票；卖方可在付款前后任意时点发货，货到齐且款结清后订单完成。"}
+              {byStatement && !statementChecked
+                ? "请先查看并勾选确认对账单，再进行付款。"
+                : "销售订单一次性付清全部货款；卖方可在付款前后任意时点发货，货到齐且款结清后订单完成。发票在「结算管理 · 发票管理」中申请。"}
             </p>
             <div className="flex flex-col gap-2">
               <Button
@@ -1219,6 +1349,9 @@ export function SalePayPage({
           </Card>
         </aside>
       </div>
+      {showStatement && statement && (
+        <StatementDetailDialog o={o} statement={statement} onClose={() => setShowStatement(false)} />
+      )}
     </div>
   );
 }

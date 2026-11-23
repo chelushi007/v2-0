@@ -851,7 +851,8 @@ export function SaleReconcilePage({
       !allDone &&
       (!latest || latest.state === "有异议" || history.length > 0),
   );
-  const initialCycle: StatementCycle = latest?.cycle ?? "一次性";
+  // 销售订单只对账一次：全部商品一次性对账，不分期、不继续对账
+  const initialCycle: StatementCycle = "一次性";
   const [cycle, setCycle] = useState<StatementCycle>(initialCycle);
   const [range, setRange] = useState<PeriodRange>(() =>
     defaultRange(initialCycle, latest),
@@ -933,7 +934,6 @@ export function SaleReconcilePage({
   const confirmed = history.filter((s) => s.state === "已确认");
   const confirmedAmount = confirmed.reduce((s, x) => s + x.amount, 0);
   const summaryRows: [string, React.ReactNode][] = [
-    ["履约方式", "货款并行"],
     ["对账状态", o.reconcile ?? "—"],
     [
       "上架单",
@@ -986,7 +986,7 @@ export function SaleReconcilePage({
               }}
             >
               <Plus data-icon="inline-start" />
-              {oneOff && seq === 1 ? "创建对账单" : `创建第 ${seq} 期对账单`}
+              {latest ? "重新创建对账单" : "创建对账单"}
             </Button>
           ) : null
         }
@@ -998,7 +998,7 @@ export function SaleReconcilePage({
 
           {creating && (
             <Card
-              title={oneOff ? "创建对账单" : `创建对账单 · 第 ${seq} 期`}
+              title={latest?.state === "有异议" ? "重新创建对账单" : "创建对账单"}
               extra={
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
                   {confirmed.length > 0 && (
@@ -1420,7 +1420,7 @@ export function SaleReconcilePage({
               {allDone
                 ? "订单全部商品均已完成对账。"
                 : canCreate
-                  ? "对账单发送后买方可「确认对账」或「提出异议」。按月 / 按季度分期对账时，每期只对本期数量，买方确认后可继续创建下一期。"
+                  ? "销售订单只对账一次：对账单按全部商品数量一次性生成，发送后买方可「确认对账」或「提出异议」，确认后一次性付清。"
                   : latest?.state === "待确认"
                     ? "最新一期对账单正等待买方确认，确认或提出异议后可继续操作。"
                     : "当前订单不在对账环节，仅可查看历史对账记录。"}
