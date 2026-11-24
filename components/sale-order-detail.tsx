@@ -28,6 +28,7 @@ import {
   type DetailActionProps,
   type InfoItem,
   type StateTone,
+  DocLink,
   DocPageBar,
 } from "@/components/order-detail-shared";
 import {
@@ -49,6 +50,7 @@ import {
   buyerDueAmount,
   sellerPayable,
   saleAmount,
+  unpaidConfirmedStatements,
   saleStatusMeta,
   isSaleExecuting,
   saleListStatusMeta,
@@ -63,12 +65,13 @@ import {
 import { providerShopName } from "@/lib/provider-shop-store";
 import { DocLinesTable, OrderGoodsTable, goodsSummary, groupOrderLines } from "@/components/order-goods-table";
 
-/** 对账单页签同时承接支付 / 发票：先货后款时买方可基于已确认的对账单直接发起支付 */
+/** 对账、付款、发货互不前置：对账单与付款记录分别成页签，买方可基于已确认的对账单付款 */
 const TABS = [
   "订单商品",
   "议价记录",
   "订单合同",
   "对账单",
+  "付款记录",
   "发货单",
   "售后管理",
   "业务日记",
@@ -81,7 +84,7 @@ type Acts = DetailActionProps<SaleOrder>;
 /** 各页签对应的列表操作 id（权限与可用性由 saleActions 按角色 / 状态决定，详情页仅做环节归类） */
 const TAB_ACTIONS = {
   合同: ["contract", "sign"],
-  对账: ["statement", "payDirect", "remindSeller", "sellerConfirm", "sellerPay"],
+  对账: ["statement", "remindSeller", "sellerConfirm", "sellerPay"],
   对账行: ["reconcile", "dispute"],
   发货: ["ship", "notify", "urge"],
   发货行: ["receive", "track"],
@@ -449,7 +452,7 @@ function StatementDetail({ o, s }: { o: SaleOrder; s: Statement }) {
   );
 }
 
-function StatementTab({ o, role, actionDefs, onAction, after }: { o: SaleOrder; role: OrderRole; after?: React.ReactNode } & Acts) {
+function StatementTab({ o, role, actionDefs, onAction }: { o: SaleOrder; role: OrderRole } & Acts) {
   const list = o.statements ?? [];
   const latest = list[list.length - 1];
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -459,7 +462,6 @@ function StatementTab({ o, role, actionDefs, onAction, after }: { o: SaleOrder; 
   const rowActs = pickActions(actionDefs, TAB_ACTIONS.对账行);
   const sellerActs = pickActions(actionDefs, ["sellerConfirm", "sellerPay"]);
   const buyerHeadActs = headActs.filter((a) => a.id !== "sellerConfirm" && a.id !== "sellerPay");
-  const paid = isPaid(o);
   const reconciled = o.reconcile === "已对账" || o.reconcile === "免对账";
   const hasLegacy = list.length === 0 && Boolean(o.statementAmount || o.reconcile);
   /** 先货后款：对账单经买方确认后，买方可在该对账单的操作列直接发起支付 */
@@ -500,7 +502,6 @@ function StatementTab({ o, role, actionDefs, onAction, after }: { o: SaleOrder; 
               {o.reconcile ?? "未开始"}
             </StateTag>
             {records.length > 0 && <span>共 {records.length} 条对账记录</span>}
-            <span>{paid ? "已收款" : "待收款"}</span>
           </>
         }
       >
@@ -534,22 +535,15 @@ function StatementTab({ o, role, actionDefs, onAction, after }: { o: SaleOrder; 
                 </span>,
               ],
               ["确认方", "买方"],
-              [
-                "收款状态",
-                paid ? (
-                  <span className="text-emerald-700">已收款</span>
-                ) : (
-                  <span className="text-amber-700">待收款</span>
-                ),
-              ],
-              ["支付方式", o.payMethod],
             ]}
           />
         </DocCard>
       ) : (
         <StatementRecordsTable rows={records} onDetail={(r) => setOpenKey(r.key)} actions={rowActionsOf} fmtDue={fmtSettleDue} />
       )}
-      {after}
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        对账、付款、发货互不前置：对账单经买方确认后，买方可在对账单操作列或「付款记录」页签基于该对账单付款；发票在「结算管理 · 发票管理」中办理。
+      </p>
     </div>
   );
 }
@@ -761,16 +755,8 @@ function ShipmentTab({ o, role, actionDefs, onAction }: { o: SaleOrder; role: Or
           rowKey={(s) => s.no}
           onDetail={(s) => setOpenNo(s.no)}
           columns={[
-            {
-              key: "no",
-              label: "批次 / 发货单号",
-              render: (s) => (
-                <span className="flex flex-col">
-                  <span className="font-medium">第 {s.seq} 批</span>
-                  <Mono className="text-muted-foreground">{s.no}</Mono>
-                </span>
-              ),
-            },
+            { key: "seq", label: "批次", width: "72px", render: (s) => <span className="font-medium">第 {s.seq} 批</span> },
+            { key: "no", label: "发货单号", render: (s) => <DocLink onClick={() => setOpenNo(s.no)}>{s.no}</DocLink> },
             {
               key: "date",
               label: "发货日期",
@@ -833,6 +819,7 @@ function ShipmentTab({ o, role, actionDefs, onAction }: { o: SaleOrder; role: Or
 function PaymentSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
   const payments = o.payments ?? [];
   const paid = isPaid(o);
+  const dueStatements = unpaidConfirmedStatements(o);
   const receivable = o.statementAmount ?? saleAmount(o);
   const received = payments.filter((p) => p.state === "已到账").reduce((s, p) => s + p.amount, 0);
   const paidAt = stampOf(o, "支付") ?? stampOf(o, "付款") ?? stampOf(o, "收款");
@@ -841,15 +828,24 @@ function PaymentSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
   return (
     <section className="flex flex-col gap-3">
       <TabHeader
-        title="支付信息"
+        title="付款记录"
         summary={
-          paid ? (
-            <StateTag tone="good">已收款</StateTag>
-          ) : o.status === "unpaid" ? (
-            <StateTag tone="warn">待付款</StateTag>
-          ) : (
-            <StateTag tone="muted">未到付款环节</StateTag>
-          )
+          <>
+            {paid ? (
+              <StateTag tone="good">款已结清</StateTag>
+            ) : payments.some((p) => p.state === "待确认") ? (
+              <StateTag tone="warn">付款待确认</StateTag>
+            ) : dueStatements.length > 0 ? (
+              <StateTag tone="warn">对账单已确认，待付款</StateTag>
+            ) : (
+              <StateTag tone="muted">未付款</StateTag>
+            )}
+            {dueStatements.length > 0 && !paid && (
+              <span>
+                可付款对账单：{dueStatements.map((d) => d.no).join("、")} · 合计 {fmtMoney(dueStatements.reduce((a, d) => a + d.amount, 0))}
+              </span>
+            )}
+          </>
         }
       >
         <ActionButtons actions={acts} onAction={onAction} />
@@ -924,24 +920,6 @@ function PaymentSection({ o, actionDefs, onAction }: { o: SaleOrder } & Acts) {
         </p>
       )}
     </section>
-  );
-}
-
-/** 对账单页签：对账记录 + 支付信息；发票申请与开具统一在「结算管理 · 发票管理」中办理 */
-function StatementPaymentTab(props: { o: SaleOrder; role: OrderRole } & Acts) {
-  return (
-    <StatementTab
-      {...props}
-      after={
-        <div className="mt-2 flex flex-col gap-6">
-          <div className="border-t border-border" />
-          <PaymentSection {...props} />
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            发票：本单的开票申请、开具与查看统一在「结算管理 · 结算单 · 发票管理」中办理，订单内不再重复操作。
-          </p>
-        </div>
-      }
-    />
   );
 }
 
@@ -1037,9 +1015,8 @@ export function SaleDetailPage({
     订单商品: true,
     议价记录: Boolean(o.bargains?.length) || canBargain(o),
     订单合同: Boolean(o.contractNo),
-    对账单:
-      Boolean(o.statements?.length || o.statementAmount || o.reconcile) ||
-      Boolean(o.payments?.length),
+    对账单: Boolean(o.statements?.length || o.statementAmount || o.reconcile),
+    付款记录: Boolean(o.payments?.length) || isPaid(o),
     发货单: Boolean(o.logistics || o.pickupNo || o.shipments?.length),
     售后管理: Boolean(o.afterSale),
     业务日记: true,
@@ -1048,12 +1025,8 @@ export function SaleDetailPage({
   const todo: Partial<Record<Tab, boolean>> = {
     议价记录: pickActions(actionDefs, ["bargain"]).length > 0,
     订单合同: pickActions(actionDefs, TAB_ACTIONS.合同).length > 0,
-    对账单:
-      pickActions(actionDefs, [
-        ...TAB_ACTIONS.对账,
-        ...TAB_ACTIONS.对账行,
-        ...TAB_ACTIONS.支付,
-      ]).length > 0,
+    对账单: pickActions(actionDefs, [...TAB_ACTIONS.对账, ...TAB_ACTIONS.对账行, "pay"]).length > 0,
+    付款记录: pickActions(actionDefs, TAB_ACTIONS.支付).length > 0,
     发货单: pickActions(actionDefs, [...TAB_ACTIONS.发货, ...TAB_ACTIONS.发货行]).length > 0,
     售后管理: (actionDefs ?? []).some((a) => a.group === "售后"),
   };
@@ -1112,7 +1085,8 @@ export function SaleDetailPage({
             {tab === "订单商品" && <GoodsTab o={o} role={role} />}
             {tab === "议价记录" && <BargainTab o={o} role={role} onChange={onChange} />}
             {tab === "订单合同" && <ContractTab o={o} {...acts} />}
-            {tab === "对账单" && <StatementPaymentTab o={o} role={role} {...acts} />}
+            {tab === "对账单" && <StatementTab o={o} role={role} {...acts} />}
+            {tab === "付款记录" && <PaymentSection o={o} {...acts} />}
             {tab === "发货单" && <ShipmentTab o={o} role={role} {...acts} />}
             {tab === "售后管理" && <AfterSalesTab order={o} role={role} onChange={onChange} />}
             {tab === "业务日记" && <Timeline items={o.timeline} />}

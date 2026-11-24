@@ -302,12 +302,6 @@ export function ContractManagePage({ role, initialContractId, onOpenOrder }: Pro
       render: (c) => <PartyCell name={c.party} />,
     },
     {
-      key: "payTerm",
-      label: "履约方式",
-      width: "84px",
-      render: () => <span className="text-xs">货款并行</span>,
-    },
-    {
       key: "amount",
       label: "合同金额",
       width: "120px",

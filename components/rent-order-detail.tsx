@@ -21,6 +21,7 @@ import {
   EmptyState,
   GroupTitle,
   InfoPanel,
+  DocLink,
   DocPageBar,
   Mono,
   StateTag,
@@ -175,7 +176,7 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
     { label: o.returnDate ? "归还日" : "约定到期日", value: o.returnDate ?? o.dueDate },
     { label: "租期天数", value: `${rentDays(o)} 天` },
     { label: "创建时间", value: o.createdAt },
-    { label: "对账周期", value: o.statementCycle ?? "一次性" },
+    { label: "计租周期", value: o.statementCycle === "按月" || o.statementCycle === "按季度" ? "按月计租" : "按天计租" },
     { label: "收款方", value: collectorName(o) },
     { label: "收款方角色", value: o.provider ? "服务商" : "商家" },
     { label: "原值", value: fmtMoney(rentOriginalValue(o)) },
@@ -656,16 +657,8 @@ function ShipmentTab({ o, role, actionDefs, onAction }: { o: RentOrder; role: Or
           rowKey={(s) => s.no}
           onDetail={(s) => setOpenNo(s.no)}
           columns={[
-            {
-              key: "no",
-              label: "批次 / 发货单号",
-              render: (s) => (
-                <span className="flex flex-col">
-                  <span className="font-medium">第 {s.seq} 批</span>
-                  <Mono className="text-muted-foreground">{s.no}</Mono>
-                </span>
-              ),
-            },
+            { key: "seq", label: "批次", width: "72px", render: (s) => <span className="font-medium">第 {s.seq} 批</span> },
+            { key: "no", label: "发货单号", render: (s) => <DocLink onClick={() => setOpenNo(s.no)}>{s.no}</DocLink> },
             {
               key: "date",
               label: "发货 / 预计到场",

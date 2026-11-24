@@ -29,9 +29,11 @@ import {
 import {
   fmtMoney,
   goodsTax,
+  isSaleExecuting,
   orderLines,
   reconciledQty,
   saleAmount,
+  saleProgress,
   taxLabel,
   taxOf,
   type OrderLine,
@@ -834,8 +836,12 @@ export function SaleReconcilePage({
 }) {
   const history = o.statements ?? [];
   const latest = history[history.length - 1];
+  // 货款并行：执行中且款项未结清时，尚未对账或买方提出异议均可发起 / 重新发起对账
+  const progress = saleProgress(o);
   const canCreate =
-    o.status === "toReconcile" && (!latest || latest.state !== "待确认");
+    isSaleExecuting(o) &&
+    !progress.paidFull &&
+    (!latest || latest.state === "有异议");
   const { seq, no } = nextStatementNo(o);
   const orderAmount = saleAmount(o);
   const lines = orderLines(o);
@@ -846,11 +852,7 @@ export function SaleReconcilePage({
   });
   const allDone = rows.every((r) => r.remain === 0);
 
-  const [creating, setCreating] = useState(
-    canCreate &&
-      !allDone &&
-      (!latest || latest.state === "有异议" || history.length > 0),
-  );
+  const [creating, setCreating] = useState(canCreate && !allDone);
   // 销售订单只对账一次：全部商品一次性对账，不分期、不继续对账
   const initialCycle: StatementCycle = "一次性";
   const [cycle, setCycle] = useState<StatementCycle>(initialCycle);
@@ -910,6 +912,21 @@ export function SaleReconcilePage({
   const isLastPeriod = rows.every(
     (r) => (Number(qty[r.code]) || 0) >= r.remain,
   );
+
+  const buildDraft = (): StatementDraft => ({
+    no,
+    amount: amountNum,
+    cycle,
+    period: period.trim(),
+    periodStart: oneOff ? undefined : range.start,
+    periodEnd: oneOff ? undefined : range.end,
+    lines: draftLines,
+    contact: contact.trim(),
+    phone: phone.trim(),
+    settleDue: settleDue.trim(),
+    note: note.trim(),
+    attachment,
+  });
 
   const fillRemain = () =>
     setQty(Object.fromEntries(rows.map((r) => [r.code, String(r.remain)])));
@@ -972,7 +989,7 @@ export function SaleReconcilePage({
   return (
     <div className="flex flex-col gap-4">
       <PageBar
-        title="对账"
+        title={latest?.state === "有异议" ? "重新发起对账" : "发起对账"}
         order={o}
         onBack={onBack}
         extra={
@@ -986,7 +1003,7 @@ export function SaleReconcilePage({
               }}
             >
               <Plus data-icon="inline-start" />
-              {latest ? "重新创建对账单" : "创建对账单"}
+              {latest ? "重新发起对账" : "发起对账"}
             </Button>
           ) : null
         }
@@ -998,7 +1015,7 @@ export function SaleReconcilePage({
 
           {creating && (
             <Card
-              title={latest?.state === "有异议" ? "重新创建对账单" : "创建对账单"}
+              title={latest?.state === "有异议" ? "重新发起对账单" : "发起对账单"}
               extra={
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
                   {confirmed.length > 0 && (
@@ -1332,26 +1349,13 @@ export function SaleReconcilePage({
                     className={PRIMARY_BTN}
                     disabled={!valid}
                     onClick={() => {
-                      onCreate({
-                        no,
-                        amount: amountNum,
-                        cycle,
-                        period: period.trim(),
-                        periodStart: oneOff ? undefined : range.start,
-                        periodEnd: oneOff ? undefined : range.end,
-                        lines: draftLines,
-                        contact: contact.trim(),
-                        phone: phone.trim(),
-                        settleDue: settleDue.trim(),
-                        note: note.trim(),
-                        attachment,
-                      });
+                      onCreate(buildDraft());
                       setCreating(false);
                     }}
                   >
                     {oneOff
-                      ? "发送对账单给买方"
-                      : `发送第 ${seq} 期对账单给买方`}
+                      ? "发起对账（发送给买方确认）"
+                      : `发起第 ${seq} 期对账`}
                   </Button>
                 </span>
               </div>
@@ -1420,14 +1424,29 @@ export function SaleReconcilePage({
               {allDone
                 ? "订单全部商品均已完成对账。"
                 : canCreate
-                  ? "销售订单只对账一次：对账单按全部商品数量一次性生成，发送后买方可「确认对账」或「提出异议」，确认后一次性付清。"
+                  ? "对账、付款、发货互不前置：商家发起对账后，买方须「确认对账」或「提出异议」；确认后的对账单即为买方付款依据。"
                   : latest?.state === "待确认"
-                    ? "最新一期对账单正等待买方确认，确认或提出异议后可继续操作。"
-                    : "当前订单不在对账环节，仅可查看历史对账记录。"}
+                    ? "对账单正等待买方确认，确认或提出异议后可继续操作。"
+                    : progress.paidFull
+                      ? "货款已结清，仅可查看历史对账记录。"
+                      : "当前订单不在对账环节，仅可查看历史对账记录。"}
             </p>
-            <Button variant="outline" onClick={onBack}>
-              返回列表
-            </Button>
+            {creating ? (
+              <Button
+                className={PRIMARY_BTN}
+                disabled={!valid}
+                onClick={() => {
+                  onCreate(buildDraft());
+                  setCreating(false);
+                }}
+              >
+                发起对账
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={onBack}>
+                返回订单
+              </Button>
+            )}
           </Card>
         </aside>
       </div>

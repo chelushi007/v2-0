@@ -471,7 +471,7 @@ export function RentContractPage({
             </div>
             <p className="text-xs leading-5 text-muted-foreground">
               合同编号 <span className="font-mono text-foreground">{no}</span>{" "}
-              由系统生成，合同模板「{template.name}」按订单履约方式自动匹配，租期、租金、押金等条款均取自订单，无需重复填写。
+              由系统生成，合同模板「{template.name}」按订单类型自动匹配，租期、租金、押金等条款均取自订单，无需重复填写。
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {mode === "线上" ? (
@@ -668,7 +668,7 @@ export function RentContractConfirmPage({
             }
           >
             <p className="text-xs leading-5 text-muted-foreground">
-              {offline ? "线下纸质签" : "线上电子签"} · 模板「{template.name}」按订单履约方式自动匹配，出租方 {o.provider ?? o.seller}、承租方 {o.buyer}，租期 {o.startDate} ~ {o.dueDate}（{days} 天），合同总额 {fmtMoney(total)}
+              {offline ? "线下纸质签" : "线上电子签"} · 模板「{template.name}」按订单类型自动匹配，出租方 {o.provider ?? o.seller}、承租方 {o.buyer}，租期 {o.startDate} ~ {o.dueDate}（{days} 天），合同总额 {fmtMoney(total)}
               {offline && customNo ? `，纸质合同编号 ${customNo}` : ""}
               。以上信息均取自订单，请核对后签署。
             </p>
@@ -885,35 +885,63 @@ export function RentReconcilePage({
     ? (latest.periodStart ?? o.startDate)
     : (latest?.periodEnd ?? o.startDate);
 
-  // 对账方式与计租周期由订单约定带入，发起对账时不可更改；全租期可按周期多次对账
+  // 计租周期由订单约定带入（按天 / 按月），对账周期由出租方在控件内自定义：
+  // 按天选起止日期、按月选起止月份；选满全租期即一次性对账，也可分多期对账直至租期结束
   const confirmed = history.filter((x) => x.state === "已确认");
-  const cycle: StatementCycle = o.statementCycle ?? latest?.cycle ?? "一次性";
-  /** 计租周期单位：按月 / 按季度以「月」为周期在月份控件选择，自定义以「天」为周期在日期控件选择 */
+  const cycle: StatementCycle = o.statementCycle ?? latest?.cycle ?? "自定义";
+  /** 计租周期：按月 / 按季度约定以「月」计租，其余按「天」计租 */
   const periodUnit: "天" | "月" = cycle === "按月" || cycle === "按季度" ? "月" : "天";
-  const monthsPerPeriod = cycle === "按季度" ? 3 : 1;
-  const once = cycle === "一次性";
   const termEnd = o.returnDate ?? o.dueDate;
+  const termDaysTotal = Math.max(1, daysBetween(o.startDate, termEnd) || 0);
   const clampEnd = (e: string) => (settling && e > termEnd ? termEnd : e);
+  /** 默认带出一个计租周期（30 天 / 1 个月），不超过归还日 */
   const rangeFor = (from: string) =>
-    once
-      ? { start: o.startDate, end: termEnd }
-      : periodUnit === "天"
-        ? { start: from, end: clampEnd(addDays(from, 30)) }
-        : { start: from, end: clampEnd(addMonths(from, monthsPerPeriod)) };
+    periodUnit === "天"
+      ? { start: from, end: clampEnd(addDays(from, 30)) }
+      : { start: from, end: clampEnd(addMonths(from, 1)) };
   const [start, setStart] = useState(() =>
     redo && latest.periodStart ? latest.periodStart : rangeFor(defaultStart).start,
   );
   const [end, setEnd] = useState(() =>
     redo && latest.periodEnd ? latest.periodEnd : rangeFor(defaultStart).end,
   );
-  /** 按月 / 按季度：在月份控件选择所属月份，起始日不早于上期截止日（或起租日），截止日按周期顺延 */
-  const pickMonth = (ym: string) => {
-    if (!ym) return;
-    const first = `${ym}-01`;
-    const from = first < defaultStart && defaultStart.slice(0, 7) === ym ? defaultStart : first;
-    setStart(from);
-    setEnd(clampEnd(addMonths(from, monthsPerPeriod)));
+  /** 月份起止：起始月取该月首日（首期取起租日），截止月取次月首日（不超过归还日） */
+  const monthStartOf = (ym: string) => {
+    const firstDay = `${ym}-01`;
+    return firstDay < defaultStart && defaultStart.slice(0, 7) === ym ? defaultStart : firstDay;
   };
+  const pickStartMonth = (ym: string) => {
+    if (!ym) return;
+    const from = monthStartOf(ym);
+    setStart(from);
+    if (end <= from) setEnd(clampEnd(addMonths(from, 1)));
+  };
+  const pickEndMonth = (ym: string) => {
+    if (!ym) return;
+    const to = clampEnd(addMonths(`${ym}-01`, 1));
+    setEnd(to > start ? to : clampEnd(addMonths(start, 1)));
+  };
+  /** 截止月份控件显示值：截止日所在期的最后一个月 */
+  const endMonthValue = addDays(end, -1).slice(0, 7);
+  /** 快捷周期：按天 7 / 30 天、按月 1 / 3 个月，以及「至租期结束」一次性对账 */
+  const applySpan = (n: number) => {
+    const to = periodUnit === "天" ? addDays(start, n) : addMonths(start, n);
+    setEnd(clampEnd(to));
+  };
+  const applyToTerm = () => setEnd(termEnd);
+  const remainingDays = Math.max(0, daysBetween(start, termEnd) || 0);
+  const quickSpans: { label: string; apply: () => void; active: boolean }[] =
+    periodUnit === "天"
+      ? [
+          { label: "7 天", apply: () => applySpan(7), active: end === clampEnd(addDays(start, 7)) },
+          { label: "30 天", apply: () => applySpan(30), active: end === clampEnd(addDays(start, 30)) },
+          { label: "至租期结束（一次性）", apply: applyToTerm, active: end === termEnd },
+        ]
+      : [
+          { label: "1 个月", apply: () => applySpan(1), active: end === clampEnd(addMonths(start, 1)) },
+          { label: "3 个月", apply: () => applySpan(3), active: end === clampEnd(addMonths(start, 3)) },
+          { label: "至租期结束（一次性）", apply: applyToTerm, active: end === termEnd },
+        ];
   // 对账进度：已确认期次累计计租天数 / 全租期天数
   const termDays = Math.max(1, daysBetween(o.startDate, termEnd) || 0);
   const settledDays = confirmed.reduce(
@@ -922,7 +950,9 @@ export function RentReconcilePage({
     0,
   );
   const settledPct = Math.min(100, Math.round((settledDays / termDays) * 100));
-  const lastPeriod = !once && end >= termEnd;
+  const lastPeriod = end >= termEnd;
+  /** 本期即覆盖全部剩余租期：等同一次性对账 */
+  const coversRest = start <= defaultStart && end >= termEnd;
   // 押金与租金分开支付：押金在签约后单独缴纳并由平台托管，对账单只含租金（及运费 / 损耗扣款）
   const withDeposit = false;
   const [withDeduction, setWithDeduction] = useState(
@@ -943,8 +973,8 @@ export function RentReconcilePage({
   const deduction = withDeduction ? (o.deduction ?? 0) : 0;
   const amount = rent + deposit - deduction;
   const no = `DZ${o.id.slice(2)}-${String(seq).padStart(2, "0")}`;
-  const periodLabel = once
-    ? `全租期 ${start} ~ ${end}`
+  const periodLabel = coversRest && first
+    ? `全租期一次性 ${start} ~ ${end}`
     : `${first ? "首期" : lastPeriod && settling ? "末期（结算）" : `第 ${seq} 期`} ${start} ~ ${end}`;
   const extras = [withDeposit && "押金", withDeduction && "损耗扣款"].filter(
     Boolean,
@@ -989,33 +1019,31 @@ export function RentReconcilePage({
           )}
 
           <Card
-            title="对账方式与周期"
+            title="计租周期与对账周期"
             extra={
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Tag className="bg-[#1890ff]/10 text-[#1890ff] ring-[#1890ff]/30">{cycle}</Tag>
-                订单约定，不可更改
+                <Tag className="bg-[#1890ff]/10 text-[#1890ff] ring-[#1890ff]/30">按{periodUnit}计租</Tag>
+                订单约定，对账周期可自定义
               </span>
             }
           >
             <InfoGrid
               cols={3}
               rows={[
-                ["对账方式", `${cycle}（下单时约定）`],
-                ["计租周期", once ? "全租期一次结清" : `按${periodUnit}计租${periodUnit === "月" ? `，每期 ${monthsPerPeriod} 个月` : "，起止日自选"}`],
+                ["计租周期", `按${periodUnit}计租（下单时约定）`],
+                ["对账周期", periodUnit === "月" ? "按月份自定义起止月" : "按日期自定义起止日"],
                 ["全租期", `${o.startDate} ~ ${termEnd}（${termDays} 天）`],
               ]}
             />
             <div className="flex items-start gap-2 rounded border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
               <CalendarRange className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
-                {once
-                  ? "全租期租金一次结清，起止日按起租日与到期 / 归还日自动带入；后续如有逾期或损耗，可再发起结算期对账。"
-                  : periodUnit === "月"
-                    ? `按订单约定的「${cycle}」对账：在月份控件中选择本期所属月份，起止日自动带出，可多次对账直至全租期结束；本期起始日自上期截止日顺延。`
-                    : "按订单约定的「自定义」周期按天对账：在日期控件中选择本期起止日期，可多次对账直至全租期结束；本期起始日自上期截止日顺延。"}
+                {periodUnit === "月"
+                  ? "按月计租：在月份控件中选择本期起止月份，可一次对账多个月；选至租期结束即为一次性对账。本期起始自上期截止顺延，可多次对账直至全租期结束。"
+                  : `按天计租：在日期控件中选择本期起止日期，天数自定义；如租期 ${termDaysTotal} 天，选满 ${termDaysTotal} 天即为一次性对账。本期起始自上期截止顺延，可多次对账直至全租期结束。`}
               </span>
             </div>
-            {!once && (
+            {(
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>
@@ -1028,60 +1056,97 @@ export function RentReconcilePage({
                 </div>
               </div>
             )}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-muted-foreground">快捷周期</span>
+              {quickSpans.map((q) => (
+                <button
+                  key={q.label}
+                  type="button"
+                  onClick={q.apply}
+                  aria-pressed={q.active}
+                  className={cn(
+                    "rounded-full border px-2.5 py-0.5 transition-colors",
+                    q.active
+                      ? "border-[#1890ff] bg-[#1890ff]/10 text-[#1890ff]"
+                      : "border-border text-muted-foreground hover:border-[#1890ff]/50 hover:text-foreground",
+                  )}
+                >
+                  {q.label}
+                </button>
+              ))}
+              <span className="text-muted-foreground">· 剩余可对账 {remainingDays} 天</span>
+            </div>
             <div className="grid gap-4 sm:grid-cols-3">
-              {!once && periodUnit === "月" && (
-                <DialogField label="本期所属月份" required hint="按月份选择，起止日自动带出">
-                  <input
-                    type="month"
-                    aria-label="本期所属月份"
-                    value={start.slice(0, 7)}
-                    min={defaultStart.slice(0, 7)}
-                    max={settling ? termEnd.slice(0, 7) : undefined}
-                    onChange={(e) => pickMonth(e.target.value)}
-                    className={cn(INPUT_CLS, "tabular-nums")}
-                  />
-                </DialogField>
+              {periodUnit === "月" ? (
+                <>
+                  <DialogField label="起始月份" required hint="首期自起租日起算，其余自月初起算">
+                    <input
+                      type="month"
+                      aria-label="起始月份"
+                      value={start.slice(0, 7)}
+                      min={defaultStart.slice(0, 7)}
+                      max={settling ? termEnd.slice(0, 7) : undefined}
+                      onChange={(e) => pickStartMonth(e.target.value)}
+                      className={cn(INPUT_CLS, "tabular-nums")}
+                    />
+                  </DialogField>
+                  <DialogField
+                    label="截止月份"
+                    required
+                    hint={exceeds ? "超出约定到期日，将按逾期续计租金" : "可跨多个月一次对账"}
+                  >
+                    <input
+                      type="month"
+                      aria-label="截止月份"
+                      value={endMonthValue}
+                      min={start.slice(0, 7)}
+                      max={settling ? addDays(termEnd, -1).slice(0, 7) : undefined}
+                      onChange={(e) => pickEndMonth(e.target.value)}
+                      className={cn(INPUT_CLS, "tabular-nums", exceeds && "border-amber-400")}
+                    />
+                  </DialogField>
+                </>
+              ) : (
+                <>
+                  <DialogField label="本期起始日" required>
+                    <input
+                      type="date"
+                      aria-label="本期起始日"
+                      value={start}
+                      min={defaultStart}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (!v) return;
+                        setStart(v);
+                        if (end <= v) setEnd(clampEnd(addDays(v, 1)));
+                      }}
+                      className={cn(INPUT_CLS, "tabular-nums")}
+                    />
+                  </DialogField>
+                  <DialogField
+                    label="本期截止日"
+                    required
+                    hint={exceeds ? "超出约定到期日，将按逾期续计租金" : "天数自定义，选至归还 / 到期日即一次性对账"}
+                  >
+                    <input
+                      type="date"
+                      aria-label="本期截止日"
+                      value={end}
+                      min={addDays(start, 1)}
+                      onChange={(e) => e.target.value && setEnd(e.target.value)}
+                      className={cn(INPUT_CLS, "tabular-nums", exceeds && "border-amber-400")}
+                    />
+                  </DialogField>
+                </>
               )}
-              <DialogField label="本期起始日" required>
-                <input
-                  type="date"
-                  aria-label="本期起始日"
-                  value={start}
-                  min={once ? undefined : defaultStart}
-                  disabled={once || periodUnit === "月"}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setStart(v);
-                    if (v && end <= v) setEnd(clampEnd(addDays(v, 1)));
-                  }}
-                  className={cn(INPUT_CLS, "tabular-nums")}
-                />
+              <DialogField label="本期计租">
+                <ReadonlyField>
+                  {start} ~ {end} · {days} 天
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {rentTotalQty(o).toLocaleString()} {rentQtyUnit(o)} · {stmtLines.length} 个规格
+                  </span>
+                </ReadonlyField>
               </DialogField>
-              <DialogField
-                label="本期截止日"
-                required
-                hint={exceeds ? "超出约定到期日，将按逾期续计租金" : undefined}
-              >
-                <input
-                  type="date"
-                  aria-label="本期截止日"
-                  value={end}
-                  min={start}
-                  disabled={once}
-                  onChange={(e) => setEnd(e.target.value)}
-                  className={cn(INPUT_CLS, "tabular-nums", exceeds && "border-amber-400")}
-                />
-              </DialogField>
-              {(once || periodUnit === "天") && (
-                <DialogField label="计租天数">
-                  <ReadonlyField>
-                    {days} 天
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      {rentTotalQty(o).toLocaleString()} {rentQtyUnit(o)} · {stmtLines.length} 个规格
-                    </span>
-                  </ReadonlyField>
-                </DialogField>
-              )}
             </div>
           </Card>
 
@@ -1202,13 +1267,11 @@ export function RentReconcilePage({
               cols={2}
               rows={[
                 ["对账单号", <span key="no" className="font-mono">{no}</span>],
-                ["期数", redo ? `第 ${seq} 期（重发）` : once ? "全量对账" : `第 ${seq} 期`],
-                ["对账方式", `${cycle} · 按${once ? "全租期" : periodUnit}`],
+                ["期数", redo ? `第 ${seq} 期（重发）` : coversRest && first ? "一次性对账" : `第 ${seq} 期`],
+                ["计租周期", `按${periodUnit}计租`],
                 ["计租天数", `${days} 天`],
                 ["商品明细", `${stmtLines.length} 个规格`],
-                ...(!once
-                  ? ([["对账进度", `${settledDays + days} / ${termDays} 天`]] as [string, React.ReactNode][])
-                  : []),
+                ["对账进度", `${settledDays + days} / ${termDays} 天`],
               ]}
             />
             <p className="truncate text-xs text-muted-foreground" title={period}>

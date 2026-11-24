@@ -148,7 +148,7 @@ export function SaleContractConfirmPage({
             }
           >
             <p className="text-xs leading-5 text-muted-foreground">
-              {offline ? "线下 · 纸质合同盖章" : "线上 · 电子签章"} · 模板「建筑材料买卖合同（标准版）」按订单履约方式自动匹配，发起方 {sellerName(o)}（乙方），
+              {offline ? "线下 · 纸质合同盖章" : "线上 · 电子签章"} · 模板「建筑材料买卖合同（标准版）」按订单类型自动匹配，发起方 {sellerName(o)}（乙方），
               {offline ? "确认方" : "签署方"} {o.buyer}（甲方），{offline ? "登记" : "发起"}时间 {initiated?.at ?? o.updatedAt}
               {offline && sellerContract.customNo ? `，纸质合同编号 ${sellerContract.customNo}` : ""}
               。合同金额、标的、税率均取自订单，请重点核对下方条款。

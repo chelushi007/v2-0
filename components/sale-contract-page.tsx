@@ -147,7 +147,7 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
               <ModeOption active={mode === '线下'} icon={FileText} title="线下纸质签" desc="双方线下签订纸质合同，商家上传盖章扫描件并可登记纸质合同编号，买方在线确认后合同生效。" onClick={() => setMode('线下')} />
             </div>
             <p className="text-xs leading-5 text-muted-foreground">
-              合同编号 <span className="font-mono text-foreground">{no}</span> 由系统生成，合同模板「{template.name}」按订单履约方式自动匹配，金额、税率、标的均取自订单，无需重复填写。
+              合同编号 <span className="font-mono text-foreground">{no}</span> 由系统生成，合同模板「{template.name}」按订单类型自动匹配，金额、税率、标的均取自订单，无需重复填写。
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {mode === '线上' ? (
@@ -215,7 +215,6 @@ export function SaleContractPage({ order: o, onBack, onSubmit }: { order: SaleOr
                 ...(mode === '线下' ? ([['自定义编号', customNo.trim() || '—']] as [string, React.ReactNode][]) : []),
                 ['合同模板', template.name],
                 ['标的', goodsSummary(lines)],
-                ['履约方式', '货款并行'],
                 ['税率', taxText],
                 ['起订量校验', below.length ? <span key="mo" className="text-amber-700">{below.length} 项未达</span> : '全部达标'],
               ]}

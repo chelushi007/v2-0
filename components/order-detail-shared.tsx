@@ -321,6 +321,19 @@ export function StateTag({ tone = "muted", children }: { tone?: StateTone; child
   return <Tag className={cn("whitespace-nowrap", toneClass[tone])}>{children}</Tag>;
 }
 
+/** 单据编号链接：点击在当前页面打开该单据详情 */
+export function DocLink({ children, onClick, className }: { children: React.ReactNode; onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn("font-mono text-xs text-[#1890ff] hover:underline", className)}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function Mono({ children, className }: { children: React.ReactNode; className?: string }) {
   return <span className={cn("font-mono text-xs", className)}>{children}</span>;
 }

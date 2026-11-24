@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Download } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Download, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/shop-form-fields";
 import { ActionLink, Tag } from "@/components/goods-list";
@@ -26,7 +26,6 @@ import {
   BillDetailPage,
   BillPayPage,
   BillStateTag,
-  InvoiceStageTag,
   IssueInvoicePage,
   RequestInvoicePage,
 } from "@/components/settle-forms";
@@ -39,6 +38,7 @@ import {
   billSummary,
   billTypes,
   billsFor,
+  invoiceStageMeta,
   confirmBillPayment,
   issueInvoice,
   ledgerFor,
@@ -87,25 +87,6 @@ function orderKindLabel(o: AnyOrder) {
 const ORDER_KINDS = ["销售订单", "租赁订单"] as const;
 type OrderKindLabel = (typeof ORDER_KINDS)[number];
 
-function OrderKindTag({ order }: { order: AnyOrder }) {
-  return (
-    <Tag
-      className={
-        order.kind === "rent" ? "bg-violet-50 text-violet-700 ring-violet-200" : "bg-sky-50 text-sky-700 ring-sky-200"
-      }
-    >
-      {orderKindLabel(order)}
-    </Tag>
-  );
-}
-
-function DirectionTag({ d }: { d: Bill["direction"] }) {
-  return d === "receivable" ? (
-    <Tag className="bg-emerald-50 text-emerald-700 ring-emerald-200">应收</Tag>
-  ) : (
-    <Tag className="bg-sky-50 text-sky-700 ring-sky-200">应付</Tag>
-  );
-}
 
 function useToast() {
   const [toast, setToast] = useState<string | null>(null);
@@ -248,118 +229,82 @@ function BillsPage({ role, onOpenOrder, onGo }: Pick<Props, "role" | "onOpenOrde
             { label: "本月已完成", value: fmtMoney(sum.settledThisMonth), tone: "good" },
           ];
 
+  /** 结算单列表聚焦「结算金额 + 开票」：开票状态只分已开具 / 未开具（不开票 / 不涉及归为未开具并标注） */
+  const issued = (b: Bill) => b.invoice.stage === "issued";
+  const invoiceAmountOf = (b: Bill) => (issued(b) ? (b.invoice.amount ?? b.amount) : 0);
   const columns: Column<Bill>[] = [
     {
       key: "id",
-      label: "结算单号",
-      width: "minmax(170px,1.3fr)",
-      render: (b) => <IdCell id={b.id} />,
-    },
-    {
-      key: "type",
-      label: "结算类型",
-      width: "100px",
-      render: (b) => <span className="text-xs">{b.type}</span>,
-    },
-    {
-      key: "orderKind",
-      label: "订单类型",
-      width: "92px",
-      render: (b) => <OrderKindTag order={b.order} />,
-    },
-    {
-      key: "order",
-      label: "关联订单",
-      width: "minmax(160px,1.3fr)",
-      render: (b) => <span className="font-mono text-xs">{b.order.id}</span>,
-    },
-    {
-      key: "statement",
-      label: "对账单",
-      width: "minmax(150px,1.2fr)",
-      render: (b) =>
-        b.statementNo ? (
-          <span className="font-mono text-xs">{b.statementNo}</span>
-        ) : (
-          <span className="text-xs text-muted-foreground">—</span>
-        ),
-    },
-    {
-      key: "party",
-      label: ROLE_PARTY_LABEL[role],
-      width: "minmax(150px,1.2fr)",
-      render: (b) => <PartyCell name={b.party} />,
-    },
-    {
-      key: "partyRole",
-      label: "对方角色",
-      width: "84px",
-      render: (b) => <span className="text-xs text-muted-foreground">{b.partyRole}</span>,
-    },
-    {
-      key: "dir",
-      label: "方向",
-      width: "64px",
-      render: (b) => <DirectionTag d={b.direction} />,
+      label: "结算单编号",
+      width: "minmax(190px,1.4fr)",
+      render: (b) => (
+        <span className="flex min-w-0 flex-col">
+          <IdCell id={b.id} />
+          <span className="truncate text-[11px] text-muted-foreground" title={`${b.type} · ${orderKindLabel(b.order)} ${b.order.id}`}>
+            {b.type} · {orderKindLabel(b.order)} {b.order.id}
+          </span>
+        </span>
+      ),
     },
     {
       key: "amount",
       label: "结算金额",
+      width: "minmax(130px,1fr)",
+      align: "right",
+      render: (b) => (
+        <MoneyCell
+          main={fmtMoney(b.amount)}
+          sub={b.paid >= b.amount ? "已结清" : b.paid > 0 ? `已到账 ${fmtMoney(b.paid)}` : billStateMeta[b.state].label}
+          tone={b.direction === "receivable" ? "good" : undefined}
+        />
+      ),
+    },
+    {
+      key: "invoiceAmount",
+      label: "开票金额",
       width: "minmax(120px,1fr)",
       align: "right",
-      render: (b) => (
-        <MoneyCell main={fmtMoney(b.amount)} tone={b.direction === "receivable" ? "good" : undefined} />
-      ),
+      render: (b) => <MoneyCell main={issued(b) ? fmtMoney(invoiceAmountOf(b)) : "—"} sub={issued(b) ? b.invoice.type : undefined} />,
     },
     {
-      key: "paid",
-      label: "已到账",
-      width: "100px",
-      align: "right",
-      render: (b) => <MoneyCell main={fmtMoney(b.paid)} />,
-    },
-    {
-      key: "unsettled",
-      label: "未结",
-      width: "100px",
-      align: "right",
-      render: (b) => (
-        <MoneyCell main={b.amount - b.paid > 0 ? fmtMoney(b.amount - b.paid) : "—"} />
-      ),
-    },
-    {
-      key: "state",
-      label: "状态",
-      width: "120px",
-      render: (b) => <BillStateTag bill={b} />,
-    },
-    {
-      key: "invoice",
-      label: "发票",
-      width: "96px",
-      render: (b) => <InvoiceStageTag bill={b} />,
-    },
-    {
-      key: "updated",
-      label: "更新时间",
+      key: "invoiceState",
+      label: "开票状态",
       width: "110px",
-      render: (b) => <Stamp value={b.updatedAt} />,
+      render: (b) =>
+        issued(b) ? (
+          <Tag className="bg-emerald-50 text-emerald-700 ring-emerald-200">已开具</Tag>
+        ) : (
+          <span className="flex flex-col items-start gap-0.5">
+            <Tag className="bg-amber-50 text-amber-700 ring-amber-200">未开具</Tag>
+            {(b.invoice.stage === "requested" || b.invoice.stage === "none" || b.invoice.stage === "na" || b.invoice.stage === "locked") && (
+              <span className="text-[11px] text-muted-foreground">{invoiceStageMeta[b.invoice.stage].label}</span>
+            )}
+          </span>
+        ),
+    },
+    {
+      key: "invoiceAt",
+      label: "开票时间",
+      width: "120px",
+      render: (b) => (issued(b) && b.invoice.issuedAt ? <Stamp value={b.invoice.issuedAt} /> : <span className="text-xs text-muted-foreground">—</span>),
     },
     {
       key: "actions",
       label: "操作",
-      width: "170px",
+      width: "190px",
       render: (b) => {
         const a = billActions(b, role);
         return (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <ActionLink onClick={() => setPage({ kind: "detail", id: b.id })}>查看</ActionLink>
+            {a.canIssue && <ActionLink onClick={() => setPage({ kind: "issue", id: b.id })}>开具发票</ActionLink>}
+            {a.canRequest && <ActionLink onClick={() => setPage({ kind: "request", id: b.id })}>申请开票</ActionLink>}
             {a.canPay && <ActionLink onClick={() => setPage({ kind: "pay", id: b.id })}>支付</ActionLink>}
             {a.canConfirm && <ActionLink onClick={() => setPage({ kind: "confirm", id: b.id })}>确认到账</ActionLink>}
-            {a.canIssue && <ActionLink onClick={() => setPage({ kind: "issue", id: b.id })}>开票</ActionLink>}
-            {a.canRequest && <ActionLink onClick={() => setPage({ kind: "request", id: b.id })}>申请开票</ActionLink>}
-            {!a.canPay && !a.canConfirm && !a.canIssue && !a.canRequest && (
-              <ActionLink onClick={() => onOpenOrder(b.order)}>{b.actor === "me" ? "去处理" : "订单"}</ActionLink>
+            {issued(b) ? (
+              <ActionLink onClick={() => setToast(`已开始下载 ${b.invoice.no ?? b.id} 电子发票`)}>下载</ActionLink>
+            ) : (
+              <ActionLink onClick={() => setToast(`已开始下载结算单 ${b.id}`)}>下载</ActionLink>
             )}
           </span>
         );
@@ -418,7 +363,12 @@ function BillsPage({ role, onOpenOrder, onGo }: Pick<Props, "role" | "onOpenOrde
           ariaLabel="结算单状态"
           right={
             <span className="flex items-center gap-3">
-              <ActionLink onClick={() => onGo("invoice")}>发票管理</ActionLink>
+              <ActionLink onClick={() => onGo("invoice")}>
+                <span className="inline-flex items-center gap-1">
+                  <FileText className="size-3.5" aria-hidden />
+                  发票管理
+                </span>
+              </ActionLink>
               <button type="button" className="inline-flex items-center gap-1 hover:text-foreground">
                 <Download className="size-3.5" aria-hidden />
                 导出
@@ -429,7 +379,7 @@ function BillsPage({ role, onOpenOrder, onGo }: Pick<Props, "role" | "onOpenOrde
         <OrderTable
           columns={columns}
           rows={rows}
-          minWidth="1260px"
+          minWidth="980px"
           emptyText="暂无结算单"
           footer={
             <>

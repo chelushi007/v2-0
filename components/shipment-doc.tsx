@@ -12,7 +12,6 @@ export function ShipmentOrderInfo({ order: o }: { order: SaleOrder | RentOrder }
     ["商品明细", goodsSummary(linesOfOrder(o))],
     [isRent ? "出租方" : "出售方", o.seller],
     [isRent ? "承租方" : "购买方", o.buyer],
-    ["履约方式", "货款并行"],
     ["合同编号", o.contractNo ? <span key="c" className="font-mono">{o.contractNo}</span> : "—"],
     ["下单时间", o.createdAt],
     ["收货地址", o.address],

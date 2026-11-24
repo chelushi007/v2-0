@@ -293,7 +293,6 @@ export function OrderInfoCard({
           ],
           ["商品", `${goodsCountOf(lines)} 个商品 / ${lines.length} 个规格`],
           ["下单时间", o.createdAt],
-          ["履约方式", "货款并行"],
           ["税率", taxRatesOf(o).map(taxLabel).join(" / ")],
           ["买方（甲方）", o.buyer],
           ["卖方（乙方）", o.seller],

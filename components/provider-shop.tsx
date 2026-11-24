@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { CategoryPicker, LogoUploader, RegionCascader, regionTree, type Region } from '@/components/shop-form-fields'
 import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
+import { ShopSubmitConfirmDialog } from '@/components/shop-submit-confirm'
 import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, ShopDepositSummary } from '@/components/shop-deposit-page'
 import { KpiStrip, OrderTable, StatusTabs, Toast, type Column } from '@/components/orders-shared'
 import { Tag, PRIMARY_BTN } from '@/components/goods-list'
@@ -901,6 +902,20 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
 
   const liveDetail = mode.type === 'detail' ? (shops.find((s) => s.id === mode.shop.id) ?? mode.shop) : null
 
+  /** 草稿 / 已驳回 / 已关闭的提交需二次确认；运营中店铺的信息变更直接提交 */
+  const [submitting, setSubmitting] = useState<{ shop: ProviderShop; fromForm?: boolean } | null>(null)
+  const requestSubmit = (shop: ProviderShop, fromForm?: boolean) => {
+    if (shop.status === 'open') submitForAudit(shop)
+    else setSubmitting({ shop, fromForm })
+  }
+  const providerChecklist = (shop: ProviderShop) => [
+    { label: '店铺名称、联系人及联系电话已填写', ok: shop.name.trim() !== '' && shop.contact.trim() !== '' && shop.phone.trim() !== '' },
+    { label: '至少选择一种服务方式（代售 / 代租）', ok: shop.services.length > 0 },
+    { label: '至少选择一个受理类目', ok: shop.categories.length > 0 },
+    { label: '服务区域与详细地址已完善', ok: Boolean(shop.region?.province) && (shop.detailAddress ?? '').trim() !== '' },
+    { label: '已上传店铺 Logo', ok: Boolean(shop.hasLogo) },
+  ]
+
   const submitForAudit = (shop: ProviderShop) => {
     const now = new Date()
     const at = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`
@@ -930,6 +945,20 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
           }}
         />
       )}
+      {submitting && (
+        <ShopSubmitConfirmDialog
+          shopName={submitting.shop.name}
+          isResubmit={submitting.shop.status === 'rejected'}
+          rejection={submitting.shop.status === 'rejected' && submitting.shop.ops?.opinion ? { by: submitting.shop.ops.by, at: submitting.shop.ops.at, opinion: submitting.shop.ops.opinion } : undefined}
+          checklist={submitting.fromForm ? providerChecklist(submitting.shop).map((c) => ({ ...c, ok: true })) : providerChecklist(submitting.shop)}
+          onCancel={() => setSubmitting(null)}
+          onConfirm={() => {
+            const target = submitting.shop
+            setSubmitting(null)
+            submitForAudit(target)
+          }}
+        />
+      )}
       <Toast message={toast} />
     </>
   )
@@ -955,7 +984,7 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
             notify(mode.type === 'edit' ? '店铺信息已保存' : '店铺已创建（未开通），可在列表中提交开店审核')
             go({ type: 'list' })
           }}
-          onSubmit={submitForAudit}
+          onSubmit={(s) => requestSubmit(s, true)}
         />
         {dialogs}
       </>
@@ -971,7 +1000,7 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
           onBack={() => go({ type: 'list' })}
           onEdit={() => go({ type: 'edit', shop: liveDetail })}
           onClose={() => setClosing(liveDetail)}
-          onSubmit={() => submitForAudit(liveDetail)}
+          onSubmit={() => requestSubmit(liveDetail)}
           onSetDefault={() => {
             setDefaultProviderShop(liveDetail.id)
             notify(`已将「${liveDetail.name}」设为默认受理店铺`)
@@ -991,7 +1020,7 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
         onEdit={(s) => go({ type: 'edit', shop: s })}
         onCreate={() => go({ type: 'create' })}
         onClose={setClosing}
-        onSubmit={submitForAudit}
+        onSubmit={requestSubmit}
         onDeposit={(s) => go({ type: 'deposit', shop: s })}
         onSetDefault={(s) => {
           setDefaultProviderShop(s.id)

@@ -358,6 +358,7 @@ const goodsData: Goods[] = [
     unit: "片",
     stock: 860,
     status: "draft",
+    location: "江苏省 苏州市 吴江区 松陵大道 周转材料仓储基地",
     listings: [
       {
         id: "L240520001",
@@ -3009,8 +3010,9 @@ function PublishDialog({
     { label: "商品基础信息（名称、分类、单位）", ok: Boolean(head.name && head.category && head.unit) },
     { label: "规格明细与库存", ok: items.every((g) => g.spec && g.stock > 0) },
     { label: "商品图片与描述", ok: true },
+    { label: "商品存放地点", ok: Boolean(head.location) },
   ];
-  const ready = checks.every((c) => c.ok) && (!resubmit || confirmed);
+  const ready = checks.every((c) => c.ok) && confirmed;
 
   return (
     <Modal
@@ -3074,21 +3076,24 @@ function PublishDialog({
       </ListGroup>
 
       {resubmit && head.statusNote && (
-        <div className="flex flex-col gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          <span>
-            {goodsStatusMeta[head.status].label}原因：{head.statusNote}
-          </span>
-          <label className="flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-              className="size-3.5 accent-[#1890ff]"
-            />
-            已按上述原因完成整改
-          </label>
+        <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {goodsStatusMeta[head.status].label}原因：{head.statusNote}
         </div>
       )}
+
+      <label className="flex cursor-pointer items-start gap-2 rounded border border-border bg-muted/30 px-3 py-2 text-xs">
+        <input
+          type="checkbox"
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+          className="mt-0.5 size-3.5 accent-[#1890ff]"
+        />
+        <span className="leading-relaxed">
+          {resubmit
+            ? "已按上述原因完成整改，确认商品信息满足恢复条件"
+            : "我已核对商品名称、分类、规格库存、价格及图片描述，确认当前草稿满足商品发布条件"}
+        </span>
+      </label>
     </Modal>
   );
 }

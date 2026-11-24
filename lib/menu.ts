@@ -26,14 +26,12 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
       {
         id: `${prefix}-settle-bill`,
         label: '结算单',
-        description: '订单对账单、押金与代理结算单的跟踪：按类型 / 方向 / 状态查询，逾期提醒，跳转订单处理',
-        children: [
-          {
-            id: `${prefix}-settle-invoice`,
-            label: '发票管理',
-            description: '以结算单为单位的发票申请、开具与查看：按开票状态 / 订单类型 / 发票类型查询，查看发票单详情并下载电子发票',
-          },
-        ],
+        description: '以结算单为单位跟踪结算金额与开票：结算单编号、结算金额、开票金额 / 状态 / 时间，支持查看、开具发票与下载',
+      },
+      {
+        id: `${prefix}-settle-invoice`,
+        label: '发票管理',
+        description: '以结算单为单位的发票申请、开具与查看：按开票状态 / 订单类型 / 发票类型查询，查看发票单详情并下载电子发票',
       },
       {
         id: `${prefix}-settle-detail`,

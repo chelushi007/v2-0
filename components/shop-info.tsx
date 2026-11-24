@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RichTextEditor, RichTextView } from '@/components/rich-text-editor'
 import { ListRow, listMinWidth } from '@/components/list-row'
+import { ShopSubmitConfirmDialog } from '@/components/shop-submit-confirm'
 import { DEFAULT_SHOP_DEPOSIT, ShopDepositPage, ShopDepositSummary, type ShopDeposit } from '@/components/shop-deposit-page'
 import {
   CategoryPicker,
@@ -659,6 +660,17 @@ function ConfirmDeleteDialog({ shop, onCancel, onConfirm }: { shop: Shop; onCanc
       </div>
     </div>
   )
+}
+
+/** 提交开店审核的前置条件自检（草稿 / 已驳回 / 已关闭重新提交时展示） */
+function submitChecklist(shop: Shop): { label: string; ok: boolean }[] {
+  return [
+    { label: '店铺名称、联系人及联系电话已填写', ok: shop.name.trim() !== '' && shop.contact.trim() !== '' && shop.phone.trim() !== '' },
+    { label: '至少选择一个经营品类', ok: shop.categories.length > 0 },
+    { label: '所在地区与详细地址已完善', ok: Boolean(shop.region.province) && shop.detailAddress.trim() !== '' },
+    { label: '已上传店铺 Logo', ok: shop.hasLogo },
+    { label: '店铺简介已填写', ok: shop.intro.trim() !== '' },
+  ]
 }
 
 const columns = '125px minmax(160px,1.4fr) minmax(150px,1fr) 80px 135px 60px 115px'
@@ -1385,6 +1397,12 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
   }
 
   const [deleting, setDeleting] = useState<Shop | null>(null)
+  /** 待二次确认的提交审核（草稿 / 已驳回 / 已关闭）；运营中店铺的信息变更直接提交 */
+  const [submitting, setSubmitting] = useState<{ shop: Shop; fromForm?: boolean } | null>(null)
+  const requestSubmit = (shop: Shop, fromForm?: boolean) => {
+    if (shop.status === 'open') submitForAudit(shop)
+    else setSubmitting({ shop, fromForm })
+  }
   const confirmDelete = () => {
     if (!deleting) return
     setShopList((list) => list.filter((s) => s.id !== deleting.id))
@@ -1422,6 +1440,20 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
     <>
       {closing && <ConfirmCloseDialog shop={closing} onCancel={() => setClosing(null)} onConfirm={confirmClose} />}
       {deleting && <ConfirmDeleteDialog shop={deleting} onCancel={() => setDeleting(null)} onConfirm={confirmDelete} />}
+      {submitting && (
+        <ShopSubmitConfirmDialog
+          shopName={submitting.shop.name}
+          isResubmit={submitting.shop.status === 'rejected'}
+          rejection={submitting.shop.status === 'rejected' && submitting.shop.ops?.opinion ? { by: submitting.shop.ops.by, at: submitting.shop.ops.at, opinion: submitting.shop.ops.opinion } : undefined}
+          checklist={submitting.fromForm ? submitChecklist(submitting.shop).map((c) => ({ ...c, ok: true })) : submitChecklist(submitting.shop)}
+          onCancel={() => setSubmitting(null)}
+          onConfirm={() => {
+            const target = submitting.shop
+            setSubmitting(null)
+            submitForAudit(target)
+          }}
+        />
+      )}
       {toast && (
         <div role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-foreground px-4 py-2 text-sm text-background shadow-lg">
           {toast}
@@ -1455,7 +1487,7 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
             onEdit={(shop) => go({ type: 'edit', shop })}
             onCreate={() => go({ type: 'create' })}
             onClose={setClosing}
-            onSubmit={submitForAudit}
+            onSubmit={requestSubmit}
             onDeposit={(shop) => go({ type: 'deposit', shop })}
             onDelete={setDeleting}
           />
@@ -1480,7 +1512,7 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
     case 'edit':
       return (
         <>
-          <ShopForm shop={mode.shop} onBack={() => go({ type: 'list' })} onSubmit={() => submitForAudit(mode.shop)} />
+          <ShopForm shop={mode.shop} onBack={() => go({ type: 'list' })} onSubmit={() => requestSubmit(mode.shop, true)} />
           {dialog}
         </>
       )
@@ -1492,7 +1524,7 @@ export function ShopInfo({ onTitleChange }: { onTitleChange?: (title: string) =>
             onBack={() => go({ type: 'list' })}
             onEdit={() => go({ type: 'edit', shop: mode.shop })}
             onClose={() => setClosing(mode.shop)}
-            onSubmit={() => submitForAudit(mode.shop)}
+            onSubmit={() => requestSubmit(mode.shop)}
           />
           {dialog}
         </>

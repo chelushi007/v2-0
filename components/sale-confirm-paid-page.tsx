@@ -165,7 +165,6 @@ export function SaleConfirmPaidPage({
               cols={2}
               rows={[
                 ["付款方", o.buyer],
-                ["履约方式", "货款并行"],
                 ["付款方式", pending?.method ?? o.payMethod],
                 ["到账日期", receivedAt || "—"],
               ]}

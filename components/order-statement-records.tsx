@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef } from "react";
-import { DetailTable, Mono, StateTag, type StateTone } from "@/components/order-detail-shared";
+import { DetailTable, DocLink, Mono, StateTag, type StateTone } from "@/components/order-detail-shared";
 import { InfoGrid } from "@/components/sale-page-shared";
 import { DocDownloadButton } from "@/components/doc-download";
 import { Tag } from "@/components/goods-list";
@@ -111,7 +111,7 @@ export function StatementRecordsTable({
       onDetail={onDetail}
       columns={[
         { key: "title", label: "对账单", render: (r) => <span className="font-medium">{r.title}</span> },
-        { key: "no", label: "对账单号", render: (r) => <Mono className="text-muted-foreground">{r.no}</Mono> },
+        { key: "no", label: "对账单号", render: (r) => <DocLink onClick={() => onDetail(r)}>{r.no}</DocLink> },
         { key: "issuer", label: "发起方", render: (r) => <span className="text-xs">{r.issuer}</span> },
         { key: "confirmer", label: "确认方", render: (r) => <span className="text-xs">{r.confirmer}</span> },
         {
