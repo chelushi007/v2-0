@@ -411,6 +411,7 @@ function StatementDetail({ o, s }: { o: SaleOrder; s: Statement }) {
       state={s.state}
       stateTone={s.state === "已确认" ? "good" : s.state === "有异议" ? "muted" : "warn"}
     >
+      <ShipmentOrderInfo order={o} />
       <DocLinesTable rows={stmtLines} qtyLabel="本期对账数量" priceLabel="单价" showOrdered />
       <InfoGrid
         cols={2}

@@ -272,6 +272,9 @@ const PROGRESS_FILTERS = [
   "货已收齐",
 ];
 
+/** 销售订单约定一次性付清，不存在部分付款 */
+const SALE_PROGRESS_FILTERS = PROGRESS_FILTERS.filter((f) => f !== "部分付款");
+
 function progressMatch(parts: string[], term: string) {
   const [rec, pay, ship] = parts;
   if (!rec) return false;
@@ -411,8 +414,9 @@ function settleActions<T extends RentOrder | SaleOrder>(
       list.push({
         id: "reconcile",
         group: "对账",
-        label: "确认对账",
-        title: "确认对账",
+        label: "确认对账单",
+        title: "确认对账单",
+        tone: "primary",
         fields: [{ key: "note", label: "对账说明" }],
         apply: (x, v) =>
           withEvent(
@@ -654,7 +658,7 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
           "对账",
         ),
       );
-    if (role === "buyer" && latest?.state === "待确认") list.push(page("reconcile", "确认对账", "对账"));
+    if (role === "buyer" && latest?.state === "待确认") list.push(page("reconcile", "确认对账单", "对账", "primary"));
   }
 
   // 委托租赁：商家按底价发起租金结算单 → 服务商确认（或提出异议）
@@ -2900,7 +2904,7 @@ function SaleOrders({
               label="执行进度"
               placeholder="全部"
               value={termDraft}
-              options={PROGRESS_FILTERS}
+              options={SALE_PROGRESS_FILTERS}
               onChange={setTermDraft}
             />
           </FilterRow>

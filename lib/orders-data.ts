@@ -1303,7 +1303,7 @@ export function saleProgressText(o: SaleOrder) {
         : `对账${p.reconcile}`,
   );
   parts.push(
-    p.paidFull ? "款已结清" : p.pendingPayment ? "付款待确认" : p.paid > 0 ? `已付 ${fmtMoney(p.paid)}` : "未付款",
+    p.paidFull ? "款已结清" : p.pendingPayment ? "付款待确认" : "未付款",
   );
   parts.push(
     p.receivedFull
@@ -4867,9 +4867,9 @@ export const saleOrdersData: SaleOrder[] = [
     kind: "sale",
     id: "SO2024102816",
     shop: "华东建设工程有限公司周转材料店",
-    status: "unpaid",
+    status: "toReconcile",
     payTerm: "先款后货",
-    reconcile: "已对账",
+    reconcile: "待对账",
     statementAmount: 371600,
     goods: G.hBeam,
     quantity: 80,
@@ -4884,7 +4884,7 @@ export const saleOrdersData: SaleOrder[] = [
     contractSign: "线上",
     contractState: "已签署",
     createdAt: "2024-10-28 10:10",
-    updatedAt: "2024-10-28 16:40",
+    updatedAt: "2024-10-28 14:20",
     statements: [
       {
         no: "DZ2024102816-01",
@@ -4897,10 +4897,8 @@ export const saleOrdersData: SaleOrder[] = [
         phone: "138****2277",
         settleDue: "2024-10-31",
         note: "货款 ¥368,000 + 运费 ¥3,600，款到后 2 个工作日内发货",
-        state: "已确认",
+        state: "待确认",
         createdAt: "2024-10-28 14:20",
-        repliedAt: "2024-10-28 16:40",
-        reply: "金额无误，财务走付款流程",
       },
     ],
     timeline: [
@@ -4912,13 +4910,7 @@ export const saleOrdersData: SaleOrder[] = [
         by: "商家",
         note: "MM-2024-1028-16 · 建筑材料买卖合同（标准版）",
       },
-      { at: "2024-10-28 14:20", label: "商家发送对账单 ¥ 371,600（第 1 期）", by: "商家" },
-      {
-        at: "2024-10-28 16:40",
-        label: "买方确认对账 ¥ 371,600，订单转待付款",
-        by: "买/租方",
-        note: "金额无误，财务走付款流程",
-      },
+      { at: "2024-10-28 14:20", label: "商家发送对账单 ¥ 371,600（第 1 期），待买方确认", by: "商家" },
     ],
   },
   {
@@ -5870,10 +5862,8 @@ export const saleOrdersData: SaleOrder[] = [
         phone: "138 0011 2233",
         settleDue: "2024-09-17",
         note: "全部商品按合同单价一次性对账",
-        state: "已确认",
+        state: "待确认",
         createdAt: "2024-09-02 10:00",
-        repliedAt: "2024-09-03 09:40",
-        reply: "买方已确认对账",
       },
     ],
     shop: "华东建设工程有限公司周转材料店",
@@ -5890,7 +5880,7 @@ export const saleOrdersData: SaleOrder[] = [
     payMethod: "在线支付",
     invoice: "待开票",
     createdAt: "2024-08-05 08:30",
-    updatedAt: "2024-09-03 09:40",
+    updatedAt: "2024-09-02 10:00",
     statementAmount: 701100,
     timeline: [
       {
@@ -5900,14 +5890,9 @@ export const saleOrdersData: SaleOrder[] = [
       },
       {
         at: "2024-09-02 10:00",
-        label: "商家发送对账单 ¥701,100.00",
+        label: "商家发送对账单 ¥701,100.00，待买方确认",
         by: "商家",
         note: "全部商品按合同单价一次性对账",
-      },
-      {
-        at: "2024-09-03 09:40",
-        label: "买/租方确认对账 ¥701,100.00",
-        by: "买/租方",
       },
     ],
   },

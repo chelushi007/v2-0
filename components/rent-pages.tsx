@@ -1515,7 +1515,7 @@ export function RentStatementConfirmPage({
                   onSubmit(result === "confirm" ? { result, note } : { result, reason: reason.trim() })
                 }
               >
-                {result === "confirm" ? "确认对账" : "提交异议"}
+                {result === "confirm" ? "确认对账单" : "提交异议"}
               </Button>
               <Button variant="outline" onClick={onBack}>
                 稍后处理

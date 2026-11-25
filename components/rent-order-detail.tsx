@@ -366,6 +366,7 @@ function StatementDetail({ o, s }: { o: RentOrder; s: Statement }) {
       state={s.state}
       stateTone={s.state === "已确认" ? "good" : s.state === "有异议" ? "warn" : "muted"}
     >
+      <ShipmentOrderInfo order={o} />
       <DocLinesTable
         rows={stmtLines}
         qtyLabel="本期对账数量"

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ShipmentOrderInfo } from "@/components/shipment-doc";
 import {
   DialogField,
   DialogInput,
@@ -807,7 +808,7 @@ export function SaleStatementConfirmPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <PageBar title="确认对账" order={o} onBack={onBack} />
+      <PageBar title="确认对账单" order={o} onBack={onBack} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           <OrderInfoCard order={o} />
@@ -948,7 +949,7 @@ export function SaleStatementConfirmPage({
                   )
                 }
               >
-                {dispute ? "提交异议" : "确认对账"}
+                {dispute ? "提交异议" : "确认对账单"}
               </Button>
               <Button variant="outline" onClick={onBack}>
                 取消
@@ -977,7 +978,7 @@ export type PaySubmit = {
 };
 
 
-/** 对账单详情弹窗：付款页点击对账单编号查看，核对无误后再付款 */
+/** 对账单详情弹窗：付款页点击对账单编号查看，顶部带订单信息便于核对 */
 function StatementDetailDialog({
   o,
   statement,
@@ -1000,6 +1001,7 @@ function StatementDetailDialog({
       }
     >
       <div className="flex flex-col gap-4">
+        <ShipmentOrderInfo order={o} />
         <InfoGrid
           cols={2}
           rows={[
@@ -1074,7 +1076,7 @@ export function SalePayPage({
   // 销售订单一次性付清：已对账按对账单金额、未对账按订单金额，均一次付清全部应付款
   const payInFull = true;
   const remaining = Math.max(0, Math.round((due - paid) * 100) / 100);
-  /** 按对账单付款时，须先核对对账单内容再付款 */
+  /** 按对账单付款：对账单须已在「确认对账单」步骤中确认，付款页不再重复确认 */
   const byStatement = !skipReconcile && Boolean(statement);
 
   const [amount] = useState(String(remaining));
@@ -1082,7 +1084,6 @@ export function SalePayPage({
   const [voucher, setVoucher] = useState<PaymentVoucher | null>(null);
   const [paidAt, setPaidAt] = useState(TODAY);
   const [note, setNote] = useState("");
-  const [statementChecked, setStatementChecked] = useState(false);
   const [showStatement, setShowStatement] = useState(false);
 
   const amt = Number(amount);
@@ -1092,8 +1093,7 @@ export function SalePayPage({
   const valid =
     amountOk &&
     (!transfer || voucher !== null) &&
-    paidAt.length > 0 &&
-    (!byStatement || statementChecked);
+    paidAt.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -1136,16 +1136,11 @@ export function SalePayPage({
               ]}
             />
             {byStatement && statement && (
-              <div
-                className={cn(
-                  "flex flex-col gap-3 rounded-md border px-4 py-3",
-                  statementChecked ? "border-emerald-200 bg-emerald-50/60" : "border-amber-200 bg-amber-50/60",
-                )}
-              >
+              <div className="flex flex-col gap-3 rounded-md border border-emerald-200 bg-emerald-50/60 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-sm font-medium">
                     <FileText className="size-4 text-muted-foreground" aria-hidden />
-                    付款前请先确认对账单
+                    对账单已确认，按对账单金额一次性付款
                   </span>
                   <button
                     type="button"
@@ -1164,18 +1159,10 @@ export function SalePayPage({
                     ["结算期限", fmtSettleDue(statement.settleDue)],
                   ]}
                 />
-                <label className="flex cursor-pointer items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={statementChecked}
-                    onChange={(e) => setStatementChecked(e.target.checked)}
-                    className="mt-0.5 accent-[#1890ff]"
-                  />
-                  <span>
-                    我已核对对账单 <span className="font-mono">{statement.no}</span> 的商品数量、单价与金额，确认按对账单金额{" "}
-                    <span className="font-medium tabular-nums">{fmtMoney(remaining)}</span> 一次性付款
-                  </span>
-                </label>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  对账单 <span className="font-mono">{statement.no}</span> 已于 {statement.repliedAt ?? "—"} 确认，本次按对账单金额{" "}
+                  <span className="font-medium tabular-nums">{fmtMoney(remaining)}</span> 一次性付清。若对账单有误，请勿付款，先在订单详情「对账单」中提出异议，由卖方重新对账。
+                </p>
               </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
@@ -1320,8 +1307,8 @@ export function SalePayPage({
               </span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {byStatement && !statementChecked
-                ? "请先查看并勾选确认对账单，再进行付款。"
+              {byStatement
+                ? "付款基于已确认的对账单，金额不可修改；销售订单一次性付清全部货款，货到齐且款结清后订单完成。发票在「结算管理 · 发票管理」中申请。"
                 : "销售订单一次性付清全部货款；卖方可在付款前后任意时点发货，货到齐且款结清后订单完成。发票在「结算管理 · 发票管理」中申请。"}
             </p>
             <div className="flex flex-col gap-2">
