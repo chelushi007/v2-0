@@ -1043,7 +1043,7 @@ function ShopForm({
             {shop?.status === 'open' ? '保存并提交变更审核' : shop?.status === 'rejected' ? '修改后重新提交审核' : '保存并提交开店审核'}
           </Button>
           <Button variant="outline" onClick={onBack}>
-            {isEdit ? '仅保存' : '仅保存（未开通）'}
+            {isEdit ? '仅保存' : '仅保存（草稿）'}
           </Button>
           <Button variant="ghost" onClick={onBack}>
             取消
@@ -1056,7 +1056,7 @@ function ShopForm({
               ? '请选择主营类目后提交'
               : shop?.status === 'open'
                 ? '店铺名称、主营类目、地址等关键信息的变更需经平台运营审核，审核期间店铺照常营业，通过后新信息生效'
-                : '提交后由平台运营审核（1 个工作日内），审核通过店铺自动开通；仅保存时状态为「未开通」'}
+                : '提交后由平台运营审核（1 个工作日内），审核通过店铺自动开通；仅保存时状态为「草稿」'}
         </p>
       </div>
     </div>

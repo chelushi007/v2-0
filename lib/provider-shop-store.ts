@@ -7,7 +7,7 @@ export const CURRENT_PROVIDER = '华建周转材料服务有限公司'
 
 /**
  * 服务商店铺状态（与商家店铺、运营端店铺审核对齐）：
- * pending 未开通（草稿）→ reviewing 运营审核中 → open 运营中；
+ * pending 草稿（与商家店铺 draft 对应）→ reviewing 运营审核中 → open 运营中；
  * rejected 运营驳回；frozen 运营冻结；closed 服务商主动关闭。
  */
 export type ProviderShopStatus = 'open' | 'pending' | 'reviewing' | 'rejected' | 'frozen' | 'closed'
@@ -149,6 +149,77 @@ const seed: ProviderShop[] = [
     hasLogo: true,
     createdAt: '2024-01-12 10:00',
     updatedAt: '2024-08-30 17:00',
+  },
+  {
+    id: 'SPS20240915005',
+    name: '华建周转材料服务店（南京仓）',
+    status: 'rejected',
+    isDefault: false,
+    openedAt: null,
+    contact: '李强',
+    phone: '137 2222 3333',
+    services: ['代售'],
+    categories: ['型材类', '电线电缆'],
+    serviceAreas: ['江苏省', '安徽省'],
+    region: { province: '江苏省', city: '南京市', district: '江宁区' },
+    detailAddress: '秣陵街道双龙大道 1500 号',
+    intro: '面向宁镇扬及皖南区域的型材、电缆代售店。',
+    hasLogo: false,
+    createdAt: '2024-09-15 10:20',
+    updatedAt: '2024-09-18 15:40',
+    ops: {
+      type: '入驻开店',
+      auditNo: 'SH20240915006',
+      at: '2024-09-18 15:40',
+      by: '平台运营-王琳',
+      opinion: '营业执照经营范围未包含建材销售，且仓储场地租赁合同缺少出租方盖章页，请补充后重新提交。',
+      files: ['驳回说明-SPS20240915005.pdf'],
+    },
+  },
+  {
+    id: 'SPS20240705006',
+    name: '华建周转材料服务店（合肥仓）',
+    status: 'frozen',
+    isDefault: false,
+    deposit: { required: 20000, paid: 20000, status: 'paid', paidAt: '2024-07-05 10:10', serialNo: 'BZJ202407050003', method: '在线支付' },
+    openedAt: '2024-07-05 15:00',
+    contact: '李强',
+    phone: '137 2222 3333',
+    services: ['代售', '代租'],
+    categories: ['模板类', '支护类'],
+    serviceAreas: ['安徽省'],
+    region: { province: '安徽省', city: '合肥市', district: '肥西县' },
+    detailAddress: '桃花镇繁华大道 2288 号',
+    intro: '安徽区域模板、钢支撑代售代租仓。',
+    hasLogo: true,
+    createdAt: '2024-06-28 09:40',
+    updatedAt: '2024-11-12 09:15',
+    ops: {
+      type: '店铺冻结',
+      auditNo: 'DJ20241112002',
+      at: '2024-11-12 09:15',
+      by: '平台运营-赵磊',
+      opinion: '近 30 天内 3 笔代租订单发货超时且未响应买家投诉，店铺暂予冻结，在架商品已强制下架，请在 7 日内提交整改说明。',
+      files: ['冻结通知-SPS20240705006.pdf'],
+    },
+  },
+  {
+    id: 'SPS20241118007',
+    name: '华建周转材料服务店（宁波仓）',
+    status: 'pending',
+    isDefault: false,
+    openedAt: null,
+    contact: '何总',
+    phone: '130 0000 1111',
+    services: ['代租'],
+    categories: ['脚手架类', '拼装类'],
+    serviceAreas: ['浙江省'],
+    region: { province: '浙江省', city: '宁波市', district: '北仑区' },
+    detailAddress: '大碶街道庐山东路 99 号',
+    intro: '浙东区域脚手架、盘扣代租仓，资料待完善。',
+    hasLogo: false,
+    createdAt: '2024-11-18 14:20',
+    updatedAt: '2024-11-18 14:20',
   },
 ]
 

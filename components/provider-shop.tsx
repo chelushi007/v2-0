@@ -28,7 +28,7 @@ const statusMeta: Record<ProviderShopStatus, { label: string; className: string 
   open: { label: '运营中', className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   reviewing: { label: '审核中', className: 'bg-[#1890ff]/10 text-[#1890ff] ring-[#1890ff]/30' },
   rejected: { label: '已驳回', className: 'bg-red-50 text-red-700 ring-red-200' },
-  pending: { label: '未开通', className: 'bg-amber-50 text-amber-700 ring-amber-200' },
+  pending: { label: '草稿', className: 'bg-muted text-muted-foreground ring-border' },
   frozen: { label: '已冻结', className: 'bg-orange-50 text-orange-700 ring-orange-200' },
   closed: { label: '已关闭', className: 'bg-gray-100 text-gray-600 ring-gray-200' },
 }
@@ -431,7 +431,7 @@ const timeline: Record<ProviderShopStatus, [string, string][]> = {
     ['创建店铺', '保存基础信息'],
   ],
   pending: [
-    ['待开通', '信息已保存，尚未提交开店审核'],
+    ['草稿', '仅保存了基础信息，店铺资料待完善'],
     ['创建店铺', '保存基础信息'],
   ],
   reviewing: [
@@ -806,7 +806,7 @@ function ShopForm({ shop, onBack, onSave, onSubmit }: { shop?: ProviderShop; onB
               {submitLabel}
             </Button>
             <Button variant="outline" disabled={!complete} onClick={() => onSave(build())}>
-              {isEdit ? '仅保存' : '仅保存（未开通）'}
+              {isEdit ? '仅保存' : '仅保存（草稿）'}
             </Button>
             <Button variant="ghost" onClick={onBack}>
               取消
@@ -981,7 +981,7 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
           onBack={() => go({ type: 'list' })}
           onSave={(s) => {
             upsertProviderShop(s)
-            notify(mode.type === 'edit' ? '店铺信息已保存' : '店铺已创建（未开通），可在列表中提交开店审核')
+            notify(mode.type === 'edit' ? '店铺信息已保存' : '店铺已创建（草稿），可在列表中提交开店审核')
             go({ type: 'list' })
           }}
           onSubmit={(s) => requestSubmit(s, true)}
@@ -1028,7 +1028,7 @@ export function ProviderShopPage({ onTitleChange }: { onTitleChange?: (title: st
         }}
         onDelete={(s) => {
           removeProviderShop(s.id)
-          notify('未开通店铺已删除')
+          notify('草稿店铺已删除')
         }}
       />
       {dialogs}

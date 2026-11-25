@@ -68,7 +68,7 @@ const QUICK_ACTIONS: Record<OrderRole, { label: string; target: string; icon: ty
 
 const SHOP_STATUS_TAG: Record<ProviderShop["status"], { label: string; cls: string }> = {
   open: { label: "运营中", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
-  pending: { label: "待审核", cls: "bg-slate-100 text-slate-600 ring-slate-200" },
+  pending: { label: "草稿", cls: "bg-slate-100 text-slate-600 ring-slate-200" },
   reviewing: { label: "审核中", cls: "bg-sky-50 text-sky-700 ring-sky-200" },
   rejected: { label: "已驳回", cls: "bg-red-50 text-red-700 ring-red-200" },
   frozen: { label: "已冻结", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
