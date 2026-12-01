@@ -242,7 +242,7 @@ export function PageCanvas({ path, onNavigate }: Props) {
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
         <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
-        <p className="text-sm text-muted-foreground">{node.description ?? '页面说明待补充'}</p>
+        {node.description !== '' && <p className="text-sm text-muted-foreground">{node.description ?? '页面说明待补充'}</p>}
       </header>
 
       {node.id === 'seller-shop' ? (

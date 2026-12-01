@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowLeft, Copy, Pencil, Plus, Power, Star, Store, Trash2, Truck } from 'lucide-react'
+import { ArrowLeft, Eye, Pencil, Plus, Power, Trash2, Truck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { DialogField, DialogInput, Modal, PRIMARY_BTN, Tag } from '@/components/goods-list'
@@ -10,11 +10,9 @@ import {
   FREIGHT_MODES,
   EMPTY_FREIGHT,
   addFreightTemplate,
-  duplicateFreightTemplate,
   freightRuleOk,
   freightRuleText,
   removeFreightTemplate,
-  setDefaultFreightTemplate,
   updateFreightTemplate,
   useFreightTemplates,
   type FreightMode,
@@ -45,24 +43,14 @@ const emptyDraft = (): Draft => ({ name: '', shop: '', rule: { ...EMPTY_FREIGHT 
 /** 运费模板管理：商家维护运费计费模板，发布商品 / 上架 / 委托时选择模板带出计费方式；入口在商品管理的「管理运费模板」 */
 export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
   const templates = useFreightTemplates()
-  const [keyword, setKeyword] = useState('')
-  const [mode, setMode] = useState<FreightMode | ''>('')
-  const [onlyEnabled, setOnlyEnabled] = useState(false)
   const [editor, setEditor] = useState<{ id?: string; draft: Draft } | null>(null)
+  const [viewing, setViewing] = useState<FreightTemplate | null>(null)
   const [removing, setRemoving] = useState<FreightTemplate | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const notify = (m: string) => {
     setToast(m)
     window.setTimeout(() => setToast(null), 2500)
   }
-
-  const rows = templates.filter(
-    (t) =>
-      (!keyword || t.name.includes(keyword) || t.id.includes(keyword) || (t.shop ?? '').includes(keyword)) &&
-      (!mode || t.rule.mode === mode) &&
-      (!onlyEnabled || t.enabled),
-  )
-  const enabledCount = templates.filter((t) => t.enabled).length
 
   const openCreate = () => setEditor({ draft: emptyDraft() })
   const openEdit = (t: FreightTemplate) =>
@@ -93,129 +81,68 @@ export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="模板总数" value={`${templates.length} 个`} hint={`启用 ${enabledCount} · 停用 ${templates.length - enabledCount}`} />
-        <Stat
-          label="默认模板"
-          value={templates.find((t) => t.isDefault)?.name ?? '未设置'}
-          hint="发布商品 / 上架 / 委托时默认选中"
-        />
-        <Stat label="被引用商品" value={`${templates.reduce((s, t) => s + t.usedBy, 0)} 件`} hint="修改模板后引用商品同步生效" />
-      </div>
-
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="w-64">
-            <DialogInput label="搜索模板" value={keyword} onChange={setKeyword} placeholder="模板名称 / 编号 / 适用店铺" />
-          </div>
-          <select
-            aria-label="计费方式"
-            value={mode}
-            onChange={(e) => setMode(e.target.value as FreightMode | '')}
-            className="h-9 rounded border bg-background px-2 text-sm outline-none focus:border-[#1890ff]"
-          >
-            <option value="">全部计费方式</option>
-            {FREIGHT_MODES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <label className="flex items-center gap-1.5 text-sm">
-            <input type="checkbox" checked={onlyEnabled} onChange={(e) => setOnlyEnabled(e.target.checked)} className="accent-[#1890ff]" />
-            仅看启用
-          </label>
-          <span className="text-xs text-muted-foreground">共 {rows.length} 个模板</span>
-          <Button size="sm" className={cn('ml-auto', PRIMARY_BTN)} onClick={openCreate}>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-muted-foreground">共 {templates.length} 个模板</span>
+          <Button size="sm" className={PRIMARY_BTN} onClick={openCreate}>
             <Plus className="size-4" aria-hidden />
             新建运费模板
           </Button>
         </div>
 
         <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full min-w-[920px] table-fixed text-sm">
+          <table className="w-full min-w-[860px] table-fixed text-sm">
             <colgroup>
-              <col className="w-[22%]" />
-              <col className="w-[27%]" />
-              <col className="w-[14%]" />
-              <col className="w-[8%]" />
-              <col className="w-[9%]" />
+              <col className="w-[6%]" />
+              <col className="w-[24%]" />
+              <col className="w-[12%]" />
               <col className="w-[20%]" />
+              <col className="w-[9%]" />
+              <col className="w-[13%]" />
+              <col className="w-[16%]" />
             </colgroup>
             <thead className="bg-muted/50 text-xs text-muted-foreground">
               <tr className="[&>th]:h-10 [&>th]:px-4 [&>th]:text-left [&>th]:font-medium">
-                <th>模板</th>
-                <th>计费方式与规则</th>
+                <th>序号</th>
+                <th>模板名称</th>
+                <th>计费方式</th>
                 <th>适用店铺</th>
-                <th className="text-right">引用商品</th>
                 <th>状态</th>
+                <th>创建时间</th>
                 <th className="text-right">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.length === 0 && (
+              {templates.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-14 text-center text-sm text-muted-foreground">
+                  <td colSpan={7} className="px-4 py-14 text-center text-sm text-muted-foreground">
                     <Truck className="mx-auto mb-2 size-6 text-muted-foreground/60" aria-hidden />
-                    没有符合条件的运费模板
+                    暂无运费模板
                   </td>
                 </tr>
               )}
-              {rows.map((t) => (
+              {templates.map((t, i) => (
                 <tr
                   key={t.id}
-                  className={cn('align-top transition-colors hover:bg-muted/30 [&>td]:px-4 [&>td]:py-3', !t.enabled && 'bg-muted/10 text-muted-foreground')}
+                  className={cn('transition-colors hover:bg-muted/30 [&>td]:px-4 [&>td]:py-3', !t.enabled && 'bg-muted/10 text-muted-foreground')}
                 >
+                  <td className="tabular-nums text-muted-foreground">{i + 1}</td>
                   <td>
-                    <div className="flex items-start gap-3">
-                      <span
-                        className={cn(
-                          'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md',
-                          t.enabled ? 'bg-[#1890ff]/10 text-[#1890ff]' : 'bg-muted text-muted-foreground',
-                        )}
-                      >
-                        <Truck className="size-4" aria-hidden />
-                      </span>
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <span className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
-                          <span className="truncate" title={t.name}>
-                            {t.name}
-                          </span>
-                          {t.isDefault && (
-                            <Tag className="bg-amber-50 text-amber-700 ring-amber-200">
-                              <Star className="mr-0.5 size-3" aria-hidden />
-                              默认
-                            </Tag>
-                          )}
-                        </span>
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {t.id} · 更新于 {t.updatedAt}
-                        </span>
-                      </div>
-                    </div>
+                    <span className="block truncate font-medium text-foreground" title={t.name}>
+                      {t.name}
+                    </span>
                   </td>
                   <td>
-                    <div className="flex flex-col gap-1.5">
-                      <div>
-                        <Tag className={MODE_TAG[t.rule.mode]}>{t.rule.mode}</Tag>
-                      </div>
-                      <span className="leading-5 text-foreground">{freightRuleText(t.rule)}</span>
-                      {t.remark && <span className="text-xs text-muted-foreground">{t.remark}</span>}
-                    </div>
+                    <Tag className={MODE_TAG[t.rule.mode]}>{t.rule.mode}</Tag>
                   </td>
                   <td>
                     {t.shop ? (
-                      <span className="inline-flex items-start gap-1 leading-5">
-                        <Store className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                        <span>{t.shop}</span>
+                      <span className="block truncate" title={t.shop}>
+                        {t.shop}
                       </span>
                     ) : (
                       <Tag className="bg-muted text-muted-foreground ring-border">全部店铺通用</Tag>
                     )}
-                  </td>
-                  <td className="text-right tabular-nums">
-                    <span className={cn('font-medium', t.usedBy > 0 ? 'text-foreground' : 'text-muted-foreground')}>{t.usedBy}</span>
-                    <span className="ml-0.5 text-xs text-muted-foreground">件</span>
                   </td>
                   <td>
                     <span className="inline-flex items-center gap-1.5 text-xs">
@@ -223,36 +150,20 @@ export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
                       {t.enabled ? '启用中' : '已停用'}
                     </span>
                   </td>
+                  <td className="tabular-nums text-muted-foreground">{t.createdAt}</td>
                   <td>
                     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs">
+                      <Action icon={Eye} onClick={() => setViewing(t)}>
+                        查看
+                      </Action>
                       <Action icon={Pencil} onClick={() => openEdit(t)}>
                         编辑
                       </Action>
                       <Action
-                        icon={Copy}
-                        onClick={() => {
-                          duplicateFreightTemplate(t.id)
-                          notify(`已复制「${t.name}」为新模板`)
-                        }}
-                      >
-                        复制
-                      </Action>
-                      {t.enabled && !t.isDefault && (
-                        <Action
-                          icon={Star}
-                          onClick={() => {
-                            setDefaultFreightTemplate(t.id)
-                            notify(`已将「${t.name}」设为默认运费模板`)
-                          }}
-                        >
-                          设为默认
-                        </Action>
-                      )}
-                      <Action
                         icon={Power}
                         onClick={() => {
                           if (t.isDefault && t.enabled) {
-                            notify('默认模板不能停用，请先将其他模板设为默认')
+                            notify('默认模板不能停用')
                             return
                           }
                           updateFreightTemplate(t.id, { enabled: !t.enabled })
@@ -271,10 +182,18 @@ export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground">
-          模板在「发布商品」「上架」「委托服务商运营」的运费设置中选择后带出计费方式与金额；买家自提的商品不使用运费模板。被商品引用的模板不可删除，可停用。
-        </p>
       </div>
+
+      {viewing && (
+        <TemplateDetail
+          template={viewing}
+          onClose={() => setViewing(null)}
+          onEdit={() => {
+            openEdit(viewing)
+            setViewing(null)
+          }}
+        />
+      )}
 
       {editor && (
         <TemplateEditor
@@ -327,15 +246,105 @@ export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
   )
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
+const fmtMoney = (v: string) => (v === '' ? '—' : `¥ ${Number(v).toLocaleString('zh-CN')}`)
+
+/** 按计费方式拆出的参数项，仅展示该方式会用到的字段 */
+function ruleParams(f: FreightRule): [string, string][] {
+  const freeOver: [string, string] = ['满额包邮', f.freeOver ? fmtMoney(f.freeOver) : '不设置']
+  switch (f.mode) {
+    case '固定运费':
+      return [['每单运费', fmtMoney(f.base)], freeOver]
+    case '按数量计费':
+      return [
+        ['首件数量', `${f.firstQty || 0} 件`],
+        ['首件运费', fmtMoney(f.base)],
+        ['续件数量', `${f.addQty || 0} 件`],
+        ['续件运费', fmtMoney(f.addFee)],
+        freeOver,
+      ]
+    case '按距离计费':
+      return [['起步费', fmtMoney(f.base)], ['每公里运费', `${fmtMoney(f.perKm)} / km`], freeOver]
+    default:
+      return []
+  }
+}
+
+function TemplateDetail({ template: t, onClose, onEdit }: { template: FreightTemplate; onClose: () => void; onEdit: () => void }) {
+  const params = ruleParams(t.rule)
+  const basic: [string, React.ReactNode][] = [
+    ['模板编号', <span key="id" className="font-mono">{t.id}</span>],
+    ['模板名称', t.name],
+    ['计费方式', <Tag key="mode" className={MODE_TAG[t.rule.mode]}>{t.rule.mode}</Tag>],
+    [
+      '状态',
+      <span key="status" className="inline-flex items-center gap-1.5">
+        <span className={cn('size-1.5 rounded-full', t.enabled ? 'bg-emerald-500' : 'bg-muted-foreground/40')} aria-hidden />
+        {t.enabled ? '启用中' : '已停用'}
+        {t.isDefault && <Tag className="bg-amber-50 text-amber-700 ring-amber-200">默认模板</Tag>}
+      </span>,
+    ],
+    ['适用店铺', t.shop ?? '全部店铺通用'],
+    ['引用商品', `${t.usedBy} 件`],
+    ['创建时间', t.createdAt],
+    ['更新时间', t.updatedAt],
+  ]
+
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-border bg-card px-4 py-3">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="truncate text-base font-semibold" title={value}>
-        {value}
-      </span>
-      <span className="text-xs text-muted-foreground">{hint}</span>
-    </div>
+    <Modal
+      title="运费模板详情"
+      titleId="freight-detail-title"
+      width="max-w-[640px]"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>
+            关闭
+          </Button>
+          <Button size="sm" className={PRIMARY_BTN} onClick={onEdit}>
+            <Pencil className="size-3.5" aria-hidden />
+            编辑
+          </Button>
+        </>
+      }
+    >
+      <DetailSection title="基本信息">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          {basic.map(([k, v]) => (
+            <div key={k} className="flex flex-col gap-0.5">
+              <dt className="text-xs text-muted-foreground">{k}</dt>
+              <dd className="text-foreground">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </DetailSection>
+
+      <DetailSection title="计费规则">
+        <p className="rounded-md bg-muted/40 px-3 py-2 text-sm text-foreground">{freightRuleText(t.rule)}</p>
+        {params.length > 0 && (
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+            {params.map(([k, v]) => (
+              <div key={k} className="flex flex-col gap-0.5">
+                <dt className="text-xs text-muted-foreground">{k}</dt>
+                <dd className="tabular-nums text-foreground">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </DetailSection>
+
+      <DetailSection title="备注">
+        <p className="text-sm text-foreground">{t.remark || <span className="text-muted-foreground">—</span>}</p>
+      </DetailSection>
+    </Modal>
+  )
+}
+
+function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium text-foreground">{title}</h3>
+      {children}
+    </section>
   )
 }
 
