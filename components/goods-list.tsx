@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  Ban,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -3172,14 +3173,12 @@ function FilterPanel({
   onSearch,
   onReset,
   onCreate,
-  onManageFreight,
 }: {
   draft: Filters;
   onDraftChange: (f: Filters) => void;
   onSearch: () => void;
   onReset: () => void;
   onCreate: () => void;
-  onManageFreight?: () => void;
 }) {
   const statusLabel =
     statusOptions.find((o) => o.value === draft.status)?.label ?? "";
@@ -3267,11 +3266,7 @@ function FilterPanel({
         <Button variant="outline" onClick={onReset}>
           重置
         </Button>
-        <Button variant="outline" className="ml-auto" onClick={onManageFreight}>
-          <Truck data-icon="inline-start" />
-          管理运费模板
-        </Button>
-        <Button variant="outline" onClick={onCreate}>
+        <Button variant="outline" className="ml-auto" onClick={onCreate}>
           <Plus data-icon="inline-start" />
           发布商品
         </Button>
@@ -4138,6 +4133,7 @@ export function GoodsList({
   onTitleChange,
   onGoShop,
   onManageFreight,
+  onManageBan,
 }: {
   onCreate: () => void;
   /** 草稿「继续编辑」：在当前页打开发布表单并预填草稿内容 */
@@ -4146,8 +4142,10 @@ export function GoodsList({
   onTitleChange?: (title: string | null) => void;
   /** 上架被保证金拦截时跳转店铺管理缴纳 */
   onGoShop?: () => void;
-  /** 上架 / 委托运费设置中跳转「运费模板」管理页 */
+  /** 列表状态行与上架 / 委托运费设置中跳转「运费模板」管理页 */
   onManageFreight?: () => void;
+  /** 列表状态行跳转「禁售模板」管理页 */
+  onManageBan?: () => void;
 }) {
   const [goods, setGoods] = useState<Goods[]>(goodsData);
   /** 待运营商品上架 / 委托前校验：所属店铺未缴纳开店保证金时弹窗提醒，不进入上架 / 委托页 */
@@ -4407,7 +4405,6 @@ export function GoodsList({
               setApplied(emptyFilters);
             }}
             onCreate={onCreate}
-            onManageFreight={onManageFreight}
           />
 
           <div className="overflow-hidden rounded-md border border-border bg-card">
@@ -4455,9 +4452,16 @@ export function GoodsList({
                   </button>
                 );
               })}
-              <span className="ml-auto pr-2 text-muted-foreground">
-                {isFiltered ? `筛选结果 ${visible.length} 条 · ` : ""}
-                同一商品的多个规格归为一行，上架 / 委托记录在商品详情中查看
+              <span className="ml-auto flex items-center gap-3 pr-2 text-muted-foreground">
+                {isFiltered && <span>筛选结果 {visible.length} 条</span>}
+                <button type="button" onClick={onManageFreight} className="inline-flex items-center gap-1 text-[#1890ff] hover:underline">
+                  <Truck className="size-3.5" aria-hidden />
+                  运费模板
+                </button>
+                <button type="button" onClick={onManageBan} className="inline-flex items-center gap-1 text-[#1890ff] hover:underline">
+                  <Ban className="size-3.5" aria-hidden />
+                  禁售模板
+                </button>
               </span>
             </div>
 

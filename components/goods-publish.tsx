@@ -33,6 +33,16 @@ import {
   type FreightMode,
   type FreightRule,
 } from '@/lib/freight-templates'
+import {
+  addBanTemplate,
+  banAreaKey,
+  banAreaLabel,
+  removeBanTemplate,
+  updateBanTemplate,
+  useBanTemplates,
+  type BanArea,
+  type BanTemplate,
+} from '@/lib/ban-templates'
 
 /* ---------- 基础数据 ---------- */
 
@@ -41,36 +51,8 @@ const GOODS_IMAGES_MAX = 9
 const EMPTY_REGION: Region = { province: '', city: '', district: '' }
 
 
-/** 禁售地区：精确到省或市，city 为空表示整省禁售 */
-export type BanArea = { province: string; city?: string }
-
-function banAreaKey(a: BanArea) {
-  return a.city ? `${a.province}/${a.city}` : a.province
-}
-export function banAreaLabel(a: BanArea) {
-  return a.city ? `${a.province} · ${a.city}` : `${a.province}（全省）`
-}
-
-type BanTemplate = { id: string; name: string; desc: string; areas: BanArea[]; updatedAt: string }
-
-/** 区域禁售模板：引用后带入禁售地区，可继续自定义增减 */
-const INITIAL_BAN_TEMPLATES: BanTemplate[] = [
-  { id: 'T1', name: '仅限华东', desc: '北京、广东全省禁售', areas: [{ province: '北京市' }, { province: '广东省' }], updatedAt: '2024-09-12' },
-  {
-    id: 'T2',
-    name: '仅限本市',
-    desc: '除上海外其余省份全部禁售',
-    areas: [{ province: '北京市' }, { province: '浙江省' }, { province: '江苏省' }, { province: '广东省' }],
-    updatedAt: '2024-08-03',
-  },
-  {
-    id: 'T3',
-    name: '华南限售',
-    desc: '广州、深圳禁售',
-    areas: [{ province: '广东省', city: '广州市' }, { province: '广东省', city: '深圳市' }],
-    updatedAt: '2024-07-21',
-  },
-]
+/** 禁售地区与禁售模板统一在 lib/ban-templates 维护（「禁售模板」页面管理） */
+export { banAreaLabel, type BanArea } from '@/lib/ban-templates'
 
 /** 运费模板默认规则：模板本身在「运费模板」页面维护（lib/freight-templates） */
 const DEFAULT_FREIGHT_RULE: FreightRule = enabledFreightTemplates()[0]?.rule ?? EMPTY_FREIGHT
@@ -337,13 +319,11 @@ function PublishFlow() {
 function BanTemplateManager({
   templates,
   currentAreas,
-  onChange,
   onApply,
   onClose,
 }: {
   templates: BanTemplate[]
   currentAreas: BanArea[]
-  onChange: (list: BanTemplate[]) => void
   onApply: (id: string) => void
   onClose: () => void
 }) {
@@ -384,17 +364,13 @@ function BanTemplateManager({
 
   const save = () => {
     if (!draftOk) return
-    const today = new Date().toISOString().slice(0, 10)
-    const record = { name: draft.name.trim(), desc: draft.desc.trim(), areas: draft.areas, updatedAt: today }
-    if (editingId) {
-      onChange(templates.map((t) => (t.id === editingId ? { ...t, ...record } : t)))
-    } else {
-      onChange([...templates, { id: `T${Date.now()}`, ...record }])
-    }
+    const record = { name: draft.name.trim(), desc: draft.desc.trim(), areas: draft.areas }
+    if (editingId) updateBanTemplate(editingId, record)
+    else addBanTemplate(record)
     cancelEdit()
   }
   const remove = (id: string) => {
-    onChange(templates.filter((t) => t.id !== id))
+    removeBanTemplate(id)
     if (editingId === id) cancelEdit()
   }
 
@@ -842,7 +818,7 @@ export function ListingRulesSections({
 
   const [banSource, setBanSource] = useState<string | null>(null)
   const [banPick, setBanPick] = useState<{ province: string; city: string }>({ province: '', city: '' })
-  const [banTemplates, setBanTemplates] = useState<BanTemplate[]>(INITIAL_BAN_TEMPLATES)
+  const banTemplates = useBanTemplates()
   const [banTemplateId, setBanTemplateId] = useState('')
   const [banManagerOpen, setBanManagerOpen] = useState(false)
   const freightTemplates = enabledFreightTemplates(useFreightTemplates())
@@ -886,10 +862,6 @@ export function ListingRulesSections({
         <BanTemplateManager
           templates={banTemplates}
           currentAreas={banAreas}
-          onChange={(list) => {
-            setBanTemplates(list)
-            if (!list.some((t) => t.id === banTemplateId)) setBanTemplateId('')
-          }}
           onApply={(id) => {
             applyBanTemplate(id)
             setBanEnabled(true)

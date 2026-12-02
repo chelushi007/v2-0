@@ -75,6 +75,12 @@ export const menuTree: MenuNode[] = [
         hidden: true,
         description: '',
       },
+      {
+        id: 'seller-ban',
+        label: '禁售模板',
+        hidden: true,
+        description: '',
+      },
       ...workbenchCommon('seller', '商家'),
     ],
   },

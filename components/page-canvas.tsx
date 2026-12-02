@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ShopInfo } from '@/components/shop-info'
 import { GoodsList } from '@/components/goods-list'
 import { FreightTemplatePage } from '@/components/freight-template-page'
+import { BanTemplatePage } from '@/components/ban-template-page'
 import { GoodsPublish, type GoodsPublishDraft } from '@/components/goods-publish'
 import { ProviderGoods } from '@/components/provider-goods'
 import { ProviderShopPage } from '@/components/provider-shop'
@@ -175,10 +176,12 @@ function GoodsManage({
   onTitleChange,
   onGoShop,
   onManageFreight,
+  onManageBan,
 }: {
   onTitleChange: (title: string | null) => void
   onGoShop: () => void
   onManageFreight: () => void
+  onManageBan: () => void
 }) {
   const [view, setView] = useState<'list' | 'publish'>('list')
   const [draft, setDraft] = useState<GoodsPublishDraft | null>(null)
@@ -204,6 +207,7 @@ function GoodsManage({
       onTitleChange={onTitleChange}
       onGoShop={onGoShop}
       onManageFreight={onManageFreight}
+      onManageBan={onManageBan}
     />
   )
 }
@@ -253,9 +257,12 @@ export function PageCanvas({ path, onNavigate }: Props) {
           onTitleChange={setSubTitle}
           onGoShop={() => onNavigate('seller-shop')}
           onManageFreight={() => onNavigate('seller-freight')}
+          onManageBan={() => onNavigate('seller-ban')}
         />
       ) : node.id === 'seller-freight' ? (
         <FreightTemplatePage key={node.id} onBack={() => onNavigate('seller-goods')} />
+      ) : node.id === 'seller-ban' ? (
+        <BanTemplatePage key={node.id} onBack={() => onNavigate('seller-goods')} />
       ) : node.id === 'provider-shop' ? (
         <ProviderShopPage key={node.id} onTitleChange={setSubTitle} />
       ) : node.id === 'provider-goods' ? (

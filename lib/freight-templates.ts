@@ -149,7 +149,7 @@ function stamp() {
 }
 
 let seq = 6
-export function addFreightTemplate(input: Pick<FreightTemplate, 'name' | 'shop' | 'rule' | 'remark'>) {
+export function addFreightTemplate(input: Pick<FreightTemplate, 'name' | 'rule' | 'remark'> & { shop?: string }) {
   seq += 1
   const now = stamp()
   const t: FreightTemplate = { id: `FT${String(seq).padStart(3, '0')}`, enabled: true, usedBy: 0, createdAt: now, updatedAt: now, ...input }

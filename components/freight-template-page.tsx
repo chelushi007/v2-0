@@ -20,14 +20,6 @@ import {
   type FreightTemplate,
 } from '@/lib/freight-templates'
 
-const SHOP_OPTIONS = [
-  '沪上循环物资租售旗舰店',
-  '华东建设工程有限公司周转材料店',
-  '苏州分公司模板租赁店',
-  '围挡与临建物资租售店（青浦）',
-  '脚手架与支护租赁中心（松江）',
-]
-
 const MODE_TAG: Record<FreightMode, string> = {
   包邮: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
   固定运费: 'bg-[#1890ff]/10 text-[#1890ff] ring-[#1890ff]/30',
@@ -36,9 +28,9 @@ const MODE_TAG: Record<FreightMode, string> = {
   到付: 'bg-muted text-muted-foreground ring-border',
 }
 
-type Draft = { name: string; shop: string; rule: FreightRule; remark: string }
+type Draft = { name: string; rule: FreightRule; remark: string }
 
-const emptyDraft = (): Draft => ({ name: '', shop: '', rule: { ...EMPTY_FREIGHT }, remark: '' })
+const emptyDraft = (): Draft => ({ name: '', rule: { ...EMPTY_FREIGHT }, remark: '' })
 
 /** 运费模板管理：商家维护运费计费模板，发布商品 / 上架 / 委托时选择模板带出计费方式；入口在商品管理的「管理运费模板」 */
 export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
@@ -54,12 +46,12 @@ export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
 
   const openCreate = () => setEditor({ draft: emptyDraft() })
   const openEdit = (t: FreightTemplate) =>
-    setEditor({ id: t.id, draft: { name: t.name, shop: t.shop ?? '', rule: { ...t.rule }, remark: t.remark ?? '' } })
+    setEditor({ id: t.id, draft: { name: t.name, rule: { ...t.rule }, remark: t.remark ?? '' } })
 
   const save = () => {
     if (!editor) return
     const { id, draft } = editor
-    const input = { name: draft.name.trim(), shop: draft.shop || undefined, rule: draft.rule, remark: draft.remark.trim() || undefined }
+    const input = { name: draft.name.trim(), rule: draft.rule, remark: draft.remark.trim() || undefined }
     if (id) {
       updateFreightTemplate(id, input)
       notify(`已保存运费模板「${input.name}」，引用该模板的商品按新规则生效`)
@@ -94,19 +86,17 @@ export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
           <table className="w-full min-w-[860px] table-fixed text-sm">
             <colgroup>
               <col className="w-[6%]" />
-              <col className="w-[24%]" />
+              <col className="w-[32%]" />
+              <col className="w-[14%]" />
               <col className="w-[12%]" />
-              <col className="w-[20%]" />
-              <col className="w-[9%]" />
-              <col className="w-[13%]" />
               <col className="w-[16%]" />
+              <col className="w-[20%]" />
             </colgroup>
             <thead className="bg-muted/50 text-xs text-muted-foreground">
               <tr className="[&>th]:h-10 [&>th]:px-4 [&>th]:text-left [&>th]:font-medium">
                 <th>序号</th>
                 <th>模板名称</th>
                 <th>计费方式</th>
-                <th>适用店铺</th>
                 <th>状态</th>
                 <th>创建时间</th>
                 <th className="text-right">操作</th>
@@ -115,7 +105,7 @@ export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
             <tbody className="divide-y divide-border">
               {templates.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-14 text-center text-sm text-muted-foreground">
+                  <td colSpan={6} className="px-4 py-14 text-center text-sm text-muted-foreground">
                     <Truck className="mx-auto mb-2 size-6 text-muted-foreground/60" aria-hidden />
                     暂无运费模板
                   </td>
@@ -134,15 +124,6 @@ export function FreightTemplatePage({ onBack }: { onBack?: () => void }) {
                   </td>
                   <td>
                     <Tag className={MODE_TAG[t.rule.mode]}>{t.rule.mode}</Tag>
-                  </td>
-                  <td>
-                    {t.shop ? (
-                      <span className="block truncate" title={t.shop}>
-                        {t.shop}
-                      </span>
-                    ) : (
-                      <Tag className="bg-muted text-muted-foreground ring-border">全部店铺通用</Tag>
-                    )}
                   </td>
                   <td>
                     <span className="inline-flex items-center gap-1.5 text-xs">
@@ -283,7 +264,6 @@ function TemplateDetail({ template: t, onClose, onEdit }: { template: FreightTem
         {t.isDefault && <Tag className="bg-amber-50 text-amber-700 ring-amber-200">默认模板</Tag>}
       </span>,
     ],
-    ['适用店铺', t.shop ?? '全部店铺通用'],
     ['引用商品', `${t.usedBy} 件`],
     ['创建时间', t.createdAt],
     ['更新时间', t.updatedAt],
@@ -410,26 +390,9 @@ function TemplateEditor({
         </>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <DialogField label="模板名称" required hint={nameTaken ? '已存在同名模板' : undefined}>
-          <DialogInput label="模板名称" value={draft.name} onChange={(v) => onChange({ ...draft, name: v })} placeholder="如 周转材料-固定运费" invalid={draft.name !== '' && nameTaken} />
-        </DialogField>
-        <DialogField label="适用店铺" hint="不选择则全部店铺通用">
-          <select
-            aria-label="适用店铺"
-            value={draft.shop}
-            onChange={(e) => onChange({ ...draft, shop: e.target.value })}
-            className="h-9 w-full rounded border bg-background px-2 text-sm outline-none focus:border-[#1890ff]"
-          >
-            <option value="">全部店铺通用</option>
-            {SHOP_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </DialogField>
-      </div>
+      <DialogField label="模板名称" required hint={nameTaken ? '已存在同名模板' : undefined}>
+        <DialogInput label="模板名称" value={draft.name} onChange={(v) => onChange({ ...draft, name: v })} placeholder="如 周转材料-固定运费" invalid={draft.name !== '' && nameTaken} />
+      </DialogField>
 
       <DialogField label="计费方式" required>
         <div role="radiogroup" aria-label="计费方式" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
