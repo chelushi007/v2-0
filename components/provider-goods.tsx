@@ -1349,7 +1349,7 @@ function ListDialog({
   };
 
   const unitSuffix = priceSuffix(head);
-  const cols = `24px minmax(130px,1fr) 72px 90px${type === "rent" ? " 96px" : ""} 110px 110px minmax(140px,1fr) 110px${type === "sale" ? " 100px" : ""}`;
+  const cols = `24px minmax(130px,1fr) 72px 80px 90px${type === "rent" ? " 96px 84px" : ""} 110px 110px minmax(140px,1fr) 110px${type === "sale" ? " 100px" : ""}`;
 
   return (
     <Modal
@@ -1513,8 +1513,10 @@ function ListDialog({
             />
             <span>规格型号</span>
             <span>库存</span>
+            <span>可上架</span>
             <span>委托价</span>
             {type === "rent" && <span>单件原值</span>}
+            {type === "rent" && <span>押金比例</span>}
             <span>市场单价</span>
             <span>{byFee ? "服务费率" : markupMode === "percent" ? "加价比例" : "加价金额"}</span>
             <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
@@ -1540,27 +1542,27 @@ function ListDialog({
               <span className="truncate font-medium" title={g.spec}>
                 {g.spec}
               </span>
-              <span className="flex flex-col text-xs leading-4 tabular-nums">
-                <span>
-                  {g.quantity.toLocaleString()} {g.unit}
-                </span>
-                <span
-                  className={cn("text-[11px]", available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground")}
-                  title={available <= 0 ? "数量已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
-                >
-                  可上架 {available.toLocaleString()}
-                </span>
+              <span className="text-xs tabular-nums">
+                {g.quantity.toLocaleString()} {g.unit}
+              </span>
+              <span
+                className={cn("text-xs tabular-nums", available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground")}
+                title={available <= 0 ? "数量已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
+              >
+                {available.toLocaleString()} {g.unit}
               </span>
               <span className="flex flex-col text-xs leading-4 tabular-nums">
                 <span>¥ {fmtPrice(g.basePrice)}</span>
                 <span className="text-[11px] text-muted-foreground">{unitSuffix}</span>
               </span>
               {type === "rent" && (
-                <span className="flex flex-col text-xs leading-4 tabular-nums">
-                  <span>{g.originalValue !== undefined ? `¥ ${fmtPrice(g.originalValue)}` : "—"}</span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {g.depositRatio !== undefined ? `押金比例 ${g.depositRatio}%` : `/ ${g.unit}`}
-                  </span>
+                <span className="text-xs tabular-nums">
+                  {g.originalValue !== undefined ? `¥ ${fmtPrice(g.originalValue)}` : "—"}
+                </span>
+              )}
+              {type === "rent" && (
+                <span className="text-xs tabular-nums">
+                  {g.depositRatio !== undefined ? `${g.depositRatio}%` : "—"}
                 </span>
               )}
               <DialogInput
@@ -2077,7 +2079,7 @@ const ACTION_WIDTH = "160px";
 const specSummaryColumns =
   "108px minmax(150px,1.2fr) 64px 130px 100px 100px 100px 110px";
 const listingColumns = (rent: boolean) =>
-  `minmax(130px,1fr) minmax(150px,1.1fr)${rent ? " 110px" : ""} minmax(160px,1fr) 110px 96px 120px`;
+  `minmax(130px,1fr) minmax(150px,1.1fr)${rent ? " 110px 84px" : ""} minmax(160px,1fr) 110px 96px 120px`;
 
 const approvalMeta: Record<ApprovalStatus, { label: string; className: string }> = {
   pending: {
@@ -2175,6 +2177,7 @@ function GroupListingTable({
               <span>规格型号</span>
               <span>{rent ? "对外租金" : "对外售价"}</span>
               {rent && <span>单件原值</span>}
+              {rent && <span>押金比例</span>}
               <span>{rent ? "押金" : "起订量"}</span>
               <span>{rent ? "已租 / 上架" : "已售 / 上架"}</span>
               <span>状态</span>
@@ -2210,11 +2213,13 @@ function GroupListingTable({
                     </span>
                   </span>
                   {rent && (
-                    <span className="flex flex-col text-xs leading-4 tabular-nums">
-                      <span>{g.originalValue !== undefined ? `¥ ${fmtPrice(g.originalValue)}` : "—"}</span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {g.depositRatio !== undefined ? `押金比例 ${g.depositRatio}%` : `/ ${g.unit}`}
-                      </span>
+                    <span className="text-xs tabular-nums">
+                      {g.originalValue !== undefined ? `¥ ${fmtPrice(g.originalValue)}` : "—"}
+                    </span>
+                  )}
+                  {rent && (
+                    <span className="text-xs tabular-nums">
+                      {g.depositRatio !== undefined ? `${g.depositRatio}%` : "—"}
                     </span>
                   )}
                   <span className="text-xs tabular-nums">
