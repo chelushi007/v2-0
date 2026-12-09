@@ -1273,12 +1273,6 @@ function RentOrders({
       render: (o) => <MoneyCell main={fmtMoney(providerGain(o))} tone="good" />,
     },
     {
-      key: "settle",
-      label: "执行进度",
-      width: "200px",
-      render: (o) => <SettleCell o={o} termOnly />,
-    },
-    {
       key: "status",
       label: "状态",
       width: "100px",
@@ -2480,12 +2474,6 @@ function SaleOrders({
         ) : (
           <MoneyCell main={fmtMoney(saleAmount(o))} />
         ),
-    },
-    {
-      key: "settle",
-      label: "执行进度",
-      width: "200px",
-      render: (o) => <SettleCell o={o} termOnly />,
     },
     {
       key: "status",
