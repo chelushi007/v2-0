@@ -1157,7 +1157,7 @@ const RETURN_REASONS = [
   "其他",
 ];
 
-/** 退回：拒绝委托并说明原因 */
+/** 待受理阶段为「拒绝受理」，受理后（含下架后）为「退回委托」 */
 function ReturnDialog({
   goods,
   onClose,
@@ -1169,9 +1169,11 @@ function ReturnDialog({
 }) {
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
+  const reject = goods.status === "pending";
+  const reasonLabel = reject ? "拒绝原因" : "退回原因";
   return (
     <Modal
-      title="退回委托"
+      title={reject ? "拒绝受理" : "退回委托"}
       titleId="return-dialog-title"
       width="max-w-[460px]"
       onClose={onClose}
@@ -1186,7 +1188,7 @@ function ReturnDialog({
             disabled={!reason}
             onClick={() => onConfirm(note ? `${reason}：${note}` : reason)}
           >
-            确认退回
+            {reject ? "确认拒绝" : "确认退回"}
           </Button>
         </>
       }
@@ -1196,13 +1198,22 @@ function ReturnDialog({
           <AlertTriangle className="size-4" aria-hidden />
         </span>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          退回后「{goods.name}」的委托关系终止，委托方 {goods.seller}{" "}
-          将收到退回原因。已上架记录将同步下架。
+          {reject ? (
+            <>
+              拒绝受理后「{goods.name}」的委托不会生效，委托方 {goods.seller}{" "}
+              将收到拒绝原因，可调整后重新发起委托。
+            </>
+          ) : (
+            <>
+              退回后「{goods.name}」的委托关系终止，委托方 {goods.seller}{" "}
+              将收到退回原因。已上架记录将同步下架。
+            </>
+          )}
         </p>
       </div>
-      <DialogField label="退回原因" required>
+      <DialogField label={reasonLabel} required>
         <Select
-          label="退回原因"
+          label={reasonLabel}
           placeholder="请选择原因"
           value={reason}
           options={RETURN_REASONS}
@@ -1342,14 +1353,20 @@ function ListDialog({
         const listing: ProviderListing =
           type === "sale"
             ? { ...common, minOrder: d.minOrder ? Number(d.minOrder) : undefined }
-            : { ...common, period: "天", deposit: g.deposit, minDays: Number(minDays) };
+            : {
+                ...common,
+                period: "天",
+                deposit: g.deposit,
+                minDays: Number(minDays),
+                minOrder: d.minOrder ? Number(d.minOrder) : undefined,
+              };
         return { id: g.id, listing };
       }),
     );
   };
 
   const unitSuffix = priceSuffix(head);
-  const cols = `24px minmax(130px,1fr) 72px 90px${type === "rent" ? " 96px" : ""} 110px 110px minmax(140px,1fr) 110px${type === "sale" ? " 100px" : ""}`;
+  const cols = `24px minmax(130px,1fr) 72px 90px${type === "rent" ? " 96px" : ""} 110px 110px minmax(140px,1fr) 110px 100px`;
 
   return (
     <Modal
@@ -1519,7 +1536,7 @@ function ListDialog({
             <span>{byFee ? "服务费率" : markupMode === "percent" ? "加价比例" : "加价金额"}</span>
             <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
             <span>上架数量</span>
-            {type === "sale" && <span>起订量</span>}
+            <span>起订量</span>
           </div>
           {lineState.map(({ g, d, available, qtyOk, markupOk, exceeds, price, profit }) => (
             <div
@@ -1628,17 +1645,15 @@ function ListDialog({
                 invalid={!qtyOk}
                 disabled={!d.on}
               />
-              {type === "sale" && (
-                <DialogInput
-                  label={`${g.spec} 起订量`}
-                  type="number"
-                  value={d.minOrder}
-                  onChange={(v) => setLine(g.id, { minOrder: v })}
-                  placeholder="不限"
-                  suffix={g.unit}
-                  disabled={!d.on}
-                />
-              )}
+              <DialogInput
+                label={`${g.spec} 起订量`}
+                type="number"
+                value={d.minOrder}
+                onChange={(v) => setLine(g.id, { minOrder: v })}
+                placeholder="不限"
+                suffix={g.unit}
+                disabled={!d.on}
+              />
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-3 py-2 text-xs">
@@ -1769,9 +1784,8 @@ function EditDialog({
     markupMode !== listing.markupMode ||
     markup !== listing.markupValue ||
     qty !== listing.quantity ||
-    (type === "sale"
-      ? nextMinOrder !== listing.minOrder
-      : nextMinDays !== listing.minDays);
+    nextMinOrder !== listing.minOrder ||
+    (type === "rent" && nextMinDays !== listing.minDays);
   const ok =
     markupOk && qtyOk && (type === "sale" || nextMinDays > 0) && changed;
 
@@ -1796,7 +1810,7 @@ function EditDialog({
                 markupValue: markup,
                 price,
                 quantity: qty,
-                minOrder: type === "sale" ? nextMinOrder : listing.minOrder,
+                minOrder: nextMinOrder,
                 minDays: type === "rent" ? nextMinDays : listing.minDays,
               })
             }
@@ -1910,18 +1924,17 @@ function EditDialog({
             </span>
           </div>
         </DialogField>
-        {type === "sale" ? (
-          <DialogField label="起订量">
-            <DialogInput
-              label="起订量"
-              type="number"
-              value={minOrder}
-              onChange={setMinOrder}
-              placeholder="不限"
-              suffix={goods.unit}
-            />
-          </DialogField>
-        ) : (
+        <DialogField label="起订量">
+          <DialogInput
+            label="起订量"
+            type="number"
+            value={minOrder}
+            onChange={setMinOrder}
+            placeholder="不限"
+            suffix={goods.unit}
+          />
+        </DialogField>
+        {type === "rent" && (
           <DialogField label="最短租期" required>
             <DialogInput
               label="最短租期"
@@ -2034,7 +2047,9 @@ function Actions({
       <>
         {detailLink}
         <ActionLink onClick={() => onAction("accept")}>受理</ActionLink>
-        {returnLink}
+        <ActionLink tone="danger" onClick={() => onAction("return")}>
+          拒绝受理
+        </ActionLink>
       </>
     ),
     accepted: (
@@ -2077,7 +2092,7 @@ const ACTION_WIDTH = "160px";
 const specSummaryColumns =
   "108px minmax(150px,1.2fr) 64px 130px 100px 100px 100px 110px";
 const listingColumns = (rent: boolean) =>
-  `minmax(130px,1fr) minmax(150px,1.1fr)${rent ? " 110px" : ""} minmax(160px,1fr) 110px 96px 120px`;
+  `minmax(130px,1fr) minmax(150px,1.1fr)${rent ? " 110px 110px" : ""} 100px minmax(160px,1fr) 96px 120px`;
 
 const approvalMeta: Record<ApprovalStatus, { label: string; className: string }> = {
   pending: {
@@ -2175,7 +2190,8 @@ function GroupListingTable({
               <span>规格型号</span>
               <span>{rent ? "对外租金" : "对外售价"}</span>
               {rent && <span>单件原值</span>}
-              <span>{rent ? "押金" : "起订量"}</span>
+              {rent && <span>押金</span>}
+              <span>起订量</span>
               <span>{rent ? "已租 / 上架" : "已售 / 上架"}</span>
               <span>状态</span>
               <span>{readonly ? "审批" : "操作"}</span>
@@ -2217,12 +2233,13 @@ function GroupListingTable({
                       </span>
                     </span>
                   )}
+                  {rent && (
+                    <span className="text-xs tabular-nums">
+                      ¥ {fmtPrice(l.deposit ?? 0)} / {g.unit}
+                    </span>
+                  )}
                   <span className="text-xs tabular-nums">
-                    {l.type === "sale"
-                      ? l.minOrder
-                        ? `${l.minOrder.toLocaleString()} ${g.unit} 起订`
-                        : "不限"
-                      : `¥ ${fmtPrice(l.deposit ?? 0)} / ${g.unit}`}
+                    {l.minOrder ? `${l.minOrder.toLocaleString()} ${g.unit} 起订` : "不限"}
                   </span>
                   <span className="tabular-nums">
                     {l.used.toLocaleString()} / {l.quantity.toLocaleString()} {g.unit}
@@ -3084,7 +3101,7 @@ export function ProviderGoods({
                   status: "off" as const,
                 })),
               }),
-              `已退回委托单 ${dialogGoods.id}：${dialogGoods.name}`,
+              `${dialogGoods.status === "pending" ? "已拒绝受理" : "已退回"}委托单 ${dialogGoods.id}：${dialogGoods.name}`,
             )
           }
         />
