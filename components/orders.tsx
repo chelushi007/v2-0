@@ -1273,12 +1273,6 @@ function RentOrders({
       render: (o) => <MoneyCell main={fmtMoney(providerGain(o))} tone="good" />,
     },
     {
-      key: "settle",
-      label: "执行进度",
-      width: "200px",
-      render: (o) => <SettleCell o={o} termOnly />,
-    },
-    {
       key: "status",
       label: "状态",
       width: "100px",
@@ -1856,17 +1850,6 @@ function RentOrders({
         showSource={role === "seller"}
         shopOptions={role === "provider" ? providerShops.map((s) => s.name) : undefined}
         dateLabel="下单时间"
-        extra={
-          <FilterRow label="执行进度">
-            <Select
-              label="执行进度"
-              placeholder="全部"
-              value={termDraft}
-              options={PROGRESS_FILTERS}
-              onChange={setTermDraft}
-            />
-          </FilterRow>
-        }
       />
       <div className="overflow-hidden rounded-md border border-border bg-card">
         <StatusTabs
@@ -2482,12 +2465,6 @@ function SaleOrders({
         ),
     },
     {
-      key: "settle",
-      label: "执行进度",
-      width: "200px",
-      render: (o) => <SettleCell o={o} termOnly />,
-    },
-    {
       key: "status",
       label: "状态",
       width: "100px",
@@ -3002,17 +2979,6 @@ function SaleOrders({
         showSource={role === "seller"}
         shopOptions={role === "provider" ? providerShops.map((s) => s.name) : undefined}
         dateLabel="下单时间"
-        extra={
-          <FilterRow label="执行进度">
-            <Select
-              label="执行进度"
-              placeholder="全部"
-              value={termDraft}
-              options={PROGRESS_FILTERS}
-              onChange={setTermDraft}
-            />
-          </FilterRow>
-        }
       />
       <div className="overflow-hidden rounded-md border border-border bg-card">
         <StatusTabs
