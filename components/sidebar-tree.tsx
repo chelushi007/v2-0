@@ -16,7 +16,7 @@ type Props = {
 export function SidebarTree({ nodes, activeId, expanded, onSelect, onToggle, depth = 0 }: Props) {
   return (
     <ul role={depth === 0 ? 'tree' : 'group'} className="flex flex-col">
-      {nodes.map((node) => {
+      {nodes.filter((node) => !node.hidden).map((node) => {
         const hasChildren = Boolean(node.children?.length)
         const isOpen = expanded.has(node.id)
         const isActive = node.id === activeId

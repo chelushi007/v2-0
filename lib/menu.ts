@@ -3,6 +3,8 @@ export type MenuNode = {
   label: string
   description?: string
   emphasized?: boolean
+  /** 不在左侧菜单中显示，仅能从页面内入口进入 */
+  hidden?: boolean
   children?: MenuNode[]
 }
 
@@ -66,6 +68,7 @@ export const menuTree: MenuNode[] = [
         id: 'seller-freight',
         label: '运费模板',
         description: '维护运费计费模板，发布商品、上架与委托时选择模板带出运费规则',
+        hidden: true,
       },
       ...workbenchCommon('seller', '商家'),
     ],

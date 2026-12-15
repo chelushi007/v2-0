@@ -4442,9 +4442,17 @@ export function GoodsList({
                   </button>
                 );
               })}
-              <span className="ml-auto pr-2 text-muted-foreground">
-                {isFiltered ? `筛选结果 ${visible.length} 条 · ` : ""}
-                同一商品的多个规格归为一行，上架 / 委托记录在商品详情中查看
+              <span className="ml-auto flex items-center gap-3 pr-2 text-muted-foreground">
+                {isFiltered && <span>{`筛选结果 ${visible.length} 条`}</span>}
+                {onManageFreight && (
+                  <button
+                    type="button"
+                    onClick={onManageFreight}
+                    className="text-[#1890ff] hover:underline"
+                  >
+                    运费模板
+                  </button>
+                )}
               </span>
             </div>
 

@@ -62,7 +62,6 @@ export function FreightTemplatePage() {
       (!mode || t.rule.mode === mode) &&
       (!onlyEnabled || t.enabled),
   )
-  const enabledCount = templates.filter((t) => t.enabled).length
 
   const openCreate = () => setEditor({ draft: emptyDraft() })
   const openEdit = (t: FreightTemplate) =>
@@ -84,16 +83,6 @@ export function FreightTemplatePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="模板总数" value={`${templates.length} 个`} hint={`启用 ${enabledCount} · 停用 ${templates.length - enabledCount}`} />
-        <Stat
-          label="默认模板"
-          value={templates.find((t) => t.isDefault)?.name ?? '未设置'}
-          hint="发布商品 / 上架 / 委托时默认选中"
-        />
-        <Stat label="被引用商品" value={`${templates.reduce((s, t) => s + t.usedBy, 0)} 件`} hint="修改模板后引用商品同步生效" />
-      </div>
-
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="w-64">
@@ -123,23 +112,20 @@ export function FreightTemplatePage() {
         </div>
 
         <div className="overflow-x-auto rounded border border-border">
-          <table className="w-full min-w-[960px] text-sm">
+          <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-muted/40 text-xs text-muted-foreground">
               <tr className="[&>th]:px-3 [&>th]:py-2 [&>th]:text-left [&>th]:font-medium">
-                <th>模板</th>
+                <th>模板名称</th>
                 <th>计费方式</th>
-                <th>计费规则</th>
-                <th>适用店铺</th>
-                <th className="text-right">引用商品</th>
                 <th>状态</th>
-                <th>更新时间</th>
+                <th>创建时间</th>
                 <th className="text-right">操作</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan={5} className="px-3 py-10 text-center text-sm text-muted-foreground">
                     没有符合条件的运费模板
                   </td>
                 </tr>
@@ -147,36 +133,25 @@ export function FreightTemplatePage() {
               {rows.map((t) => (
                 <tr key={t.id} className={cn('border-t border-border align-top [&>td]:px-3 [&>td]:py-2.5', !t.enabled && 'text-muted-foreground')}>
                   <td>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="flex items-center gap-1.5 font-medium text-foreground">
-                        {t.name}
-                        {t.isDefault && (
-                          <Tag className="bg-amber-50 text-amber-700 ring-amber-200">
-                            <Star className="mr-0.5 size-3" aria-hidden />
-                            默认
-                          </Tag>
-                        )}
-                      </span>
-                      <span className="font-mono text-[11px] text-muted-foreground">{t.id}</span>
-                    </div>
+                    <span className="flex items-center gap-1.5 font-medium text-foreground">
+                      {t.name}
+                      {t.isDefault && (
+                        <Tag className="bg-amber-50 text-amber-700 ring-amber-200">
+                          <Star className="mr-0.5 size-3" aria-hidden />
+                          默认
+                        </Tag>
+                      )}
+                    </span>
                   </td>
                   <td>
                     <Tag className={MODE_TAG[t.rule.mode]}>{t.rule.mode}</Tag>
                   </td>
-                  <td className="max-w-[320px]">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="leading-5">{freightRuleText(t.rule)}</span>
-                      {t.remark && <span className="text-xs text-muted-foreground">{t.remark}</span>}
-                    </div>
-                  </td>
-                  <td>{t.shop ?? <span className="text-muted-foreground">全部店铺通用</span>}</td>
-                  <td className="text-right tabular-nums">{t.usedBy}</td>
                   <td>
                     <Tag className={t.enabled ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-muted text-muted-foreground ring-border'}>
                       {t.enabled ? '启用中' : '已停用'}
                     </Tag>
                   </td>
-                  <td className="whitespace-nowrap text-xs text-muted-foreground">{t.updatedAt}</td>
+                  <td className="whitespace-nowrap text-xs text-muted-foreground">{t.createdAt}</td>
                   <td>
                     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs">
                       <Action icon={Pencil} onClick={() => openEdit(t)}>
@@ -225,9 +200,6 @@ export function FreightTemplatePage() {
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground">
-          模板在「发布商品」「上架」「委托服务商运营」的运费设置中选择后带出计费方式与金额；买家自提的商品不使用运费模板。被商品引用的模板不可删除，可停用。
-        </p>
       </div>
 
       {editor && (
@@ -277,18 +249,6 @@ export function FreightTemplatePage() {
       )}
 
       <Toast message={toast} />
-    </div>
-  )
-}
-
-function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-md border border-border bg-card px-4 py-3">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="truncate text-base font-semibold" title={value}>
-        {value}
-      </span>
-      <span className="text-xs text-muted-foreground">{hint}</span>
     </div>
   )
 }

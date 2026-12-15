@@ -612,6 +612,52 @@ const seed: EntrustedGoods[] = [
     listings: [],
     updatedAt: "2024-07-16 15:40",
   },
+  {
+    id: "E2024110102",
+    feeModes: ["markup"],
+    markupLimit: 15,
+    taxRate: "13%",
+    code: "G2024110701",
+    name: "钢支撑",
+    spec: "Φ609×16 / 6m",
+    subCategory: "支撑类",
+    unit: "根",
+    seller: "苏州恒昌建筑器材租赁",
+    type: "rent",
+    quantity: 400,
+    basePrice: 12,
+    deposit: 1800,
+    originalValue: 6000,
+    depositRatio: 30,
+    banAreas: [],
+    freight: "按件计费：首 50 根 ¥ 1,200，每续 50 根加收 ¥ 500",
+    entrustedAt: "2024-11-09 14:30",
+    status: "pending",
+    listings: [],
+    updatedAt: "2024-11-09 14:30",
+  },
+  {
+    id: "E2024090008",
+    feeModes: ["markup"],
+    markupLimit: 10,
+    feeMode: "markup",
+    shopId: "SPS20240315001",
+    code: "G2024080401",
+    name: "铝合金模板",
+    spec: "6061-T6 / 400×1200",
+    subCategory: "模板类",
+    unit: "块",
+    seller: "杭州城建临设科技有限公司",
+    type: "sale",
+    quantity: 800,
+    basePrice: 420,
+    entrustedAt: "2024-09-10",
+    acceptedAt: "2024-09-11 10:30",
+    status: "returned",
+    statusNote: "委托方库存调拨，申请终止委托",
+    listings: [],
+    updatedAt: "2024-10-18 16:20",
+  },
 ];
 
 const statusOrder: EntrustStatus[] = [
@@ -672,6 +718,11 @@ function groupOrders(list: EntrustedGoods[]): OrderGroup[] {
 /** 受理状态：待受理 / 已退回 视为未受理，其余均为已受理 */
 function isAccepted(g: EntrustedGoods) {
   return g.status === "accepted" || g.status === "listed" || g.status === "off";
+}
+
+/** 受理情况展示：受理后再被退回的委托仍记为「已受理」 */
+function wasAccepted(g: EntrustedGoods) {
+  return isAccepted(g) || (g.status === "returned" && !!g.acceptedAt);
 }
 
 const acceptMeta = {
@@ -1157,7 +1208,7 @@ const RETURN_REASONS = [
   "其他",
 ];
 
-/** 待受理阶段为「拒绝受理」，受理后（含下架后）为「退回委托」 */
+/** 待受理阶段的「退回」即拒绝受理，委托不生效；受理后（含下架后）为「退回委托」，终止委托关系 */
 function ReturnDialog({
   goods,
   onClose,
@@ -1170,10 +1221,10 @@ function ReturnDialog({
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const reject = goods.status === "pending";
-  const reasonLabel = reject ? "拒绝原因" : "退回原因";
+  const reasonLabel = "退回原因";
   return (
     <Modal
-      title={reject ? "拒绝受理" : "退回委托"}
+      title={reject ? "退回" : "退回委托"}
       titleId="return-dialog-title"
       width="max-w-[460px]"
       onClose={onClose}
@@ -1188,7 +1239,7 @@ function ReturnDialog({
             disabled={!reason}
             onClick={() => onConfirm(note ? `${reason}：${note}` : reason)}
           >
-            {reject ? "确认拒绝" : "确认退回"}
+            确认退回
           </Button>
         </>
       }
@@ -1200,8 +1251,8 @@ function ReturnDialog({
         <p className="text-sm leading-relaxed text-muted-foreground">
           {reject ? (
             <>
-              拒绝受理后「{goods.name}」的委托不会生效，委托方 {goods.seller}{" "}
-              将收到拒绝原因，可调整后重新发起委托。
+              该委托尚未受理，退回即视为拒绝受理：「{goods.name}」的委托不会生效，委托方{" "}
+              {goods.seller} 将收到退回原因，可调整后重新发起委托。
             </>
           ) : (
             <>
@@ -1366,7 +1417,7 @@ function ListDialog({
   };
 
   const unitSuffix = priceSuffix(head);
-  const cols = `24px minmax(130px,1fr) 72px 90px${type === "rent" ? " 96px" : ""} 110px 110px minmax(140px,1fr) 110px 100px`;
+  const cols = `24px minmax(130px,1fr) 72px 72px 90px${type === "rent" ? " 96px 72px" : ""} 110px 110px minmax(140px,1fr) 110px 100px`;
 
   return (
     <Modal
@@ -1530,8 +1581,10 @@ function ListDialog({
             />
             <span>规格型号</span>
             <span>库存</span>
+            <span>可上架数量</span>
             <span>委托价</span>
             {type === "rent" && <span>单件原值</span>}
+            {type === "rent" && <span>押金比例</span>}
             <span>市场单价</span>
             <span>{byFee ? "服务费率" : markupMode === "percent" ? "加价比例" : "加价金额"}</span>
             <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
@@ -1557,16 +1610,14 @@ function ListDialog({
               <span className="truncate font-medium" title={g.spec}>
                 {g.spec}
               </span>
-              <span className="flex flex-col text-xs leading-4 tabular-nums">
-                <span>
-                  {g.quantity.toLocaleString()} {g.unit}
-                </span>
-                <span
-                  className={cn("text-[11px]", available <= 0 ? "text-[#fa8c16]" : "text-muted-foreground")}
-                  title={available <= 0 ? "数量已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
-                >
-                  可上架 {available.toLocaleString()}
-                </span>
+              <span className="text-xs tabular-nums">
+                {g.quantity.toLocaleString()} {g.unit}
+              </span>
+              <span
+                className={cn("text-xs tabular-nums", available <= 0 && "text-[#fa8c16]")}
+                title={available <= 0 ? "数量已全部被在架 / 审核中的上架单占用，需先下架或撤回后再上架" : undefined}
+              >
+                {available.toLocaleString()} {g.unit}
               </span>
               <span className="flex flex-col text-xs leading-4 tabular-nums">
                 <span>¥ {fmtPrice(g.basePrice)}</span>
@@ -1575,9 +1626,12 @@ function ListDialog({
               {type === "rent" && (
                 <span className="flex flex-col text-xs leading-4 tabular-nums">
                   <span>{g.originalValue !== undefined ? `¥ ${fmtPrice(g.originalValue)}` : "—"}</span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {g.depositRatio !== undefined ? `押金比例 ${g.depositRatio}%` : `/ ${g.unit}`}
-                  </span>
+                  <span className="text-[11px] text-muted-foreground">/ {g.unit}</span>
+                </span>
+              )}
+              {type === "rent" && (
+                <span className="text-xs tabular-nums">
+                  {g.depositRatio !== undefined ? `${g.depositRatio}%` : "—"}
                 </span>
               )}
               <DialogInput
@@ -2047,8 +2101,8 @@ function Actions({
       <>
         {detailLink}
         <ActionLink onClick={() => onAction("accept")}>受理</ActionLink>
-        <ActionLink tone="danger" onClick={() => onAction("return")}>
-          拒绝受理
+          <ActionLink tone="danger" onClick={() => onAction("return")}>
+            退回
         </ActionLink>
       </>
     ),
@@ -2376,7 +2430,7 @@ function EntrustDetail({
   const onListings = allListings.filter((l) => l.status === "on");
   const used = allListings.reduce((s, l) => s + l.used, 0);
   const accepted = isAccepted(head);
-  const accept = accepted ? acceptMeta.accepted : acceptMeta.pending;
+  const accept = wasAccepted(head) ? acceptMeta.accepted : acceptMeta.pending;
   const types = Array.from(new Set(items.map((g) => g.type)));
   const entrustedAt = items.map((g) => g.entrustedAt).sort()[0];
   const acceptedAt = items
@@ -2994,8 +3048,8 @@ export function ProviderGoods({
                     .filter(Boolean)
                     .sort()
                     .at(-1);
-                  const accept = isAccepted(head)
-                    ? acceptMeta.accepted
+          const accept = wasAccepted(head)
+            ? acceptMeta.accepted
                     : acceptMeta.pending;
                   return (
                     <ListRow
@@ -3101,7 +3155,7 @@ export function ProviderGoods({
                   status: "off" as const,
                 })),
               }),
-              `${dialogGoods.status === "pending" ? "已拒绝受理" : "已退回"}委托单 ${dialogGoods.id}：${dialogGoods.name}`,
+              `已退回委托单 ${dialogGoods.id}：${dialogGoods.name}`,
             )
           }
         />
