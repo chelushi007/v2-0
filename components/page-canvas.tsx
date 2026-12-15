@@ -52,11 +52,11 @@ function parseOrdersRoute(id: string): { role: OrderRole; kind: OrdersKind } | n
   return m ? { role: m[1] as OrderRole, kind: ORDER_KINDS[m[2]] } : null
 }
 
-const SETTLE_VIEWS: Record<string, SettleView> = { '': 'overview', bill: 'bill', detail: 'detail' }
+const SETTLE_VIEWS: Record<string, SettleView> = { '': 'overview', bill: 'bill', detail: 'detail', invoice: 'invoice' }
 
-/** 解析 `${role}-settle` / `${role}-settle-bill` / `${role}-settle-detail` */
+/** 解析 `${role}-settle` / `${role}-settle-bill` / `${role}-settle-detail` / `${role}-settle-invoice` */
 function parseSettleRoute(id: string): { role: OrderRole; view: SettleView } | null {
-  const m = /^(seller|buyer|provider)-settle(?:-(bill|detail))?$/.exec(id)
+  const m = /^(seller|buyer|provider)-settle(?:-(bill|detail|invoice))?$/.exec(id)
   return m ? { role: m[1] as OrderRole, view: SETTLE_VIEWS[m[2] ?? ''] } : null
 }
 

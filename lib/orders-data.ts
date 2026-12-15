@@ -4242,6 +4242,33 @@ export const rentOrdersData: RentOrder[] = [
 /* ---------- 销售订单 ---------- */
 
 export const saleOrdersData: SaleOrder[] = [
+  // 买/租方视角：执行中（待发货），商家尚未发起合同 / 对账 / 发货 / 收款，买方仍可发起议价
+  {
+    kind: "sale",
+    id: "SO2024110402",
+    shop: "华东建设工程有限公司周转材料店",
+    status: "toShip",
+    payTerm: "货到付款",
+    reconcile: "待对账",
+    goods: G.hBeam,
+    quantity: 30,
+    seller: DEMO.seller,
+    buyer: DEMO.buyer,
+    unitPrice: 4200,
+    freight: 1200,
+    address: ADDR.shanghai,
+    payMethod: "线下支付",
+    invoice: "待开票",
+    createdAt: "2024-11-04 09:20",
+    updatedAt: "2024-11-04 09:20",
+    timeline: [
+      {
+        at: "2024-11-04 09:20",
+        label: "买方按挂牌价提交订单，订单进入执行中",
+        by: "买/租方",
+      },
+    ],
+  },
   // 买/租方视角：已完成的销售订单（货款已结清、发票已开）
   {
     kind: "sale",

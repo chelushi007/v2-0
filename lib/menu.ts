@@ -33,6 +33,11 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
         label: '账单明细',
         description: '每笔货款、租金、押金、退押金、代理货款的资金流水，按科目与收支方向查询、导出',
       },
+      {
+        id: `${prefix}-settle-invoice`,
+        label: '发票管理',
+        description: '按结算单跟踪开票：受票方申请开票，开票方开具发票，开具后可下载',
+      },
     ],
   },
   {
