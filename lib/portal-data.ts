@@ -399,9 +399,67 @@ export type PurchaseItem = {
 };
 
 export const initialPurchaseList: PurchaseItem[] = [
-  { goodsId: "G-R-003", qty: 6000, days: 120, addedAt: "2024-11-03 15:20" },
   { goodsId: "G-S-001", qty: 800, addedAt: "2024-11-04 09:05" },
+  { goodsId: "G-S-003", qty: 400, addedAt: "2024-11-04 09:12" },
+  { goodsId: "G-S-002", qty: 20, addedAt: "2024-11-04 10:30" },
+  { goodsId: "G-R-003", qty: 6000, days: 120, addedAt: "2024-11-03 15:20" },
+  { goodsId: "G-R-001", qty: 1200, days: 90, addedAt: "2024-11-03 16:02" },
+  { goodsId: "G-R-002", qty: 8, days: 60, addedAt: "2024-11-03 16:40" },
 ];
+
+/** 收货地址（买/租方地址簿） */
+export type PortalAddress = {
+  id: string;
+  name: string;
+  phone: string;
+  region: string;
+  detail: string;
+  tag?: string;
+  isDefault?: boolean;
+};
+
+export const portalAddresses: PortalAddress[] = [
+  {
+    id: "ADDR-01",
+    name: "王建国",
+    phone: "138 0013 8000",
+    region: "上海市 / 市辖区 / 浦东新区",
+    detail: "张江镇科苑路 88 号 · 张江科学城 A3 地块项目部 3 号门",
+    tag: "项目部",
+    isDefault: true,
+  },
+  {
+    id: "ADDR-02",
+    name: "李明",
+    phone: "139 1234 5678",
+    region: "江苏省 / 苏州市 / 工业园区",
+    detail: "星湖街 328 号 · 苏州地铁 6 号线 3 标段材料堆场",
+    tag: "工地",
+  },
+  {
+    id: "ADDR-03",
+    name: "赵磊",
+    phone: "136 5566 7788",
+    region: "北京市 / 市辖区 / 东城区",
+    detail: "东直门南大街 9 号 · 城市更新配套项目 2 号库房",
+  },
+  {
+    id: "ADDR-04",
+    name: "陈晓",
+    phone: "137 2468 1357",
+    region: "浙江省 / 杭州市 / 西湖区",
+    detail: "文三路 199 号 · 西溪综合体项目东侧临时仓库",
+  },
+];
+
+/** 当前登录的买方 / 承租方主体 */
+export const portalBuyer = {
+  company: "中建三局第一建设工程有限责任公司",
+  creditCode: "91420100177684032X",
+  project: "上海浦东张江科学城 A3 地块项目",
+  contact: "王建国",
+  phone: "138 0013 8000",
+};
 
 export const portalStats = {
   shops: 312,
