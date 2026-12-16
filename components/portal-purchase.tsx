@@ -414,7 +414,6 @@ export function CreateOrder({
   const [addrId, setAddrId] = useState(addressId)
   const [expanded, setExpanded] = useState(false)
   const [addrEditor, setAddrEditor] = useState<AddrEditor>(null)
-  const [remarks, setRemarks] = useState<Record<string, string>>({})
   const [startDates, setStartDates] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
@@ -541,7 +540,7 @@ export function CreateOrder({
         </dl>
       </Panel>
 
-      <Panel title="商品清单" extra={<span className="text-xs text-muted-foreground">按店铺拆分为 {groups.length} 张订单，分别由商家接单</span>}>
+      <Panel title="商品清单">
         <div className="flex flex-col gap-4 overflow-x-auto">
           {groups.map(({ shop, kind, list }) => {
             const sub = list.reduce((s, r) => s + rowAmount(r), 0)
@@ -603,16 +602,6 @@ export function CreateOrder({
                       />
                     </label>
                   )}
-                  <label className="flex flex-1 items-center gap-2 text-muted-foreground">
-                    订单备注
-                    <input
-                      value={remarks[shop] ?? ''}
-                      maxLength={200}
-                      onChange={(e) => setRemarks((p) => ({ ...p, [shop]: e.target.value }))}
-                      placeholder="选填，如卸货要求、进场时间等"
-                      className="h-8 min-w-0 flex-1 rounded-md border border-border bg-card px-2 text-foreground placeholder:text-muted-foreground focus:border-[#1890ff] focus:outline-none"
-                    />
-                  </label>
                   <span className="ml-auto text-muted-foreground">
                     店铺小计：<span className="font-medium text-foreground tabular-nums">¥{money(sub + (freightOf(shop)?.fee ?? 0))}</span>
                   </span>
@@ -654,7 +643,6 @@ export function CreateOrder({
             {error}
           </p>
         )}
-        <span className="text-xs text-muted-foreground">提交后由商家确认接单，接单前可在「我的订单」中取消</span>
         <button type="button" onClick={onBack} className="h-12 rounded-md border border-border px-6 text-base hover:border-[#1890ff] hover:text-[#1890ff]">
           返回进货单
         </button>
@@ -684,7 +672,7 @@ function FreightDetail({ freight }: { freight: ShopFreight | undefined }) {
       {freight.lines.map((l) => (
         <li key={l.template.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>
-            运费模板：<span className="text-foreground">{l.template.name}</span>（{l.template.rule.mode}）
+            运费：<span className="text-foreground">{l.template.name}</span>（{l.template.rule.mode}）
           </span>
           <span>{l.note}</span>
           <span className="ml-auto text-sm text-foreground tabular-nums">{l.cod ? '到付' : `¥${money(l.fee)}`}</span>
