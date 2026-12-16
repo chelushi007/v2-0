@@ -2,16 +2,20 @@
 
 import { useMemo, useState } from 'react'
 import Image from 'next/image'
-import { ChevronDown, ChevronRight, ChevronUp, MapPin, Minus, Package, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, MapPin, Minus, Package, Pencil, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  portalAddresses,
   portalBuyer,
   portalGoods,
+  type PortalAddress,
   type PortalBiz,
   type PortalGoods,
   type PurchaseItem,
 } from '@/lib/portal-data'
+import { useFreightTemplates } from '@/lib/freight-templates'
+import { freightByShop, type ShopFreight } from '@/lib/portal-freight'
+import { useAddresses } from '@/lib/portal-address-store'
+import { AddressDialog } from '@/components/portal-address-dialog'
 
 const SUBMIT_BTN =
   'inline-flex h-12 min-w-40 items-center justify-center rounded-md bg-[#e84749] px-8 text-base font-medium text-[#ffffff] transition-colors hover:bg-[#d9363e] disabled:cursor-not-allowed disabled:opacity-50'
@@ -38,7 +42,17 @@ function groupByShop(rows: PurchaseRow[]) {
   return [...map.entries()].map(([shop, list]) => ({ shop, kind: list[0].g.shopKind, list }))
 }
 
-const REGIONS = [...new Set(portalAddresses.map((a) => a.region))]
+const defaultAddress = (list: PortalAddress[]) => list.find((a) => a.isDefault) ?? list[0]
+const addressText = (a: PortalAddress) => `${a.region.replaceAll(' / ', '')} ${a.detail}`
+
+/** 订单运费合计；到付不计入订单金额 */
+function useFreight(rows: PurchaseRow[], address: PortalAddress | undefined) {
+  const templates = useFreightTemplates()
+  const shops = useMemo(() => freightByShop(rows, templates, address), [rows, templates, address])
+  return { shops, fee: shops.reduce((s, f) => s + f.fee, 0), cod: shops.some((f) => f.cod) }
+}
+
+type AddrEditor = { mode: 'create' } | { mode: 'edit'; address: PortalAddress } | null
 
 /* ---------------- 进货单列表 ---------------- */
 
@@ -55,18 +69,23 @@ export function PurchaseList({
   onOpenGoods: (id: string) => void
   onRemove: (ids: string[]) => void
   onUpdate: (id: string, patch: Partial<PurchaseItem>) => void
-  onCreateOrder: (biz: PortalBiz, ids: string[], region: string) => void
+  onCreateOrder: (biz: PortalBiz, ids: string[], addressId: string) => void
 }) {
   const rows = useMemo(() => toRows(items), [items])
+  const addresses = useAddresses()
   const [biz, setBiz] = useState<PortalBiz>('sale')
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [region, setRegion] = useState(REGIONS[0])
+  const [addrId, setAddrId] = useState(() => defaultAddress(addresses)?.id ?? '')
+  const [addrEditor, setAddrEditor] = useState<AddrEditor>(null)
+  const address = addresses.find((a) => a.id === addrId) ?? defaultAddress(addresses)
 
   const tabRows = rows.filter((r) => r.g.biz === biz)
   const groups = groupByShop(tabRows)
-  const picked = tabRows.filter((r) => selected.has(r.g.id))
-  const total = picked.reduce((s, r) => s + rowAmount(r), 0)
+  const picked = useMemo(() => tabRows.filter((r) => selected.has(r.g.id)), [tabRows, selected])
+  const goodsTotal = picked.reduce((s, r) => s + rowAmount(r), 0)
   const deposit = picked.reduce((s, r) => s + rowDeposit(r), 0)
+  const freight = useFreight(picked, address)
+  const total = goodsTotal + freight.fee
   const count = { sale: rows.filter((r) => r.g.biz === 'sale').length, rent: rows.filter((r) => r.g.biz === 'rent').length }
   const allPicked = tabRows.length > 0 && picked.length === tabRows.length
 
@@ -212,23 +231,44 @@ export function PurchaseList({
       <section aria-label="结算明细" className="flex flex-col gap-4 rounded-md bg-card px-6 py-5 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">结算明细</h2>
-          <label className="flex items-center gap-3 text-sm text-muted-foreground">
-            收货区域：
+          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+            <label htmlFor="purchase-address">收货地址：</label>
             <select
-              value={region}
-              onChange={(e) => setRegion(e.target.value)}
-              className="h-9 w-72 rounded-md border border-border bg-card px-3 text-sm text-foreground focus:border-[#1890ff] focus:outline-none"
+              id="purchase-address"
+              value={address?.id ?? ''}
+              onChange={(e) => setAddrId(e.target.value)}
+              className="h-9 w-96 max-w-full rounded-md border border-border bg-card px-3 text-sm text-foreground focus:border-[#1890ff] focus:outline-none"
             >
-              {REGIONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
+              {addresses.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} · {a.region}
+                  {a.isDefault ? '（默认）' : ''}
                 </option>
               ))}
             </select>
-          </label>
-          <p className="text-sm text-muted-foreground">
-            商品数量：<span className="text-foreground tabular-nums">{picked.length}</span>
-            {deposit > 0 && <span className="ml-4">另需押金：¥{money(deposit)}（归还后原路退回）</span>}
+            {address && (
+              <button type="button" onClick={() => setAddrEditor({ mode: 'edit', address })} className="flex items-center gap-1 text-[#1890ff] hover:underline">
+                <Pencil className="size-3.5" aria-hidden />
+                编辑
+              </button>
+            )}
+            <button type="button" onClick={() => setAddrEditor({ mode: 'create' })} className="flex items-center gap-1 text-[#1890ff] hover:underline">
+              <Plus className="size-3.5" aria-hidden />
+              新增地址
+            </button>
+          </div>
+          {address && <p className="max-w-xl truncate text-xs text-muted-foreground">{addressText(address)}</p>}
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span>
+              商品数量：<span className="text-foreground tabular-nums">{picked.length}</span>
+            </span>
+            <span>
+              商品总额：<span className="text-foreground tabular-nums">¥{money(goodsTotal)}</span>
+            </span>
+            <span>
+              运费：<span className="text-foreground tabular-nums">{picked.length === 0 ? '¥0.00' : freightLabel(freight.fee, freight.cod)}</span>
+            </span>
+            {deposit > 0 && <span>另需押金：¥{money(deposit)}（归还后原路退回）</span>}
           </p>
         </div>
         <div className="flex items-center gap-6">
@@ -237,20 +277,38 @@ export function PurchaseList({
               <span className="text-base font-semibold">预估订单总价（元）</span>
               <span className="text-lg font-semibold text-[#e84749] tabular-nums">¥{money(total)}</span>
             </p>
-            <span className="text-xs text-muted-foreground">不含运费，最终结算价格以实际订单总价为准</span>
+            <span className="text-xs text-muted-foreground">
+              {freight.fee > 0 ? `含运费 ¥${money(freight.fee)}，` : ''}运费按商家运费模板计算，最终以实际订单总价为准
+            </span>
           </div>
           <button
             type="button"
-            disabled={picked.length === 0}
-            onClick={() => onCreateOrder(biz, picked.map((r) => r.g.id), region)}
+            disabled={picked.length === 0 || !address}
+            onClick={() => address && onCreateOrder(biz, picked.map((r) => r.g.id), address.id)}
             className={SUBMIT_BTN}
           >
             创建订单
           </button>
         </div>
       </section>
+
+      {addrEditor && (
+        <AddressDialog
+          address={addrEditor.mode === 'edit' ? addrEditor.address : undefined}
+          onClose={() => setAddrEditor(null)}
+          onSaved={(a) => {
+            setAddrId(a.id)
+            setAddrEditor(null)
+          }}
+        />
+      )}
     </div>
   )
+}
+
+function freightLabel(fee: number, cod: boolean) {
+  if (fee > 0) return `¥${money(fee)}${cod ? ' + 部分到付' : ''}`
+  return cod ? '到付' : '包邮'
 }
 
 function ItemRow({
@@ -383,35 +441,43 @@ const today = () => {
 export function CreateOrder({
   biz,
   rows,
-  region,
+  addressId,
   onBack,
   onHome,
   onSubmit,
 }: {
   biz: PortalBiz
   rows: PurchaseRow[]
-  region: string
+  addressId: string
   onBack: () => void
   onHome: () => void
   onSubmit: (orderCount: number) => void
 }) {
-  const initialAddr = portalAddresses.find((a) => a.region === region) ?? portalAddresses.find((a) => a.isDefault) ?? portalAddresses[0]
-  const [addrId, setAddrId] = useState(initialAddr.id)
+  const addresses = useAddresses()
+  const [addrId, setAddrId] = useState(addressId)
   const [expanded, setExpanded] = useState(false)
+  const [addrEditor, setAddrEditor] = useState<AddrEditor>(null)
   const [remarks, setRemarks] = useState<Record<string, string>>({})
   const [startDates, setStartDates] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
+  const address = addresses.find((a) => a.id === addrId) ?? defaultAddress(addresses)
   const isRent = biz === 'rent'
   const groups = groupByShop(rows)
   const goodsTotal = rows.reduce((s, r) => s + rowAmount(r), 0)
   const deposit = rows.reduce((s, r) => s + rowDeposit(r), 0)
-  const payable = goodsTotal + deposit
+  const freight = useFreight(rows, address)
+  const freightOf = (shop: string) => freight.shops.find((f) => f.shop === shop)
+  const payable = goodsTotal + deposit + freight.fee
 
-  const ordered = [portalAddresses.find((a) => a.id === addrId)!, ...portalAddresses.filter((a) => a.id !== addrId)]
+  const ordered = address ? [address, ...addresses.filter((a) => a.id !== address.id)] : addresses
   const visibleAddrs = expanded ? ordered : ordered.slice(0, 1)
 
   const submit = () => {
+    if (!address) {
+      setError('请先新增收货地址')
+      return
+    }
     if (isRent) {
       const missing = groups.find(({ shop }) => !(startDates[shop] ?? today()))
       if (missing) {
@@ -440,43 +506,66 @@ export function CreateOrder({
       <Panel
         title="收货地址"
         extra={
-          <button type="button" onClick={() => setExpanded((v) => !v)} className="flex items-center gap-1 text-sm text-[#1890ff] hover:underline" aria-expanded={expanded}>
-            {expanded ? '收起地址' : `展开更多地址（${portalAddresses.length - 1}）`}
-            {expanded ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
-          </button>
+          <div className="flex items-center gap-4 text-sm">
+            <button type="button" onClick={() => setAddrEditor({ mode: 'create' })} className="flex items-center gap-1 text-[#1890ff] hover:underline">
+              <Plus className="size-4" aria-hidden />
+              新增地址
+            </button>
+            {addresses.length > 1 && (
+              <button type="button" onClick={() => setExpanded((v) => !v)} className="flex items-center gap-1 text-[#1890ff] hover:underline" aria-expanded={expanded}>
+                {expanded ? '收起地址' : `展开更多地址（${addresses.length - 1}）`}
+                {expanded ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
+              </button>
+            )}
+          </div>
         }
       >
-        <div role="radiogroup" aria-label="收货地址" className="grid gap-3 md:grid-cols-2">
-          {visibleAddrs.map((a) => {
-            const active = a.id === addrId
-            return (
-              <button
-                key={a.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setAddrId(a.id)}
-                className={cn(
-                  'flex items-start gap-3 rounded-md border p-4 text-left transition-colors',
-                  active ? 'border-[#1890ff] bg-[#e6f4ff]' : 'border-border hover:border-[#1890ff]',
-                )}
-              >
-                <MapPin className={cn('mt-0.5 size-4 shrink-0', active ? 'text-[#1890ff]' : 'text-muted-foreground')} aria-hidden />
-                <div className="flex min-w-0 flex-col gap-1 text-sm">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-foreground">{a.name}</span>
-                    <span className="tabular-nums text-muted-foreground">{a.phone}</span>
-                    {a.isDefault && <span className="rounded-sm bg-[#1890ff] px-1.5 text-xs text-[#ffffff]">默认</span>}
-                    {a.tag && <span className="rounded-sm border border-border px-1.5 text-xs text-muted-foreground">{a.tag}</span>}
-                  </p>
-                  <p className="text-pretty leading-relaxed text-muted-foreground">
-                    {a.region.replaceAll(' / ', '')} {a.detail}
-                  </p>
+        {addresses.length === 0 ? (
+          <p className="text-sm text-muted-foreground">暂无收货地址，请先新增</p>
+        ) : (
+          <div role="radiogroup" aria-label="收货地址" className="grid gap-3 md:grid-cols-2">
+            {visibleAddrs.map((a) => {
+              const active = a.id === address?.id
+              return (
+                <div
+                  key={a.id}
+                  className={cn(
+                    'flex items-start gap-3 rounded-md border p-4 transition-colors',
+                    active ? 'border-[#1890ff] bg-[#e6f4ff]' : 'border-border hover:border-[#1890ff]',
+                  )}
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setAddrId(a.id)}
+                    className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                  >
+                    <MapPin className={cn('mt-0.5 size-4 shrink-0', active ? 'text-[#1890ff]' : 'text-muted-foreground')} aria-hidden />
+                    <span className="flex min-w-0 flex-col gap-1 text-sm">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-foreground">{a.name}</span>
+                        <span className="tabular-nums text-muted-foreground">{a.phone}</span>
+                        {a.isDefault && <span className="rounded-sm bg-[#1890ff] px-1.5 text-xs text-[#ffffff]">默认</span>}
+                        {a.tag && <span className="rounded-sm border border-border px-1.5 text-xs text-muted-foreground">{a.tag}</span>}
+                      </span>
+                      <span className="text-pretty leading-relaxed text-muted-foreground">{addressText(a)}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddrEditor({ mode: 'edit', address: a })}
+                    className="flex shrink-0 items-center gap-1 text-sm text-[#1890ff] hover:underline"
+                    aria-label={`编辑 ${a.name} 的收货地址`}
+                  >
+                    <Pencil className="size-3.5" aria-hidden />
+                    编辑
+                  </button>
                 </div>
-              </button>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        )}
       </Panel>
 
       <Panel title={isRent ? '承租方' : '买方'}>
@@ -568,9 +657,10 @@ export function CreateOrder({
                     />
                   </label>
                   <span className="ml-auto text-muted-foreground">
-                    店铺小计：<span className="font-medium text-foreground tabular-nums">¥{money(sub)}</span>
+                    店铺小计：<span className="font-medium text-foreground tabular-nums">¥{money(sub + (freightOf(shop)?.fee ?? 0))}</span>
                   </span>
                 </div>
+                <FreightDetail freight={freightOf(shop)} />
               </div>
             )
           })}
@@ -591,8 +681,9 @@ export function CreateOrder({
           )}
           <div className="flex justify-between">
             <dt className="text-muted-foreground">运费</dt>
-            <dd className="text-muted-foreground">商家接单后确认</dd>
+            <dd className="tabular-nums">{freightLabel(freight.fee, freight.cod)}</dd>
           </div>
+          {freight.cod && <p className="text-xs text-muted-foreground">到付运费由物流在收货时收取，不计入订单金额</p>}
           <div className="flex items-baseline justify-between border-t border-border pt-3">
             <dt className="font-semibold">预估应付总额</dt>
             <dd className="text-xl font-semibold text-[#e84749] tabular-nums">¥{money(payable)}</dd>
@@ -614,6 +705,34 @@ export function CreateOrder({
           提交商家接单
         </button>
       </div>
+
+      {addrEditor && (
+        <AddressDialog
+          address={addrEditor.mode === 'edit' ? addrEditor.address : undefined}
+          onClose={() => setAddrEditor(null)}
+          onSaved={(a) => {
+            setAddrId(a.id)
+            setAddrEditor(null)
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+function FreightDetail({ freight }: { freight: ShopFreight | undefined }) {
+  if (!freight || freight.lines.length === 0) return null
+  return (
+    <ul className="flex flex-col gap-1 border-t border-dashed border-border bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
+      {freight.lines.map((l) => (
+        <li key={l.template.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            运费模板：<span className="text-foreground">{l.template.name}</span>（{l.template.rule.mode}）
+          </span>
+          <span>{l.note}</span>
+          <span className="ml-auto text-sm text-foreground tabular-nums">{l.cod ? '到付' : `¥${money(l.fee)}`}</span>
+        </li>
+      ))}
+    </ul>
   )
 }

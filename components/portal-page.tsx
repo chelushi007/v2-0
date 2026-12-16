@@ -48,7 +48,7 @@ type PortalView =
   | { kind: 'detail'; id: string }
   | { kind: 'shop'; name: string }
   | { kind: 'purchase' }
-  | { kind: 'checkout'; biz: PortalBiz; ids: string[]; region: string }
+  | { kind: 'checkout'; biz: PortalBiz; ids: string[]; addressId: string }
 type BizFilter = 'all' | PortalBiz
 type NavId = 'home' | PortalBiz
 
@@ -161,13 +161,13 @@ export function PortalPage({
             onOpenGoods={openGoods}
             onRemove={(ids) => setPurchase((p) => p.filter((x) => !ids.includes(x.goodsId)))}
             onUpdate={(id, patch) => setPurchase((p) => p.map((x) => (x.goodsId === id ? { ...x, ...patch } : x)))}
-            onCreateOrder={(biz, ids, region) => pushView({ kind: 'checkout', biz, ids, region })}
+            onCreateOrder={(biz, ids, addressId) => pushView({ kind: 'checkout', biz, ids, addressId })}
           />
         )}
         {view.kind === 'checkout' && (
           <CreateOrder
             biz={view.biz}
-            region={view.region}
+            addressId={view.addressId}
             rows={toRows(purchase.filter((p) => view.ids.includes(p.goodsId)))}
             onBack={goBack}
             onHome={() => setView({ kind: 'home' })}
