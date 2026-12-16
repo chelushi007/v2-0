@@ -75,9 +75,7 @@ export function PurchaseList({
   const addresses = useAddresses()
   const [biz, setBiz] = useState<PortalBiz>('sale')
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [addrId, setAddrId] = useState(() => defaultAddress(addresses)?.id ?? '')
-  const [addrEditor, setAddrEditor] = useState<AddrEditor>(null)
-  const address = addresses.find((a) => a.id === addrId) ?? defaultAddress(addresses)
+  const address = defaultAddress(addresses)
 
   const tabRows = rows.filter((r) => r.g.biz === biz)
   const groups = groupByShop(tabRows)
@@ -228,36 +226,8 @@ export function PurchaseList({
         )}
       </section>
 
-      <section aria-label="结算明细" className="flex flex-col gap-4 rounded-md bg-card px-6 py-5 md:flex-row md:items-center md:justify-between">
+      <section aria-label="合计" className="flex flex-col gap-4 rounded-md bg-card px-6 py-5 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-3">
-          <h2 className="text-base font-semibold">结算明细</h2>
-          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-            <label htmlFor="purchase-address">收货地址：</label>
-            <select
-              id="purchase-address"
-              value={address?.id ?? ''}
-              onChange={(e) => setAddrId(e.target.value)}
-              className="h-9 w-96 max-w-full rounded-md border border-border bg-card px-3 text-sm text-foreground focus:border-[#1890ff] focus:outline-none"
-            >
-              {addresses.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {a.region}
-                  {a.isDefault ? '（默认）' : ''}
-                </option>
-              ))}
-            </select>
-            {address && (
-              <button type="button" onClick={() => setAddrEditor({ mode: 'edit', address })} className="flex items-center gap-1 text-[#1890ff] hover:underline">
-                <Pencil className="size-3.5" aria-hidden />
-                编辑
-              </button>
-            )}
-            <button type="button" onClick={() => setAddrEditor({ mode: 'create' })} className="flex items-center gap-1 text-[#1890ff] hover:underline">
-              <Plus className="size-3.5" aria-hidden />
-              新增地址
-            </button>
-          </div>
-          {address && <p className="max-w-xl truncate text-xs text-muted-foreground">{addressText(address)}</p>}
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span>
               商品数量：<span className="text-foreground tabular-nums">{picked.length}</span>
@@ -277,31 +247,18 @@ export function PurchaseList({
               <span className="text-base font-semibold">预估订单总价（元）</span>
               <span className="text-lg font-semibold text-[#e84749] tabular-nums">¥{money(total)}</span>
             </p>
-            <span className="text-xs text-muted-foreground">
-              {freight.fee > 0 ? `含运费 ¥${money(freight.fee)}，` : ''}运费按商家运费模板计算，最终以实际订单总价为准
-            </span>
+            {freight.fee > 0 && <span className="text-xs text-muted-foreground tabular-nums">含运费 ¥{money(freight.fee)}</span>}
           </div>
           <button
             type="button"
-            disabled={picked.length === 0 || !address}
-            onClick={() => address && onCreateOrder(biz, picked.map((r) => r.g.id), address.id)}
+            disabled={picked.length === 0}
+            onClick={() => onCreateOrder(biz, picked.map((r) => r.g.id), address?.id ?? '')}
             className={SUBMIT_BTN}
           >
             创建订单
           </button>
         </div>
       </section>
-
-      {addrEditor && (
-        <AddressDialog
-          address={addrEditor.mode === 'edit' ? addrEditor.address : undefined}
-          onClose={() => setAddrEditor(null)}
-          onSaved={(a) => {
-            setAddrId(a.id)
-            setAddrEditor(null)
-          }}
-        />
-      )}
     </div>
   )
 }
