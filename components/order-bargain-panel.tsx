@@ -71,12 +71,14 @@ export function openBargainCount(o: AnyOrder) {
   return n;
 }
 
-/** 订单是否还允许发起议价：合同发起前、未结束 */
+/** 订单是否还允许发起议价：未结束，且卖方尚未发生任何履约操作（合同、对账、发货、收款） */
 export function canBargain(o: AnyOrder) {
   if (o.contractNo) return false;
   if (o.status === "cancelled" || o.status === "done") return false;
   if (o.kind === "sale" && o.status === "afterSale") return false;
   if (o.statements?.length) return false;
+  if (o.shipments?.length) return false;
+  if (o.payments?.length) return false;
   return true;
 }
 

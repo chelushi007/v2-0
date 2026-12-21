@@ -12,6 +12,7 @@ import { SaleConfirmPaidPage } from "@/components/sale-confirm-paid-page";
 import { invoiceProfileOf } from "@/lib/invoice-profiles";
 import { initiateLabel, initiateNote } from "@/lib/contract-data";
 import { VoucherPreview } from "@/components/payment-voucher";
+import { canBargain } from "@/components/order-bargain-panel";
 import {
   ProviderSettlePage,
   type ProviderSettleMode,
@@ -364,6 +365,18 @@ function addPayment(
   };
 }
 
+/** 执行中订单的「发起议价」入口：直达订单详情「议价记录」页签按规格出价 */
+function bargainEntry<T>(): ActionDef<T> {
+  return {
+    id: "bargain",
+    group: "议价",
+    label: "发起议价",
+    instant: true,
+    apply: (x) => x,
+    toast: () => "",
+  };
+}
+
 /** 销售 / 租赁订单追加一条议价记录 */
 function addBargain(
   x: { bargains?: Bargain[] },
@@ -662,20 +675,11 @@ function rentSettleActions(o: RentOrder, role: OrderRole): ActionDef<RentOrder>[
     toast: () => "",
   });
 
-  // 议价：在订单详情「议价记录」中按规格发起 / 处理；委托业务由服务商处理，非委托业务由商家处理
-  if (s === "negotiating") {
-    if (role === "buyer" || role === collectorRole(o))
-      list.push({
-        id: "bargain",
-        group: "议价",
-        label: role === "buyer" ? "议价" : "处理议价",
-        tone: "primary",
-        instant: true,
-        apply: (x) => x,
-        toast: () => "",
-      });
-    return list;
-  }
+  // 议价中：议价过程统一通过操作列「详情」→「议价记录」查看与处理，列表不再单列议价入口
+  if (s === "negotiating") return list;
+
+  // 执行中且出租方尚未发生任何履约操作时，承租方可发起议价
+  if (role === "buyer" && isRentExecuting(o) && canBargain(o)) list.push(bargainEntry<RentOrder>());
 
   if (s !== "cancelled" && s !== "done") {
     if (lessor && !o.contractNo) list.push(page("contract", "发起合同", "合同"));
@@ -1923,18 +1927,9 @@ function saleActions(o: SaleOrder, role: OrderRole): ActionDef<SaleOrder>[] {
   const beforeDelivery =
     s === "negotiating" || (exec && prog !== undefined && prog.shippedQty === 0 && (o.payments?.length ?? 0) === 0);
 
-  // 议价处理方：委托业务由服务商处理，非委托业务由商家处理
-  if (s === "negotiating" && (role === "buyer" || role === (o.provider ? "provider" : "seller"))) {
-    list.push({
-      id: "bargain",
-      group: "议价",
-      label: role === "buyer" ? "议价" : "处理议价",
-      tone: "primary",
-      instant: true,
-      apply: (x) => x,
-      toast: () => "",
-    });
-  }
+  // 议价中的过程通过操作列「详情」→「议价记录」查看与处理，不单列入口；
+  // 执行中且商家（委托业务为服务商）尚未发生任何履约操作时，买方可发起议价
+  if (role === "buyer" && exec && canBargain(o)) list.push(bargainEntry<SaleOrder>());
 
   if (s !== "negotiating" && s !== "cancelled") {
     if (!o.contractNo && role !== "buyer")

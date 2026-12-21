@@ -3,6 +3,8 @@ export type MenuNode = {
   label: string
   description?: string
   emphasized?: boolean
+  /** 不在左侧菜单中显示，仅能从页面内入口进入 */
+  hidden?: boolean
   children?: MenuNode[]
 }
 
@@ -30,6 +32,11 @@ const workbenchCommon = (prefix: string, role: string): MenuNode[] => [
         id: `${prefix}-settle-detail`,
         label: '账单明细',
         description: '每笔货款、租金、押金、退押金、代理货款的资金流水，按科目与收支方向查询、导出',
+      },
+      {
+        id: `${prefix}-settle-invoice`,
+        label: '发票管理',
+        description: '按结算单跟踪开票：受票方申请开票，开票方开具发票，开具后可下载',
       },
     ],
   },
@@ -66,6 +73,7 @@ export const menuTree: MenuNode[] = [
         id: 'seller-freight',
         label: '运费模板',
         description: '维护运费计费模板，发布商品、上架与委托时选择模板带出运费规则',
+        hidden: true,
       },
       ...workbenchCommon('seller', '商家'),
     ],

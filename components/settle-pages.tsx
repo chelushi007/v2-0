@@ -31,6 +31,7 @@ import {
   RequestInvoicePage,
 } from "@/components/settle-forms";
 import { TODAY, actorOf, fmtMoney, type OrderRole } from "@/lib/orders-data";
+import { InvoiceManagePage } from "@/components/invoice-manage-page";
 import {
   billActions,
   billStateMeta,
@@ -53,7 +54,7 @@ import {
   type LedgerKind,
 } from "@/lib/settle-data";
 
-export type SettleView = "overview" | "bill" | "detail";
+export type SettleView = "overview" | "bill" | "detail" | "invoice";
 
 type Props = {
   role: OrderRole;
@@ -762,5 +763,6 @@ function OverviewPage({ role, onGo, onOpenOrder }: Props) {
 export function SettlePage(props: Props) {
   if (props.view === "bill") return <BillsPage role={props.role} onOpenOrder={props.onOpenOrder} />;
   if (props.view === "detail") return <LedgerPage role={props.role} onOpenOrder={props.onOpenOrder} />;
+  if (props.view === "invoice") return <InvoiceManagePage role={props.role} />;
   return <OverviewPage {...props} />;
 }

@@ -165,7 +165,7 @@ export function Dashboard({ role, onNavigate, onOpenOrder, onOpenContract }: Pro
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 结算 / 合同操作后重新派生
     [role, entrusts, shopStats, version, contractVersion],
   );
-  const quick = (menuTree.find((n) => n.id === role)?.children ?? []).filter((n) => !n.id.endsWith("dashboard"));
+  const quick = (menuTree.find((n) => n.id === role)?.children ?? []).filter((n) => !n.id.endsWith("dashboard") && !n.hidden);
 
   return (
     <div className="flex flex-col gap-4">
