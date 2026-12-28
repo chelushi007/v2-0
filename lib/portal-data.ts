@@ -19,14 +19,16 @@ export type PortalGoods = {
   marketPrice?: number;
   /** 可售 / 可租数量 */
   stock: number;
-  /** 出售起订量 / 出租最短租期（天） */
+  /** 出售起订量（出租不设最短租期，起订量见 minRentQty） */
   minQty: number;
   /** 出租押金（元/单位） */
   deposit?: number;
   /** 出租起订量（单位数量） */
   minRentQty?: number;
-  /** 出租租期上限（天） */
-  maxDays?: number;
+  /** 出租：该规格可出租的租期开始日期（YYYY-MM-DD） */
+  rentStart?: string;
+  /** 出租：该规格可出租的租期结束日期（YYYY-MM-DD） */
+  rentEnd?: string;
   taxRate: string;
   shop: string;
   shopKind: "自营" | "委托";
@@ -57,7 +59,8 @@ export const portalGoods: PortalGoods[] = [
     minQty: 90,
     deposit: 60,
     minRentQty: 500,
-    maxDays: 720,
+    rentStart: "2027-01-01",
+    rentEnd: "2028-12-31",
     taxRate: "13%",
     shop: "中建三局华东物资租赁店",
     shopKind: "自营",
@@ -68,7 +71,7 @@ export const portalGoods: PortalGoods[] = [
     description: [
       "整层配套供应，含背楞、斜撑、销钉销片，支持按施工图纸配模深化。",
       "周转次数 ≥ 150 次，板面平整度 ≤ 2mm，可直接用于清水混凝土。",
-      "最短租期 90 天，到期可续租；归还时按合同约定验收损耗。",
+      "在规格租期内按需起租，到期可续租；归还时按合同约定验收损耗。",
     ],
     params: [
       ["材质", "6061-T6 铝合金"],
@@ -94,7 +97,8 @@ export const portalGoods: PortalGoods[] = [
     minQty: 60,
     deposit: 2800,
     minRentQty: 5,
-    maxDays: 540,
+    rentStart: "2027-01-01",
+    rentEnd: "2028-06-30",
     taxRate: "13%",
     shop: "苏州分公司模板租赁店",
     shopKind: "委托",
@@ -131,7 +135,8 @@ export const portalGoods: PortalGoods[] = [
     minQty: 30,
     deposit: 25,
     minRentQty: 20,
-    maxDays: 365,
+    rentStart: "2027-01-01",
+    rentEnd: "2027-12-31",
     taxRate: "13%",
     shop: "中建三局华东物资租赁店",
     shopKind: "自营",
@@ -389,12 +394,31 @@ export const portalCategories = [
   { code: "0000410110", name: "临建 · 板房", count: 18 },
 ];
 
+/** 起止日期之间的天数（含首尾），无效时返回 0 */
+export function rentDaysBetween(start?: string, end?: string): number {
+  if (!start || !end) return 0;
+  const d = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1;
+  return d > 0 ? d : 0;
+}
+
+/** 起租日期是否落在该规格租期内 */
+export function inRentTerm(g: Pick<PortalGoods, "rentStart" | "rentEnd">, start?: string, end?: string): boolean {
+  if (!start || !end || start > end) return false;
+  if (g.rentStart && start < g.rentStart) return false;
+  if (g.rentEnd && end > g.rentEnd) return false;
+  return true;
+}
+
 /** 进货单条目（买/租方在门户挑选、尚未下单的商品） */
 export type PurchaseItem = {
   goodsId: string;
   qty: number;
-  /** 出租：租期（天） */
+  /** 出租：租期（天），由起止日期计算 */
   days?: number;
+  /** 出租：起租日期 */
+  start?: string;
+  /** 出租：到期日期 */
+  end?: string;
   addedAt: string;
 };
 
@@ -402,9 +426,9 @@ export const initialPurchaseList: PurchaseItem[] = [
   { goodsId: "G-S-001", qty: 800, addedAt: "2024-11-04 09:05" },
   { goodsId: "G-S-003", qty: 400, addedAt: "2024-11-04 09:12" },
   { goodsId: "G-S-002", qty: 20, addedAt: "2024-11-04 10:30" },
-  { goodsId: "G-R-003", qty: 6000, days: 120, addedAt: "2024-11-03 15:20" },
-  { goodsId: "G-R-001", qty: 1200, days: 90, addedAt: "2024-11-03 16:02" },
-  { goodsId: "G-R-002", qty: 8, days: 60, addedAt: "2024-11-03 16:40" },
+  { goodsId: "G-R-003", qty: 6000, days: 120, start: "2027-01-05", end: "2027-05-04", addedAt: "2024-11-03 15:20" },
+  { goodsId: "G-R-001", qty: 1200, days: 90, start: "2027-01-05", end: "2027-04-04", addedAt: "2024-11-03 16:02" },
+  { goodsId: "G-R-002", qty: 8, days: 60, start: "2027-01-05", end: "2027-03-05", addedAt: "2024-11-03 16:40" },
 ];
 
 /** 收货地址（买/租方地址簿） */

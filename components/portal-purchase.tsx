@@ -11,6 +11,8 @@ import {
   type PortalBiz,
   type PortalGoods,
   type PurchaseItem,
+  inRentTerm,
+  rentDaysBetween,
 } from '@/lib/portal-data'
 import { useFreightTemplates } from '@/lib/freight-templates'
 import { freightByShop, type ShopFreight } from '@/lib/portal-freight'
@@ -104,7 +106,7 @@ export function PurchaseList({
   const cols =
     biz === 'sale'
       ? 'grid-cols-[minmax(0,1fr)_120px_120px_160px_130px_72px]'
-      : 'grid-cols-[minmax(0,1fr)_110px_150px_130px_110px_120px_72px]'
+      : 'grid-cols-[minmax(0,1fr)_110px_150px_240px_110px_120px_72px]'
 
   return (
     <div className="flex flex-col gap-4">
@@ -167,7 +169,7 @@ export function PurchaseList({
                   <>
                     <span className="text-center">含税日租金（元）</span>
                     <span className="text-center">数量</span>
-                    <span className="text-center">租期（天）</span>
+                    <span className="text-center">租期</span>
                     <span className="text-center">押金（元）</span>
                   </>
                 )}
@@ -318,13 +320,7 @@ function ItemRow({
         <>
           <span className="text-center tabular-nums">¥{price4(g.price)}</span>
           <Stepper value={it.qty} min={minQtyOf(g)} max={g.stock} label={`${g.name} 数量`} onChange={(qty) => onUpdate({ qty })} />
-          <Stepper
-            value={it.days ?? g.minQty}
-            min={g.minQty}
-            max={g.maxDays ?? 3650}
-            label={`${g.name} 租期`}
-            onChange={(days) => onUpdate({ days })}
-          />
+          <RentTermInput item={it} goods={g} onChange={(start, end) => onUpdate({ start, end, days: rentDaysBetween(start, end) })} />
           <span className="text-center tabular-nums">¥{money(rowDeposit(row))}</span>
         </>
       )}
@@ -333,6 +329,28 @@ function ItemRow({
         删除
       </button>
     </li>
+  )
+}
+
+function RentTermInput({ item, goods: g, onChange }: { item: PurchaseItem; goods: PortalGoods; onChange: (start: string, end: string) => void }) {
+  const start = item.start ?? ''
+  const end = item.end ?? ''
+  const invalid = !inRentTerm(g, start, end)
+  const field = cn(
+    'h-7 w-full min-w-0 rounded border bg-card px-1.5 text-xs tabular-nums outline-none focus:border-[#1890ff]',
+    invalid ? 'border-[#e84749]' : 'border-border',
+  )
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div className="flex w-full items-center gap-1">
+        <input type="date" aria-label={`${g.name} 起租日期`} value={start} min={g.rentStart} max={end || g.rentEnd} aria-invalid={invalid} onChange={(e) => onChange(e.target.value, end)} className={field} />
+        <span className="text-xs text-muted-foreground">至</span>
+        <input type="date" aria-label={`${g.name} 到期日期`} value={end} min={start || g.rentStart} max={g.rentEnd} aria-invalid={invalid} onChange={(e) => onChange(start, e.target.value)} className={field} />
+      </div>
+      <span className={cn('text-xs tabular-nums', invalid ? 'text-[#e84749]' : 'text-muted-foreground')}>
+        {invalid ? `需在 ${g.rentStart ?? '即日起'} 至 ${g.rentEnd ?? '不限'} 内` : `共 ${item.days ?? rentDaysBetween(start, end)} 天`}
+      </span>
+    </div>
   )
 }
 
@@ -414,7 +432,6 @@ export function CreateOrder({
   const [addrId, setAddrId] = useState(addressId)
   const [expanded, setExpanded] = useState(false)
   const [addrEditor, setAddrEditor] = useState<AddrEditor>(null)
-  const [startDates, setStartDates] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   const address = addresses.find((a) => a.id === addrId) ?? defaultAddress(addresses)
@@ -435,9 +452,9 @@ export function CreateOrder({
       return
     }
     if (isRent) {
-      const missing = groups.find(({ shop }) => !(startDates[shop] ?? today()))
-      if (missing) {
-        setError(`请填写「${missing.shop}」的预计起租日期`)
+      const bad = rows.find((r) => !inRentTerm(r.g, r.it.start, r.it.end))
+      if (bad) {
+        setError(`「${bad.g.name}」的租期需在规格租期 ${bad.g.rentStart ?? '即日起'} 至 ${bad.g.rentEnd ?? '不限'} 内，请返回进货单修改`)
         return
       }
     }
@@ -558,7 +575,7 @@ export function CreateOrder({
                       <th className="px-4 py-2 text-left font-normal">商品</th>
                       <th className="px-2 py-2 text-right font-normal">{isRent ? '含税日租金（元）' : '含税单价（元）'}</th>
                       <th className="px-2 py-2 text-right font-normal">数量</th>
-                      {isRent && <th className="px-2 py-2 text-right font-normal">租期（天）</th>}
+                      {isRent && <th className="px-2 py-2 text-right font-normal">租期</th>}
                       {isRent && <th className="px-2 py-2 text-right font-normal">押金（元）</th>}
                       <th className="px-4 py-2 text-right font-normal">商品总额（元）</th>
                     </tr>
@@ -583,7 +600,16 @@ export function CreateOrder({
                         <td className="px-2 py-3 text-right tabular-nums">
                           {r.it.qty.toLocaleString('zh-CN')} {r.g.unit}
                         </td>
-                        {isRent && <td className="px-2 py-3 text-right tabular-nums">{r.it.days}</td>}
+                        {isRent && (
+                          <td className="px-2 py-3 text-right tabular-nums">
+                            <span className="flex flex-col items-end leading-5">
+                              <span className="whitespace-nowrap">
+                                {r.it.start ?? '—'} 至 {r.it.end ?? '—'}
+                              </span>
+                              <span className="text-xs text-muted-foreground">共 {r.it.days ?? 0} 天</span>
+                            </span>
+                          </td>
+                        )}
                         {isRent && <td className="px-2 py-3 text-right tabular-nums">¥{money(rowDeposit(r))}</td>}
                         <td className="px-4 py-3 text-right tabular-nums">¥{money(rowAmount(r))}</td>
                       </tr>
@@ -591,17 +617,6 @@ export function CreateOrder({
                   </tbody>
                 </table>
                 <div className="flex flex-wrap items-center gap-4 border-t border-border px-4 py-3 text-sm">
-                  {isRent && (
-                    <label className="flex items-center gap-2 text-muted-foreground">
-                      预计起租日期
-                      <input
-                        type="date"
-                        value={startDates[shop] ?? today()}
-                        onChange={(e) => setStartDates((p) => ({ ...p, [shop]: e.target.value }))}
-                        className="h-8 rounded-md border border-border bg-card px-2 text-foreground focus:border-[#1890ff] focus:outline-none"
-                      />
-                    </label>
-                  )}
                   <span className="ml-auto text-muted-foreground">
                     店铺小计：<span className="font-medium text-foreground tabular-nums">¥{money(sub + (freightOf(shop)?.fee ?? 0))}</span>
                   </span>

@@ -2170,13 +2170,42 @@ type ListDraftLine = {
   deposit: string;
   /** 出租：单件原值，押金按所有上架商品原值之和 × 比例计算 */
   originalValue: string;
+  /** 出租：该规格可租的起止日期 */
+  rentStart: string;
+  rentEnd: string;
 };
 
+function isoDate(d: Date) {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function defaultRentTerm() {
+  const start = new Date();
+  const end = new Date(start);
+  end.setFullYear(end.getFullYear() + 1);
+  end.setDate(end.getDate() - 1);
+  return { rentStart: isoDate(start), rentEnd: isoDate(end) };
+}
+
+function rentTermOk(start: string, end: string) {
+  return Boolean(start && end && start <= end);
+}
+
+function fmtRentTerm(start?: string, end?: string) {
+  return start && end ? `${start} 至 ${end}` : "—";
+}
+
 function initListLines(items: Goods[], type: BizType) {
+  const fallbackTerm = defaultRentTerm();
   return Object.fromEntries(
     items.map((g) => {
       const available = g.stock - lockedStock(g);
       const last = defaultPrice(g, type);
+      const term =
+        last?.rentStart && last?.rentEnd
+          ? { rentStart: last.rentStart, rentEnd: last.rentEnd }
+          : fallbackTerm;
       return [
         g.code,
         {
@@ -2192,6 +2221,7 @@ function initListLines(items: Goods[], type: BizType) {
               : last?.marketPrice !== undefined
                 ? String(last.marketPrice)
                 : "",
+          ...term,
         } satisfies ListDraftLine,
       ];
     }),
@@ -2232,8 +2262,6 @@ function ListDialog({
   const setLine = (code: string, patch: Partial<ListDraftLine>) =>
     setLines((m) => ({ ...m, [code]: { ...m[code], ...patch } }));
   const [period, setPeriod] = useState<"天" | "月">("天");
-  const [minDays, setMinDays] = useState("");
-  const [maxDays, setMaxDays] = useState("");
   const [taxRate, setTaxRate] = useState("13%");
   const [negotiable, setNegotiable] = useState(false);
   const [lossRule, setLossRule] = useState("");
@@ -2258,7 +2286,8 @@ function ListDialog({
     const priceOk = !d.on || Number(d.price) > 0;
     const depositOk =
       !d.on || type === "sale" || (d.originalValue !== "" && Number(d.originalValue) > 0);
-    return { g, d, available, qty, qtyOk, priceOk, depositOk };
+    const termOk = !d.on || type === "sale" || rentTermOk(d.rentStart, d.rentEnd);
+    return { g, d, available, qty, qtyOk, priceOk, depositOk, termOk };
   });
   const included = lineState.filter((x) => x.d.on);
   const ratio = Number(depositRatio);
@@ -2270,14 +2299,10 @@ function ListDialog({
     0,
   );
   const totalDeposit = Math.round(totalOriginal * (ratio || 0)) / 100;
-  const rentOk =
-    type === "sale" ||
-    (Number(minDays) > 0 && (maxDays === "" || Number(maxDays) >= Number(minDays)));
   const ok =
     included.length > 0 &&
-    lineState.every((x) => x.qtyOk && x.priceOk && x.depositOk) &&
+    lineState.every((x) => x.qtyOk && x.priceOk && x.depositOk && x.termOk) &&
     Boolean(taxRate) &&
-    rentOk &&
     ratioOk &&
     listingRulesOk(rules);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
@@ -2310,8 +2335,8 @@ function ListDialog({
                 originalValue: Number(d.originalValue),
                 depositRatio: ratio,
                 deposit: unitDeposit(d),
-                minDays: Number(minDays),
-                maxDays: maxDays ? Number(maxDays) : undefined,
+                rentStart: d.rentStart,
+                rentEnd: d.rentEnd,
                 lossRule: lossRule.trim() || undefined,
               };
         return { code: g.code, listing };
@@ -2319,7 +2344,10 @@ function ListDialog({
     );
   };
 
-  const cols = `24px minmax(130px,1fr) 72px 72px 120px 130px 110px 110px`;
+  const cols =
+    type === "sale"
+      ? `24px minmax(130px,1fr) 72px 72px 120px 130px 110px 110px`
+      : `24px minmax(130px,1fr) 72px 72px 120px 130px 110px 110px 272px`;
 
   return (
     <Modal
@@ -2415,8 +2443,9 @@ function ListDialog({
             <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
             <span>上架数量</span>
             <span>{type === "sale" ? "起订量" : "单件原值"}</span>
+            {type === "rent" && <span>租期（开始 - 结束）</span>}
           </div>
-          {lineState.map(({ g, d, available, qtyOk, priceOk, depositOk }) => (
+          {lineState.map(({ g, d, available, qtyOk, priceOk, depositOk, termOk }) => (
             <div
               key={g.code}
               className={cn(
@@ -2511,6 +2540,44 @@ function ListDialog({
                   )}
                 </span>
               )}
+              {type === "rent" && (
+                <span className="flex flex-col gap-0.5">
+                  <span className="flex items-center gap-1.5">
+                    <input
+                      type="date"
+                      aria-label={`${g.spec} 租期开始`}
+                      value={d.rentStart}
+                      max={d.rentEnd || undefined}
+                      onChange={(e) => setLine(g.code, { rentStart: e.target.value })}
+                      disabled={!d.on}
+                      aria-invalid={!termOk}
+                      className={cn(
+                        "h-9 w-full min-w-0 rounded border bg-background px-2 text-sm tabular-nums outline-none focus:border-[#1890ff] disabled:opacity-50",
+                        !termOk && "border-[#ff4d4f]",
+                      )}
+                    />
+                    <span className="text-muted-foreground">-</span>
+                    <input
+                      type="date"
+                      aria-label={`${g.spec} 租期结束`}
+                      value={d.rentEnd}
+                      min={d.rentStart || undefined}
+                      onChange={(e) => setLine(g.code, { rentEnd: e.target.value })}
+                      disabled={!d.on}
+                      aria-invalid={!termOk}
+                      className={cn(
+                        "h-9 w-full min-w-0 rounded border bg-background px-2 text-sm tabular-nums outline-none focus:border-[#1890ff] disabled:opacity-50",
+                        !termOk && "border-[#ff4d4f]",
+                      )}
+                    />
+                  </span>
+                  {!termOk && (
+                    <span className="text-[11px] leading-4 text-[#ff4d4f]">
+                      请填写租期，结束日期不可早于开始日期
+                    </span>
+                  )}
+                </span>
+              )}
             </div>
           ))}
         </div>
@@ -2567,34 +2634,6 @@ function ListDialog({
                     </label>
                   ))}
                 </div>
-              </DialogField>
-              <DialogField label="最短租期" required>
-                <DialogInput
-                  label="最短租期"
-                  type="number"
-                  value={minDays}
-                  onChange={setMinDays}
-                  placeholder="0"
-                  suffix={period}
-                  invalid={minDays !== "" && Number(minDays) <= 0}
-                />
-              </DialogField>
-              <DialogField
-                label="最长租期"
-                hint={
-                  maxDays && Number(maxDays) < Number(minDays)
-                    ? "不可小于最短租期"
-                    : undefined
-                }
-              >
-                <DialogInput
-                  label="最长租期"
-                  type="number"
-                  value={maxDays}
-                  onChange={setMaxDays}
-                  placeholder="不限"
-                  suffix={period}
-                />
               </DialogField>
             </>
           )}
@@ -3310,6 +3349,8 @@ const specSummaryColumns =
   "118px minmax(160px,1.2fr) 100px 100px 100px 100px minmax(100px,0.8fr) 80px";
 const batchLineColumns =
   "118px minmax(150px,1.2fr) 90px 90px minmax(170px,1fr) 100px 90px 90px 120px";
+const rentBatchLineColumns =
+  "118px minmax(150px,1.2fr) 90px 90px minmax(170px,1fr) 190px 100px 90px 90px 120px";
 const entrustColumns =
   "110px 92px minmax(170px,1fr) 120px 110px minmax(200px,1.2fr) 80px 90px";
 
@@ -3725,12 +3766,7 @@ function ListingDetail({
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <DescItem label="租售方式">{meta.label}</DescItem>
           {rent && <DescItem label="计租周期">按{first.period ?? "天"}</DescItem>}
-          {rent && (
-            <DescItem label="租期">
-              {first.minDays ?? "—"} {first.period ?? "天"} 起
-              {first.maxDays ? `，最长 ${first.maxDays} ${first.period ?? "天"}` : "，不限最长"}
-            </DescItem>
-          )}
+          {rent && <DescItem label="租期">按规格设置，见上架明细；不设最短起租期</DescItem>}
           <DescItem label="税率">{first.taxRate ?? "—"}</DescItem>
           <DescItem label="履约方式">货款并行（对账、付款、发货互不前置）</DescItem>
           <DescItem label="议价">
@@ -3751,13 +3787,14 @@ function ListingDetail({
       >
         <div
           className="grid items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground"
-          style={{ gridTemplateColumns: batchLineColumns }}
+          style={{ gridTemplateColumns: rent ? rentBatchLineColumns : batchLineColumns }}
         >
           <span>规格编码</span>
           <span>规格型号</span>
           <span>库存</span>
           <span>市场单价</span>
           <span>{rent ? "租金单价（含税） / 押金" : "销售单价（含税） / 起订量"}</span>
+          {rent && <span>租期</span>}
           <span>上架数量</span>
           <span>{rent ? "已租" : "已售"}</span>
           <span>剩余</span>
@@ -3769,7 +3806,7 @@ function ListingDetail({
             <div
               key={l.id}
               className="grid items-center gap-3 border-b border-border px-4 py-2.5 text-sm last:border-0"
-              style={{ gridTemplateColumns: batchLineColumns }}
+              style={{ gridTemplateColumns: rent ? rentBatchLineColumns : batchLineColumns }}
             >
               <span className="font-mono text-xs text-muted-foreground">{g.code}</span>
               <span className="truncate font-medium" title={g.spec}>
@@ -3791,6 +3828,12 @@ function ListingDetail({
                       : "起订量不限"}
                 </span>
               </span>
+              {rent && (
+                <span className="flex flex-col text-xs leading-5 tabular-nums">
+                  <span>{l.rentStart ?? "—"}</span>
+                  <span className="text-muted-foreground">至 {l.rentEnd ?? "—"}</span>
+                </span>
+              )}
               <span className="tabular-nums">
                 {l.quantity.toLocaleString()} {g.unit}
               </span>

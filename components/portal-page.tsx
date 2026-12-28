@@ -38,6 +38,8 @@ import {
   type PortalGoods,
   type PortalShop,
   type PurchaseItem,
+  inRentTerm,
+  rentDaysBetween,
 } from '@/lib/portal-data'
 import type { RoleId } from '@/lib/menu'
 import { CreateOrder, PurchaseList, toRows } from '@/components/portal-purchase'
@@ -53,6 +55,8 @@ type BizFilter = 'all' | PortalBiz
 type NavId = 'home' | PortalBiz
 
 type BargainRecord = { goodsId: string; qty: number; days?: number; price: number; note: string; at: string }
+type RentTerm = { days: number; start: string; end: string }
+const todayIso = () => new Date().toISOString().slice(0, 10)
 
 export function PortalPage({
   onEnter,
@@ -95,11 +99,11 @@ export function PortalPage({
 
   const goods = useMemo(() => portalGoods.filter((g) => matchSearch(g, search)), [search])
 
-  const addToPurchase = (g: PortalGoods, qty: number, days?: number) => {
+  const addToPurchase = (g: PortalGoods, qty: number, term?: RentTerm) => {
     setPurchase((prev) => {
       const exists = prev.find((p) => p.goodsId === g.id)
-      if (exists) return prev.map((p) => (p.goodsId === g.id ? { ...p, qty: p.qty + qty, days: days ?? p.days } : p))
-      return [...prev, { goodsId: g.id, qty, days, addedAt: nowStamp() }]
+      if (exists) return prev.map((p) => (p.goodsId === g.id ? { ...p, qty: p.qty + qty, ...(term ?? {}) } : p))
+      return [...prev, { goodsId: g.id, qty, ...(term ?? {}), addedAt: nowStamp() }]
     })
     notify(`已加入进货单：${g.name}`)
   }
@@ -140,7 +144,7 @@ export function PortalPage({
             goods={detailGoods}
             pendingBargain={bargains.find((b) => b.goodsId === detailGoods.id)}
             onBack={goBack}
-            onAdd={(qty, days) => addToPurchase(detailGoods, qty, days)}
+            onAdd={(qty, term) => addToPurchase(detailGoods, qty, term)}
             onViewBargain={() => setView({ kind: 'purchase' })}
             onOpenShop={() => openShop(detailGoods.shop)}
             purchase={purchase}
@@ -1159,7 +1163,7 @@ function GoodsDetail({
   goods: PortalGoods
   pendingBargain?: BargainRecord
   onBack: () => void
-  onAdd: (qty: number, days?: number) => void
+  onAdd: (qty: number, term?: RentTerm) => void
   onViewBargain: () => void
   onOpenShop: () => void
   purchase: PurchaseItem[]
@@ -1170,7 +1174,6 @@ function GoodsDetail({
 }) {
   const shopInfo = portalShops.find((s) => s.name === g.shop)
   const isRent = g.biz === 'rent'
-  const minDays = isRent ? g.minQty : 0
   const minQty = isRent ? (g.minRentQty ?? 1) : g.minQty
   const today = new Date().toISOString().slice(0, 10)
   const addDays = (iso: string, n: number) => {
@@ -1179,17 +1182,23 @@ function GoodsDetail({
     return t.toISOString().slice(0, 10)
   }
   const [qty, setQty] = useState(String(minQty))
-  const [startDate, setStartDate] = useState(today)
-  const [endDate, setEndDate] = useState(() => addDays(today, Math.max(minDays - 1, 0)))
+  const termStart = g.rentStart && g.rentStart > today ? g.rentStart : today
+  const termEnd = g.rentEnd
+  const [startDate, setStartDate] = useState(termStart)
+  const [endDate, setEndDate] = useState(() => {
+    const e = addDays(termStart, 29)
+    return termEnd && e > termEnd ? termEnd : e
+  })
   const [address, setAddress] = useState('北京市 / 市辖区 / 海淀区')
   const q = Number(qty) || 0
-  const d = isRent ? Math.max(0, Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000) + 1) : 0
+  const d = isRent ? rentDaysBetween(startDate, endDate) : 0
   const rate = (parseFloat(g.taxRate) || 0) / 100
   const total = isRent ? g.price * q * d : g.price * q
   const tax = total - total / (1 + rate)
   const depositTotal = isRent && g.deposit ? g.deposit * q : 0
   const qtyInvalid = q < minQty
-  const daysInvalid = isRent && (d < minDays || (g.maxDays !== undefined && d > g.maxDays))
+  const daysInvalid = isRent && (d <= 0 || !inRentTerm(g, startDate, endDate))
+  const termText = `${g.rentStart ?? '即日起'} 至 ${g.rentEnd ?? '不限'}`
   const step = (delta: number) => setQty(String(Math.max(0, q + delta)))
 
   const infoRows: [string, ReactNode][] = [
@@ -1202,12 +1211,12 @@ function GoodsDetail({
             '租期',
             <span key="term" className="flex flex-wrap items-center gap-2">
               <span className={cn('flex h-7 items-center gap-2 rounded border bg-card px-2 text-xs', daysInvalid ? 'border-[#f5222d]' : 'border-border')}>
-                <input type="date" value={startDate} max={endDate} onChange={(e) => setStartDate(e.target.value)} aria-label="起租日期" className="bg-transparent outline-none" />
+                <input type="date" value={startDate} min={g.rentStart} max={endDate} onChange={(e) => setStartDate(e.target.value)} aria-label="起租日期" className="bg-transparent outline-none" />
                 <span className="text-muted-foreground">至</span>
-                <input type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} aria-label="到期日期" className="bg-transparent outline-none" />
+                <input type="date" value={endDate} min={startDate} max={termEnd} onChange={(e) => setEndDate(e.target.value)} aria-label="到期日期" className="bg-transparent outline-none" />
               </span>
               <span className={cn('text-xs', daysInvalid ? 'text-[#f5222d]' : 'text-muted-foreground')}>
-                （共 {d} 天{daysInvalid ? `，需 ${minDays}${g.maxDays ? `–${g.maxDays}` : ''} 天` : ''}）
+                （共 {d} 天{daysInvalid ? `，需在规格租期 ${termText} 内` : ''}）
               </span>
             </span>,
           ],
@@ -1314,13 +1323,9 @@ function GoodsDetail({
                     {fmtCny(minQty)} {g.unit}
                   </dd>
                 </div>
-                <div className="flex gap-3">
-                  <dt className="w-20 shrink-0 text-muted-foreground">起租时长</dt>
-                  <dd className="tabular-nums">{minDays} 天</dd>
-                </div>
-                <div className="flex gap-3">
-                  <dt className="w-14 shrink-0 text-muted-foreground">起租上限</dt>
-                  <dd className="tabular-nums">{g.maxDays ? `${g.maxDays} 天` : '不限'}</dd>
+                <div className="col-span-2 flex gap-3">
+                  <dt className="w-20 shrink-0 text-muted-foreground">租期</dt>
+                  <dd className="tabular-nums">{termText}</dd>
                 </div>
               </dl>
             )}
@@ -1341,7 +1346,7 @@ function GoodsDetail({
       <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-6">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">选择商品规格</h2>
-          <Button className={PRIMARY_BTN} disabled={qtyInvalid || daysInvalid} onClick={() => onAdd(q, isRent ? d : undefined)}>
+          <Button className={PRIMARY_BTN} disabled={qtyInvalid || daysInvalid} onClick={() => onAdd(q, isRent ? { days: d, start: startDate, end: endDate } : undefined)}>
             <ShoppingCart data-icon="inline-start" />
             加入进货单
           </Button>
@@ -1359,8 +1364,7 @@ function GoodsDetail({
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">税率</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">库存</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">起订量</th>
-                {isRent && <th scope="col" className="px-3 py-2.5 text-right font-medium">起租时长（天）</th>}
-                {isRent && <th scope="col" className="px-3 py-2.5 text-right font-medium">租期上限（天）</th>}
+                {isRent && <th scope="col" className="px-3 py-2.5 text-right font-medium">租期</th>}
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">数量（{g.unit}）</th>
               </tr>
             </thead>
@@ -1374,8 +1378,7 @@ function GoodsDetail({
                 <td className="px-3 py-3 text-right">{g.taxRate}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.stock)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{fmtCny(minQty)}</td>
-                {isRent && <td className="px-3 py-3 text-right tabular-nums">{minDays}</td>}
-                {isRent && <td className="px-3 py-3 text-right tabular-nums">{g.maxDays ?? '不限'}</td>}
+                {isRent && <td className="whitespace-nowrap px-3 py-3 text-right text-xs tabular-nums">{termText}</td>}
                 <td className="px-3 py-3">
                   <div className={cn('ml-auto flex h-8 w-fit items-stretch overflow-hidden rounded border bg-card', qtyInvalid ? 'border-[#f5222d]' : 'border-border')}>
                     <button type="button" onClick={() => step(-1)} aria-label="减少数量" className="flex w-8 items-center justify-center text-muted-foreground hover:bg-muted">
@@ -1502,7 +1505,8 @@ function BargainDialog({
 }) {
   const isRent = g.biz === 'rent'
   const [qty, setQty] = useState(String(defaultQty ?? g.minQty))
-  const [days, setDays] = useState(String(defaultDays ?? (isRent ? g.minQty : '')))
+  const maxTermDays = rentDaysBetween(g.rentStart && g.rentStart > todayIso() ? g.rentStart : todayIso(), g.rentEnd) || 3650
+  const [days, setDays] = useState(String(defaultDays ?? (isRent ? Math.min(30, maxTermDays) : '')))
   const [price, setPrice] = useState('')
   const [note, setNote] = useState('')
   const q = Number(qty) || 0
@@ -1510,7 +1514,7 @@ function BargainDialog({
   const p = Number(price) || 0
   const priceInvalid = price !== '' && (p <= 0 || p >= g.price)
   const qtyInvalid = isRent ? q <= 0 : q < g.minQty
-  const daysInvalid = isRent && d < g.minQty
+  const daysInvalid = isRent && (d <= 0 || d > maxTermDays)
   const canSubmit = p > 0 && !priceInvalid && !qtyInvalid && !daysInvalid
   const total = isRent ? p * q * d : p * q
   const listTotal = isRent ? g.price * q * d : g.price * q
@@ -1550,7 +1554,7 @@ function BargainDialog({
           <DialogInput label="议价数量" type="number" value={qty} onChange={setQty} invalid={qtyInvalid} suffix={g.unit} />
         </DialogField>
         {isRent && (
-          <DialogField label="租期（天）" required hint={`最短 ${g.minQty} 天`}>
+          <DialogField label="租期（天）" required hint={`不设最短租期，需在规格租期内（最长 ${maxTermDays} 天）`}>
             <DialogInput label="议价租期" type="number" value={days} onChange={setDays} invalid={daysInvalid} suffix="天" />
           </DialogField>
         )}
