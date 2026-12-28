@@ -91,6 +91,8 @@ type ProviderListing = {
   period?: "天" | "月";
   deposit?: number;
   minDays?: number;
+  rentStart?: string;
+  rentEnd?: string;
   minOrder?: number;
   quantity: number;
   used: number;
@@ -297,7 +299,8 @@ const seed: EntrustedGoods[] = [
         price: 11.5,
         period: "天",
         deposit: 3000,
-        minDays: 180,
+        rentStart: "2025-01-01",
+        rentEnd: "2026-12-31",
         quantity: 100,
         used: 62,
       },
@@ -343,7 +346,8 @@ const seed: EntrustedGoods[] = [
         price: 11.5,
         period: "天",
         deposit: 3000,
-        minDays: 180,
+        rentStart: "2025-01-01",
+        rentEnd: "2026-12-31",
         quantity: 80,
         used: 40,
       },
