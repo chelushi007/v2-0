@@ -673,7 +673,6 @@ function ListingAuditDetail({ audit: a, onClose, onReview }: { audit: ListingAud
                 <th className="py-1.5 font-medium">规格</th>
                 <th className="py-1.5 text-right font-medium">{a.biz === '出租' ? '日租金' : '售价'}</th>
                 <th className="py-1.5 text-right font-medium">数量</th>
-                {a.biz === '出租' && <th className="py-1.5 text-right font-medium">租期</th>}
               </tr>
             </thead>
             <tbody>
@@ -690,11 +689,6 @@ function ListingAuditDetail({ audit: a, onClose, onReview }: { audit: ListingAud
                   <td className="py-2 text-right tabular-nums">
                     {it.qty.toLocaleString()} {it.unit}
                   </td>
-                  {a.biz === '出租' && (
-                    <td className="whitespace-nowrap py-2 text-right text-xs tabular-nums">
-                      {it.rentStart || it.rentEnd ? `${it.rentStart ?? '即日起'} 至 ${it.rentEnd ?? '不限'}` : '—'}
-                    </td>
-                  )}
                 </tr>
               ))}
             </tbody>

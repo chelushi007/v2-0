@@ -91,8 +91,6 @@ type ProviderListing = {
   period?: "天" | "月";
   deposit?: number;
   minDays?: number;
-  rentStart?: string;
-  rentEnd?: string;
   minOrder?: number;
   quantity: number;
   used: number;
@@ -299,8 +297,6 @@ const seed: EntrustedGoods[] = [
         price: 11.5,
         period: "天",
         deposit: 3000,
-        rentStart: "2025-01-01",
-        rentEnd: "2026-12-31",
         quantity: 100,
         used: 62,
       },
@@ -346,8 +342,6 @@ const seed: EntrustedGoods[] = [
         price: 11.5,
         period: "天",
         deposit: 3000,
-        rentStart: "2025-01-01",
-        rentEnd: "2026-12-31",
         quantity: 80,
         used: 40,
       },
@@ -1293,28 +1287,7 @@ type ListDraftLine = {
   markupValue: string;
   quantity: string;
   minOrder: string;
-  rentStart: string;
-  rentEnd: string;
 };
-
-function isoDate(d: Date) {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-function defaultRentTerm(g: EntrustedGoods) {
-  const last = [...g.listings].reverse().find((l) => l.rentStart && l.rentEnd);
-  if (last?.rentStart && last.rentEnd) return { rentStart: last.rentStart, rentEnd: last.rentEnd };
-  const start = new Date();
-  const end = new Date(start);
-  end.setFullYear(end.getFullYear() + 1);
-  end.setDate(end.getDate() - 1);
-  return { rentStart: isoDate(start), rentEnd: isoDate(end) };
-}
-
-function rentTermOk(start: string, end: string) {
-  return Boolean(start && end && start <= end);
-}
 
 function markupPrice(base: number, mode: MarkupMode, v: string) {
   const n = Number(v);
@@ -1353,7 +1326,6 @@ function ListDialog({
             markupValue: "",
             quantity: available > 0 ? String(available) : "",
             minOrder: "",
-            ...defaultRentTerm(g),
           },
         ];
       }),
@@ -1382,8 +1354,7 @@ function ListDialog({
       byFee || !d.on || (d.markupValue !== "" && Number(d.markupValue) >= 0 && !exceeds);
     const price = byFee ? g.basePrice : markupPrice(g.basePrice, markupMode, d.markupValue);
     const profit = byFee ? unitServiceFee(g) : round2(price - g.basePrice);
-    const termOk = !d.on || type === "sale" || rentTermOk(d.rentStart, d.rentEnd);
-    return { g, d, available, qty, qtyOk, markupOk, exceeds, price, profit, termOk };
+    return { g, d, available, qty, qtyOk, markupOk, exceeds, price, profit };
   });
   const included = lineState.filter((x) => x.d.on);
   // 区域禁售与运费随委托商品带入，服务商上架时不可修改
@@ -1394,7 +1365,7 @@ function ListDialog({
   const taxText = head?.taxRate ? (head.taxRate === "不含税" ? "不含税报价" : `含税 ${head.taxRate}`) : "委托方未设置";
   const ok =
     included.length > 0 &&
-    lineState.every((x) => x.qtyOk && x.markupOk && x.termOk);
+    lineState.every((x) => x.qtyOk && x.markupOk);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
   const totalProfit = included.reduce((s, x) => s + x.profit * x.qty, 0);
   const totalBase = included.reduce((s, x) => s + x.g.basePrice * x.qty, 0);
@@ -1433,8 +1404,6 @@ function ListDialog({
                 ...common,
                 period: "天",
                 deposit: g.deposit,
-                rentStart: d.rentStart,
-                rentEnd: d.rentEnd,
                 minOrder: d.minOrder ? Number(d.minOrder) : undefined,
               };
         return { id: g.id, listing };
@@ -1443,7 +1412,7 @@ function ListDialog({
   };
 
   const unitSuffix = priceSuffix(head);
-  const cols = `24px minmax(130px,1fr) 72px 72px 90px${type === "rent" ? " 96px 72px" : ""} 110px 110px minmax(140px,1fr) 110px 100px${type === "rent" ? " 272px" : ""}`;
+  const cols = `24px minmax(130px,1fr) 72px 72px 90px${type === "rent" ? " 96px 72px" : ""} 110px 110px minmax(140px,1fr) 110px 100px`;
 
   return (
     <Modal
@@ -1603,9 +1572,8 @@ function ListDialog({
             <span>{type === "sale" ? "销售单价（含税）" : "租金单价（含税）"}</span>
             <span>上架数量</span>
             <span>起订量</span>
-            {type === "rent" && <span>租期（开始 - 结束）</span>}
           </div>
-          {lineState.map(({ g, d, available, qtyOk, markupOk, exceeds, price, profit, termOk }) => (
+          {lineState.map(({ g, d, available, qtyOk, markupOk, exceeds, price, profit }) => (
             <div
               key={g.id}
               className={cn(
@@ -1722,44 +1690,6 @@ function ListDialog({
                 suffix={g.unit}
                 disabled={!d.on}
               />
-              {type === "rent" && (
-                <span className="flex flex-col gap-0.5">
-                  <span className="flex items-center gap-1.5">
-                    <input
-                      type="date"
-                      aria-label={`${g.spec} 租期开始`}
-                      value={d.rentStart}
-                      max={d.rentEnd || undefined}
-                      onChange={(e) => setLine(g.id, { rentStart: e.target.value })}
-                      disabled={!d.on}
-                      aria-invalid={!termOk}
-                      className={cn(
-                        "h-9 w-full min-w-0 rounded border bg-background px-2 text-sm tabular-nums outline-none focus:border-[#1890ff] disabled:opacity-50",
-                        !termOk && "border-[#ff4d4f]",
-                      )}
-                    />
-                    <span className="text-muted-foreground">-</span>
-                    <input
-                      type="date"
-                      aria-label={`${g.spec} 租期结束`}
-                      value={d.rentEnd}
-                      min={d.rentStart || undefined}
-                      onChange={(e) => setLine(g.id, { rentEnd: e.target.value })}
-                      disabled={!d.on}
-                      aria-invalid={!termOk}
-                      className={cn(
-                        "h-9 w-full min-w-0 rounded border bg-background px-2 text-sm tabular-nums outline-none focus:border-[#1890ff] disabled:opacity-50",
-                        !termOk && "border-[#ff4d4f]",
-                      )}
-                    />
-                  </span>
-                  {!termOk && (
-                    <span className="text-[11px] leading-4 text-[#ff4d4f]">
-                      请填写租期，结束日期不可早于开始日期
-                    </span>
-                  )}
-                </span>
-              )}
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border bg-muted/30 px-3 py-2 text-xs">
@@ -1826,7 +1756,7 @@ function ListDialog({
 
 type ListingEditPatch = Pick<
   ProviderListing,
-  "markupMode" | "markupValue" | "price" | "quantity" | "minOrder" | "rentStart" | "rentEnd"
+  "markupMode" | "markupValue" | "price" | "quantity" | "minOrder"
 >;
 
 /** 编辑上架记录：仅上架单待审批时可编辑，带入商品与委托信息（不可改），调整该规格记录的加价、交易条件与上架数量 */
@@ -1857,8 +1787,6 @@ function EditDialog({
   const [minOrder, setMinOrder] = useState(
     listing?.minOrder ? String(listing.minOrder) : "",
   );
-  const [rentStart, setRentStart] = useState(listing.rentStart ?? "");
-  const [rentEnd, setRentEnd] = useState(listing.rentEnd ?? "");
 
   const otherLocked = lockedQty(goods) - (listing.status === "on" ? listing.quantity : 0);
   const available = goods.quantity - otherLocked;
@@ -1884,14 +1812,12 @@ function EditDialog({
           : "请输入大于 0 的整数"
       : `已成交 ${listing.used.toLocaleString()} ${goods.unit} · 本条最多可上架 ${available.toLocaleString()} ${goods.unit}`;
   const nextMinOrder = minOrder ? Number(minOrder) : undefined;
-  const termOk = type === "sale" || rentTermOk(rentStart, rentEnd);
   const changed =
     markupMode !== listing.markupMode ||
     markup !== listing.markupValue ||
     qty !== listing.quantity ||
-    nextMinOrder !== listing.minOrder ||
-    (type === "rent" && (rentStart !== listing.rentStart || rentEnd !== listing.rentEnd));
-  const ok = markupOk && qtyOk && termOk && changed;
+    nextMinOrder !== listing.minOrder;
+  const ok = markupOk && qtyOk && changed;
 
   return (
     <Modal
@@ -1915,8 +1841,6 @@ function EditDialog({
                 price,
                 quantity: qty,
                 minOrder: nextMinOrder,
-                rentStart: type === "rent" ? rentStart : listing.rentStart,
-                rentEnd: type === "rent" ? rentEnd : listing.rentEnd,
               })
             }
           >
@@ -2039,41 +1963,6 @@ function EditDialog({
             suffix={goods.unit}
           />
         </DialogField>
-        {type === "rent" && (
-          <DialogField
-            label="租期"
-            required
-            hint={termOk ? "该规格可出租的起止日期" : "请填写租期，结束日期不可早于开始日期"}
-          >
-            <span className="flex items-center gap-1.5">
-              <input
-                type="date"
-                aria-label="租期开始"
-                value={rentStart}
-                max={rentEnd || undefined}
-                onChange={(e) => setRentStart(e.target.value)}
-                aria-invalid={!termOk}
-                className={cn(
-                  "h-9 w-full min-w-0 rounded border bg-background px-2 text-sm tabular-nums outline-none focus:border-[#1890ff]",
-                  !termOk && "border-[#ff4d4f]",
-                )}
-              />
-              <span className="text-muted-foreground">-</span>
-              <input
-                type="date"
-                aria-label="租期结束"
-                value={rentEnd}
-                min={rentStart || undefined}
-                onChange={(e) => setRentEnd(e.target.value)}
-                aria-invalid={!termOk}
-                className={cn(
-                  "h-9 w-full min-w-0 rounded border bg-background px-2 text-sm tabular-nums outline-none focus:border-[#1890ff]",
-                  !termOk && "border-[#ff4d4f]",
-                )}
-              />
-            </span>
-          </DialogField>
-        )}
         <div className="sm:col-span-2">
           <DialogField label="上架数量" required hint={qtyHint}>
             <DialogInput
@@ -2220,11 +2109,8 @@ const ACTION_WIDTH = "160px";
 const specSummaryColumns =
   "108px minmax(150px,1.2fr) 64px 130px 100px 100px 100px 110px";
 const listingColumns = (rent: boolean) =>
-  `minmax(130px,1fr) minmax(150px,1.1fr)${rent ? " 110px 110px" : ""} 100px${rent ? " 120px" : ""} minmax(160px,1fr) 96px 120px`;
+  `minmax(130px,1fr) minmax(150px,1.1fr)${rent ? " 110px 110px" : ""} 100px minmax(160px,1fr) 96px 120px`;
 
-function rentTermText(l: { rentStart?: string; rentEnd?: string }) {
-  return l.rentStart && l.rentEnd ? `${l.rentStart} 至 ${l.rentEnd}` : "—";
-}
 
 const approvalMeta: Record<ApprovalStatus, { label: string; className: string }> = {
   pending: {
@@ -2323,7 +2209,6 @@ function GroupListingTable({
               {rent && <span>单件原值</span>}
               {rent && <span>押金</span>}
               <span>起订量</span>
-              {rent && <span>租期</span>}
               <span>{rent ? "已租 / 上架" : "已售 / 上架"}</span>
               <span>状态</span>
               <span>{readonly ? "审批" : "操作"}</span>
@@ -2373,12 +2258,6 @@ function GroupListingTable({
                   <span className="text-xs tabular-nums">
                     {l.minOrder ? `${l.minOrder.toLocaleString()} ${g.unit} 起订` : "不限"}
                   </span>
-                  {rent && (
-                    <span className="flex flex-col text-xs leading-4 tabular-nums">
-                      <span>{l.rentStart ?? "—"}</span>
-                      <span className="text-muted-foreground">至 {l.rentEnd ?? "—"}</span>
-                    </span>
-                  )}
                   <span className="tabular-nums">
                     {l.used.toLocaleString()} / {l.quantity.toLocaleString()} {g.unit}
                   </span>
