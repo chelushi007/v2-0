@@ -2,6 +2,17 @@
 
 export type PortalBiz = "rent" | "sale";
 
+/** 商品规格（SKU） */
+export type PortalSpec = {
+  /** 规格编码，全站唯一 */
+  code: string;
+  spec: string;
+  price: number;
+  marketPrice?: number;
+  stock: number;
+  deposit?: number;
+};
+
 export type PortalGoods = {
   id: string;
   /** 物料编码（主数据） */
@@ -25,10 +36,8 @@ export type PortalGoods = {
   deposit?: number;
   /** 出租起订量（单位数量） */
   minRentQty?: number;
-  /** 出租：该规格可出租的租期开始日期（YYYY-MM-DD） */
-  rentStart?: string;
-  /** 出租：该规格可出租的租期结束日期（YYYY-MM-DD） */
-  rentEnd?: string;
+  /** 多规格商品：各规格独立定价与库存；未设置时商品本身即唯一规格 */
+  specs?: PortalSpec[];
   taxRate: string;
   shop: string;
   shopKind: "自营" | "委托";
@@ -50,7 +59,7 @@ export const portalGoods: PortalGoods[] = [
     category: "0000390905",
     biz: "rent",
     name: "铝合金模板系统",
-    spec: "65 系列 · 标准板 400×1200",
+    spec: "65 系列 · 标准板 / 非标板 / 阴角模",
     unit: "㎡",
     image: "/images/goods-aluminum-formwork.png",
     price: 1.6,
@@ -59,8 +68,11 @@ export const portalGoods: PortalGoods[] = [
     minQty: 90,
     deposit: 60,
     minRentQty: 500,
-    rentStart: "2027-01-01",
-    rentEnd: "2028-12-31",
+    specs: [
+      { code: "G-R-001-01", spec: "65 系列 · 标准板 400×1200", price: 1.6, marketPrice: 1.9, stock: 12000, deposit: 60 },
+      { code: "G-R-001-02", spec: "65 系列 · 非标板 300×1200", price: 1.8, marketPrice: 2.1, stock: 4200, deposit: 66 },
+      { code: "G-R-001-03", spec: "65 系列 · 阴角模 150×150×1200", price: 2.2, marketPrice: 2.6, stock: 1800, deposit: 80 },
+    ],
     taxRate: "13%",
     shop: "中建三局华东物资租赁店",
     shopKind: "自营",
@@ -71,7 +83,7 @@ export const portalGoods: PortalGoods[] = [
     description: [
       "整层配套供应，含背楞、斜撑、销钉销片，支持按施工图纸配模深化。",
       "周转次数 ≥ 150 次，板面平整度 ≤ 2mm，可直接用于清水混凝土。",
-      "在规格租期内按需起租，到期可续租；归还时按合同约定验收损耗。",
+      "多规格可组合下单，租期在进货单中按规格分别设置，到期可续租；归还时按合同约定验收损耗。",
     ],
     params: [
       ["材质", "6061-T6 铝合金"],
@@ -97,8 +109,6 @@ export const portalGoods: PortalGoods[] = [
     minQty: 60,
     deposit: 2800,
     minRentQty: 5,
-    rentStart: "2027-01-01",
-    rentEnd: "2028-06-30",
     taxRate: "13%",
     shop: "苏州分公司模板租赁店",
     shopKind: "委托",
@@ -135,8 +145,6 @@ export const portalGoods: PortalGoods[] = [
     minQty: 30,
     deposit: 25,
     minRentQty: 20,
-    rentStart: "2027-01-01",
-    rentEnd: "2027-12-31",
     taxRate: "13%",
     shop: "中建三局华东物资租赁店",
     shopKind: "自营",
@@ -401,19 +409,35 @@ export function rentDaysBetween(start?: string, end?: string): number {
   return d > 0 ? d : 0;
 }
 
-/** 起租日期是否落在该规格租期内 */
-export function inRentTerm(g: Pick<PortalGoods, "rentStart" | "rentEnd">, start?: string, end?: string): boolean {
-  if (!start || !end || start > end) return false;
-  if (g.rentStart && start < g.rentStart) return false;
-  if (g.rentEnd && end > g.rentEnd) return false;
-  return true;
+/** 租期是否有效：起止日期均已填写且结束不早于开始 */
+export function validRentTerm(start?: string, end?: string): boolean {
+  return Boolean(start && end && start <= end);
 }
+
+/** 由起租日期与天数推算到期日期（含首尾） */
+export function rentEndFrom(start: string, days: number): string {
+  const t = new Date(start);
+  t.setDate(t.getDate() + Math.max(1, days) - 1);
+  return t.toISOString().slice(0, 10);
+}
+
+/** 商品的全部规格；单规格商品返回商品自身 */
+export function goodsSpecs(g: PortalGoods): PortalSpec[] {
+  return g.specs?.length
+    ? g.specs
+    : [{ code: g.id, spec: g.spec, price: g.price, marketPrice: g.marketPrice, stock: g.stock, deposit: g.deposit }];
+}
+
+/** 进货单条目的唯一键（规格编码优先） */
+export const purchaseKey = (it: Pick<PurchaseItem, "goodsId" | "specCode">) => it.specCode ?? it.goodsId;
 
 /** 进货单条目（买/租方在门户挑选、尚未下单的商品） */
 export type PurchaseItem = {
   goodsId: string;
+  /** 多规格商品所选规格编码 */
+  specCode?: string;
   qty: number;
-  /** 出租：租期（天），由起止日期计算 */
+  /** 出租：租期天数（与起止日期联动，可单独修改） */
   days?: number;
   /** 出租：起租日期 */
   start?: string;
@@ -427,7 +451,8 @@ export const initialPurchaseList: PurchaseItem[] = [
   { goodsId: "G-S-003", qty: 400, addedAt: "2024-11-04 09:12" },
   { goodsId: "G-S-002", qty: 20, addedAt: "2024-11-04 10:30" },
   { goodsId: "G-R-003", qty: 6000, days: 120, start: "2027-01-05", end: "2027-05-04", addedAt: "2024-11-03 15:20" },
-  { goodsId: "G-R-001", qty: 1200, days: 90, start: "2027-01-05", end: "2027-04-04", addedAt: "2024-11-03 16:02" },
+  { goodsId: "G-R-001", specCode: "G-R-001-01", qty: 1200, days: 90, start: "2027-01-05", end: "2027-04-04", addedAt: "2024-11-03 16:02" },
+  { goodsId: "G-R-001", specCode: "G-R-001-03", qty: 600, days: 45, start: "2027-01-10", end: "2027-02-23", addedAt: "2024-11-03 16:05" },
   { goodsId: "G-R-002", qty: 8, days: 60, start: "2027-01-05", end: "2027-03-05", addedAt: "2024-11-03 16:40" },
 ];
 

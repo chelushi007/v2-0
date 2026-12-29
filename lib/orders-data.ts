@@ -97,6 +97,10 @@ export type OrderLine = OrderGoods & {
   listPrice?: number;
   /** 议价前（下单时）的押金单价（仅租赁） */
   listDeposit?: number;
+  /** 租赁订单：该规格租期开始（缺省按订单起租日） */
+  startDate?: string;
+  /** 租赁订单：该规格租期结束（缺省按订单到期 / 归还日） */
+  endDate?: string;
 };
 /** 对账单中某个商品本期对账的数量 */
 export type StatementLine = { code: string; quantity: number };
@@ -830,10 +834,16 @@ export function rentDays(o: RentOrder) {
   return Math.max(1, daysBetween(o.startDate, o.returnDate ?? o.dueDate));
 }
 
-/** 总租金：各规格 日租金 × 数量 × 租期 之和 */
+/** 规格租期：规格未单独设置时沿用订单起止日期 */
+export function lineTerm(o: RentOrder, l: OrderLine) {
+  const start = l.startDate ?? o.startDate;
+  const end = l.endDate ?? o.returnDate ?? o.dueDate;
+  return { start, end, days: Math.max(1, daysBetween(start, end)) };
+}
+
+/** 总租金：各规格 日租金 × 数量 × 该规格租期天数 之和 */
 export function rentAmount(o: RentOrder) {
-  const days = rentDays(o);
-  return rentOrderLines(o).reduce((s, l) => s + l.unitPrice * l.quantity * days, 0);
+  return rentOrderLines(o).reduce((s, l) => s + l.unitPrice * l.quantity * lineTerm(o, l).days, 0);
 }
 
 /** 总押金：各规格 押金单价 × 数量 之和 */
@@ -1839,7 +1849,7 @@ export const rentOrdersData: RentOrder[] = [
     bidPrice: 0.175,
     deposit: 45,
     lines: [
-      { ...G.formwork, quantity: 1600, unitPrice: 0.2, deposit: 45 },
+      { ...G.formwork, quantity: 1600, unitPrice: 0.2, deposit: 45, startDate: "2024-11-18", endDate: "2025-02-15" },
       {
         ...G.formwork,
         code: "G2024030005-2",
@@ -1847,6 +1857,8 @@ export const rentOrdersData: RentOrder[] = [
         quantity: 800,
         unitPrice: 0.23,
         deposit: 52,
+        startDate: "2024-12-01",
+        endDate: "2025-01-30",
       },
     ],
     freight: 3800,
