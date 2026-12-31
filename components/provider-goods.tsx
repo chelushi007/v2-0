@@ -297,7 +297,6 @@ const seed: EntrustedGoods[] = [
         price: 11.5,
         period: "天",
         deposit: 3000,
-        minDays: 180,
         quantity: 100,
         used: 62,
       },
@@ -343,7 +342,6 @@ const seed: EntrustedGoods[] = [
         price: 11.5,
         period: "天",
         deposit: 3000,
-        minDays: 180,
         quantity: 80,
         used: 40,
       },
@@ -1316,7 +1314,6 @@ function ListDialog({
   const [feeMode, setFeeMode] = useState<EntrustFeeMode>(head.feeMode ?? acceptedModes[0] ?? "markup");
   const byFee = feeMode === "serviceFee";
   const [markupMode, setMarkupMode] = useState<MarkupMode>("percent");
-  const [minDays, setMinDays] = useState("");
   const [lines, setLines] = useState<Record<string, ListDraftLine>>(() =>
     Object.fromEntries(
       items.map((g) => {
@@ -1368,8 +1365,7 @@ function ListDialog({
   const taxText = head?.taxRate ? (head.taxRate === "不含税" ? "不含税报价" : `含税 ${head.taxRate}`) : "委托方未设置";
   const ok =
     included.length > 0 &&
-    lineState.every((x) => x.qtyOk && x.markupOk) &&
-    (type === "sale" || Number(minDays) > 0);
+    lineState.every((x) => x.qtyOk && x.markupOk);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
   const totalProfit = included.reduce((s, x) => s + x.profit * x.qty, 0);
   const totalBase = included.reduce((s, x) => s + x.g.basePrice * x.qty, 0);
@@ -1408,7 +1404,6 @@ function ListDialog({
                 ...common,
                 period: "天",
                 deposit: g.deposit,
-                minDays: Number(minDays),
                 minOrder: d.minOrder ? Number(d.minOrder) : undefined,
               };
         return { id: g.id, listing };
@@ -1541,19 +1536,6 @@ function ListDialog({
               ))}
               <FeeModeTag mode="markup" />
             </div>
-          </DialogField>
-        )}
-        {type === "rent" && (
-          <DialogField label="最短租期" required hint="押金按委托方约定收取，不参与加价">
-            <DialogInput
-              label="最短租期"
-              type="number"
-              value={minDays}
-              onChange={setMinDays}
-              placeholder="0"
-              suffix="天"
-              invalid={minDays !== "" && Number(minDays) <= 0}
-            />
           </DialogField>
         )}
       </div>
@@ -1774,7 +1756,7 @@ function ListDialog({
 
 type ListingEditPatch = Pick<
   ProviderListing,
-  "markupMode" | "markupValue" | "price" | "quantity" | "minOrder" | "minDays"
+  "markupMode" | "markupValue" | "price" | "quantity" | "minOrder"
 >;
 
 /** 编辑上架记录：仅上架单待审批时可编辑，带入商品与委托信息（不可改），调整该规格记录的加价、交易条件与上架数量 */
@@ -1805,9 +1787,6 @@ function EditDialog({
   const [minOrder, setMinOrder] = useState(
     listing?.minOrder ? String(listing.minOrder) : "",
   );
-  const [minDays, setMinDays] = useState(
-    listing?.minDays ? String(listing.minDays) : "",
-  );
 
   const otherLocked = lockedQty(goods) - (listing.status === "on" ? listing.quantity : 0);
   const available = goods.quantity - otherLocked;
@@ -1833,15 +1812,12 @@ function EditDialog({
           : "请输入大于 0 的整数"
       : `已成交 ${listing.used.toLocaleString()} ${goods.unit} · 本条最多可上架 ${available.toLocaleString()} ${goods.unit}`;
   const nextMinOrder = minOrder ? Number(minOrder) : undefined;
-  const nextMinDays = Number(minDays);
   const changed =
     markupMode !== listing.markupMode ||
     markup !== listing.markupValue ||
     qty !== listing.quantity ||
-    nextMinOrder !== listing.minOrder ||
-    (type === "rent" && nextMinDays !== listing.minDays);
-  const ok =
-    markupOk && qtyOk && (type === "sale" || nextMinDays > 0) && changed;
+    nextMinOrder !== listing.minOrder;
+  const ok = markupOk && qtyOk && changed;
 
   return (
     <Modal
@@ -1865,7 +1841,6 @@ function EditDialog({
                 price,
                 quantity: qty,
                 minOrder: nextMinOrder,
-                minDays: type === "rent" ? nextMinDays : listing.minDays,
               })
             }
           >
@@ -1988,18 +1963,6 @@ function EditDialog({
             suffix={goods.unit}
           />
         </DialogField>
-        {type === "rent" && (
-          <DialogField label="最短租期" required>
-            <DialogInput
-              label="最短租期"
-              type="number"
-              value={minDays}
-              onChange={setMinDays}
-              placeholder="0"
-              suffix="天"
-            />
-          </DialogField>
-        )}
         <div className="sm:col-span-2">
           <DialogField label="上架数量" required hint={qtyHint}>
             <DialogInput
@@ -2148,6 +2111,7 @@ const specSummaryColumns =
 const listingColumns = (rent: boolean) =>
   `minmax(130px,1fr) minmax(150px,1.1fr)${rent ? " 110px 110px" : ""} 100px minmax(160px,1fr) 96px 120px`;
 
+
 const approvalMeta: Record<ApprovalStatus, { label: string; className: string }> = {
   pending: {
     label: "待审批",
@@ -2231,7 +2195,6 @@ function GroupListingTable({
                     ? "按比例加价"
                     : "按固定金额加价"}
               </span>
-              {rent && <span className="text-muted-foreground">最短租期 {head.l.minDays ?? 0} 天</span>}
               <span className="ml-auto text-muted-foreground">
                 {lines.length} 个规格 · 上架{" "}
                 {lines.reduce((s, r) => s + r.l.quantity, 0).toLocaleString()} {unit}

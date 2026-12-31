@@ -659,7 +659,6 @@ function ListingAuditDetail({ audit: a, onClose, onReview }: { audit: ListingAud
               ...(a.biz === '出售'
                 ? ([['起订量', a.minOrder ? `${a.minOrder} ${a.items[0].unit}` : '不限']] as [string, React.ReactNode][])
                 : ([
-                    ['最短租期', a.rentMinDays ? `${a.rentMinDays} 天` : '不限'],
                     ['押金', a.deposit ? `${fmtMoney(a.deposit)} / ${a.items[0].unit}` : '无'],
                   ] as [string, React.ReactNode][])),
               ['商品描述', a.description],

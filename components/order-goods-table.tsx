@@ -3,8 +3,8 @@
 import { cn } from "@/lib/utils";
 import {
   fmtMoney,
+  lineTerm,
   orderLines,
-  rentDays,
   rentOrderLines,
   taxLabel,
   type OrderLine,
@@ -58,10 +58,9 @@ export function OrderGoodsTable({
   const isRent = o.kind === "rent";
   const lines = linesOfOrder(o);
   const groups = groupOrderLines(lines);
-  const days = isRent ? rentDays(o) : 1;
   return (
     <div className="overflow-x-auto rounded-md border border-border">
-      <table className="w-full min-w-[720px] text-sm">
+      <table className={cn("w-full text-sm", isRent ? "min-w-[1040px]" : "min-w-[720px]")}>
         <thead className="bg-muted/40 text-xs text-muted-foreground">
           <tr>
             <th scope="col" className={cn(th, "text-left")}>商品名称</th>
@@ -75,7 +74,10 @@ export function OrderGoodsTable({
             )}
             <th scope="col" className={cn(th, "text-right")}>税率</th>
             {isRent && <th scope="col" className={cn(th, "text-right")}>押金单价</th>}
-            <th scope="col" className={cn(th, "text-right")}>{isRent ? `租金小计（${days} 天）` : "小计"}</th>
+            {isRent && <th scope="col" className={cn(th, "text-left")}>租期开始</th>}
+            {isRent && <th scope="col" className={cn(th, "text-left")}>租期结束</th>}
+            {isRent && <th scope="col" className={cn(th, "text-right")}>租期天数</th>}
+            <th scope="col" className={cn(th, "text-right")}>{isRent ? "租金小计" : "小计"}</th>
           </tr>
         </thead>
         <tbody>
@@ -84,6 +86,7 @@ export function OrderGoodsTable({
               const short = !isRent && l.minOrder !== undefined && l.quantity < l.minOrder;
               const market = isRent ? l.marketRent : l.marketPrice;
               const deposit = l.deposit ?? (isRent ? (o as RentOrder).deposit : 0);
+              const term = isRent ? lineTerm(o as RentOrder, l) : undefined;
               return (
                 <tr key={l.code} className="border-t border-border">
                   {i === 0 && (
@@ -123,8 +126,15 @@ export function OrderGoodsTable({
                       {fmtRate(deposit)} / {l.unit}
                     </td>
                   )}
+                  {term && (
+                    <>
+                      <td className={cn(td, "whitespace-nowrap tabular-nums")}>{term.start}</td>
+                      <td className={cn(td, "whitespace-nowrap tabular-nums")}>{term.end}</td>
+                      <td className={cn(td, "text-right tabular-nums")}>{term.days} 天</td>
+                    </>
+                  )}
                   <td className={cn(td, "text-right font-medium tabular-nums")}>
-                    {fmtMoney(l.unitPrice * l.quantity * days)}
+                    {fmtMoney(l.unitPrice * l.quantity * (term?.days ?? 1))}
                   </td>
                 </tr>
               );

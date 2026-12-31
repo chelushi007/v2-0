@@ -580,7 +580,6 @@ export type ListingAudit = {
   items: { goodsId: string; name: string; spec: string; unit: string; price: number; marketPrice: number; qty: number }[];
   taxRate: string;
   minOrder?: number;
-  rentMinDays?: number;
   deposit?: number;
   description: string;
   state: AuditState;
@@ -602,7 +601,6 @@ const listingAuditsSeed: ListingAudit[] = [
     biz: "出租",
     items: [{ goodsId: "G2024100009", name: "钢支撑", spec: "Q235B / 9m", unit: "吨", price: 3.9, marketPrice: 2.8, qty: 260 }],
     taxRate: "13%",
-    rentMinDays: 90,
     deposit: 900,
     description: "全新 Φ800 钢支撑，适用于深基坑支护，可代为运输与安装，全国最低价。",
     state: "pending",
@@ -617,7 +615,6 @@ const listingAuditsSeed: ListingAudit[] = [
     biz: "出租",
     items: [{ goodsId: "G2024090007", name: "铝合金模板", spec: "6061-T6 / 厚 4mm", unit: "㎡", price: 0.45, marketPrice: 0.42, qty: 8000 }],
     taxRate: "13%",
-    rentMinDays: 60,
     deposit: 60,
     description: "铝模板周转次数 ≤ 50 次，配套背楞、销钉齐全，按平方米计租。",
     state: "pending",
@@ -663,7 +660,6 @@ const listingAuditsSeed: ListingAudit[] = [
     biz: "出租",
     items: [{ goodsId: "G2024060014", name: "施工围挡", spec: "彩钢板 / 含立柱", unit: "片", price: 1.1, marketPrice: 1.0, qty: 1500 }],
     taxRate: "13%",
-    rentMinDays: 30,
     deposit: 120,
     description: "彩钢围挡含立柱与底座，可按工地要求喷涂。",
     state: "approved",

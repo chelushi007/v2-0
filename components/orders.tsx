@@ -1234,41 +1234,6 @@ function RentOrders({
       render: (o) => <MoneyCell main={`${providerFeeRate(o)}%`} />,
     },
     {
-      key: "termStart",
-      label: "起租日",
-      width: "100px",
-      render: (o) => <span className="font-mono text-xs">{o.startDate}</span>,
-    },
-    {
-      key: "termEnd",
-      label: "到期 / 归还日",
-      width: "110px",
-      render: (o) => (
-        <span className="font-mono text-xs">{o.returnDate ?? o.dueDate}</span>
-      ),
-    },
-    {
-      key: "termDays",
-      label: "租期天数",
-      width: "80px",
-      align: "right",
-      render: (o) => <span className="font-mono text-xs">{rentDays(o)}</span>,
-    },
-    {
-      key: "overdue",
-      label: "逾期",
-      width: "72px",
-      align: "right",
-      render: (o) => {
-        const od = overdueDays(o);
-        return od > 0 ? (
-          <span className="font-mono text-xs text-red-600">{od} 天</span>
-        ) : (
-          <span className="text-xs text-muted-foreground">—</span>
-        );
-      },
-    },
-    {
       key: "amount",
       label: "服务收益",
       width: "112px",

@@ -38,6 +38,9 @@ import {
   type PortalGoods,
   type PortalShop,
   type PurchaseItem,
+  goodsSpecs,
+  purchaseKey,
+  rentDaysBetween,
 } from '@/lib/portal-data'
 import type { RoleId } from '@/lib/menu'
 import { CreateOrder, PurchaseList, toRows } from '@/components/portal-purchase'
@@ -53,6 +56,8 @@ type BizFilter = 'all' | PortalBiz
 type NavId = 'home' | PortalBiz
 
 type BargainRecord = { goodsId: string; qty: number; days?: number; price: number; note: string; at: string }
+type AddLine = { specCode?: string; qty: number }
+const todayIso = () => new Date().toISOString().slice(0, 10)
 
 export function PortalPage({
   onEnter,
@@ -95,13 +100,19 @@ export function PortalPage({
 
   const goods = useMemo(() => portalGoods.filter((g) => matchSearch(g, search)), [search])
 
-  const addToPurchase = (g: PortalGoods, qty: number, days?: number) => {
+  /** 按规格加入进货单；出租商品的租期在进货单中设置 */
+  const addToPurchase = (g: PortalGoods, lines: AddLine[]) => {
     setPurchase((prev) => {
-      const exists = prev.find((p) => p.goodsId === g.id)
-      if (exists) return prev.map((p) => (p.goodsId === g.id ? { ...p, qty: p.qty + qty, days: days ?? p.days } : p))
-      return [...prev, { goodsId: g.id, qty, days, addedAt: nowStamp() }]
+      let next = prev
+      for (const line of lines) {
+        const key = line.specCode ?? g.id
+        next = next.some((p) => purchaseKey(p) === key)
+          ? next.map((p) => (purchaseKey(p) === key ? { ...p, qty: p.qty + line.qty } : p))
+          : [...next, { goodsId: g.id, specCode: line.specCode, qty: line.qty, addedAt: nowStamp() }]
+      }
+      return next
     })
-    notify(`已加入进货单：${g.name}`)
+    notify(`已加入进货单：${g.name}${lines.length > 1 ? `（${lines.length} 个规格）` : ''}${g.biz === 'rent' ? '，请在进货单中设置租期' : ''}`)
   }
 
   const submitBargain = (r: Omit<BargainRecord, 'at'>) => {
@@ -140,11 +151,11 @@ export function PortalPage({
             goods={detailGoods}
             pendingBargain={bargains.find((b) => b.goodsId === detailGoods.id)}
             onBack={goBack}
-            onAdd={(qty, days) => addToPurchase(detailGoods, qty, days)}
+            onAdd={(lines) => addToPurchase(detailGoods, lines)}
             onViewBargain={() => setView({ kind: 'purchase' })}
             onOpenShop={() => openShop(detailGoods.shop)}
             purchase={purchase}
-            onRemovePurchase={(id) => setPurchase((p) => p.filter((x) => x.goodsId !== id))}
+            onRemovePurchase={(id) => setPurchase((p) => p.filter((x) => purchaseKey(x) !== id))}
             onViewPurchase={() => setView({ kind: 'purchase' })}
             onOpenGoods={openGoods}
             onCheckout={() => {
@@ -159,8 +170,8 @@ export function PortalPage({
             items={purchase}
             onBack={() => setView({ kind: 'home' })}
             onOpenGoods={openGoods}
-            onRemove={(ids) => setPurchase((p) => p.filter((x) => !ids.includes(x.goodsId)))}
-            onUpdate={(id, patch) => setPurchase((p) => p.map((x) => (x.goodsId === id ? { ...x, ...patch } : x)))}
+            onRemove={(ids) => setPurchase((p) => p.filter((x) => !ids.includes(purchaseKey(x))))}
+            onUpdate={(ids, patch) => setPurchase((p) => p.map((x) => (ids.includes(purchaseKey(x)) ? { ...x, ...patch } : x)))}
             onCreateOrder={(biz, ids, addressId) => pushView({ kind: 'checkout', biz, ids, addressId })}
           />
         )}
@@ -168,12 +179,12 @@ export function PortalPage({
           <CreateOrder
             biz={view.biz}
             addressId={view.addressId}
-            rows={toRows(purchase.filter((p) => view.ids.includes(p.goodsId)))}
+            rows={toRows(purchase.filter((p) => view.ids.includes(purchaseKey(p))))}
             onBack={goBack}
             onHome={() => setView({ kind: 'home' })}
             onSubmit={(n) => {
               const ids = view.ids
-              setPurchase((p) => p.filter((x) => !ids.includes(x.goodsId)))
+              setPurchase((p) => p.filter((x) => !ids.includes(purchaseKey(x))))
               notify(`已提交 ${n} 张订单，等待商家接单`)
               onOpenWorkbench('buyer', 'buyer-orders')
             }}
@@ -1159,7 +1170,7 @@ function GoodsDetail({
   goods: PortalGoods
   pendingBargain?: BargainRecord
   onBack: () => void
-  onAdd: (qty: number, days?: number) => void
+  onAdd: (lines: AddLine[]) => void
   onViewBargain: () => void
   onOpenShop: () => void
   purchase: PurchaseItem[]
@@ -1170,49 +1181,30 @@ function GoodsDetail({
 }) {
   const shopInfo = portalShops.find((s) => s.name === g.shop)
   const isRent = g.biz === 'rent'
-  const minDays = isRent ? g.minQty : 0
   const minQty = isRent ? (g.minRentQty ?? 1) : g.minQty
-  const today = new Date().toISOString().slice(0, 10)
-  const addDays = (iso: string, n: number) => {
-    const t = new Date(iso)
-    t.setDate(t.getDate() + n)
-    return t.toISOString().slice(0, 10)
-  }
-  const [qty, setQty] = useState(String(minQty))
-  const [startDate, setStartDate] = useState(today)
-  const [endDate, setEndDate] = useState(() => addDays(today, Math.max(minDays - 1, 0)))
+  const specs = goodsSpecs(g)
+  const multi = specs.length > 1
+  const [qtys, setQtys] = useState<Record<string, string>>(() =>
+    Object.fromEntries(specs.map((sp, i) => [sp.code, i === 0 ? String(minQty) : ''])),
+  )
   const [address, setAddress] = useState('北京市 / 市辖区 / 海淀区')
-  const q = Number(qty) || 0
-  const d = isRent ? Math.max(0, Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000) + 1) : 0
   const rate = (parseFloat(g.taxRate) || 0) / 100
-  const total = isRent ? g.price * q * d : g.price * q
+  const lines = specs.map((sp) => ({ sp, q: Number(qtys[sp.code]) || 0 }))
+  const chosen = lines.filter((l) => l.q > 0)
+  const invalidCodes = new Set(lines.filter((l) => l.q > 0 && (l.q < minQty || l.q > l.sp.stock)).map((l) => l.sp.code))
+  const qtyInvalid = chosen.length === 0 || invalidCodes.size > 0
+  const total = chosen.reduce((s, l) => s + l.sp.price * l.q, 0)
   const tax = total - total / (1 + rate)
-  const depositTotal = isRent && g.deposit ? g.deposit * q : 0
-  const qtyInvalid = q < minQty
-  const daysInvalid = isRent && (d < minDays || (g.maxDays !== undefined && d > g.maxDays))
-  const step = (delta: number) => setQty(String(Math.max(0, q + delta)))
+  const depositTotal = isRent ? chosen.reduce((s, l) => s + (l.sp.deposit ?? 0) * l.q, 0) : 0
+  const setQty = (code: string, v: string) => setQtys((m) => ({ ...m, [code]: v }))
+  const step = (code: string, delta: number) => setQty(code, String(Math.max(0, (Number(qtys[code]) || 0) + delta)))
+  const minPrice = Math.min(...specs.map((sp) => sp.price))
+  const maxPrice = Math.max(...specs.map((sp) => sp.price))
 
   const infoRows: [string, ReactNode][] = [
     ['商品运费', '包邮'],
     ['商品编码', <span key="code" className="font-mono">{g.id}</span>],
     ['计量单位', g.unit],
-    ...(isRent
-      ? ([
-          [
-            '租期',
-            <span key="term" className="flex flex-wrap items-center gap-2">
-              <span className={cn('flex h-7 items-center gap-2 rounded border bg-card px-2 text-xs', daysInvalid ? 'border-[#f5222d]' : 'border-border')}>
-                <input type="date" value={startDate} max={endDate} onChange={(e) => setStartDate(e.target.value)} aria-label="起租日期" className="bg-transparent outline-none" />
-                <span className="text-muted-foreground">至</span>
-                <input type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} aria-label="到期日期" className="bg-transparent outline-none" />
-              </span>
-              <span className={cn('text-xs', daysInvalid ? 'text-[#f5222d]' : 'text-muted-foreground')}>
-                （共 {d} 天{daysInvalid ? `，需 ${minDays}${g.maxDays ? `–${g.maxDays}` : ''} 天` : ''}）
-              </span>
-            </span>,
-          ],
-        ] as [string, ReactNode][])
-      : []),
     [
       '配送至',
       <span key="addr" className="flex items-center gap-2">
@@ -1234,7 +1226,7 @@ function GoodsDetail({
     [isRent ? '禁租区域' : '禁售区域', '暂无'],
     ['商品所在地', g.location],
   ]
-  const wideRowFrom = 4
+  const wideRowFrom = 3
 
   return (
     <div className="flex flex-col gap-4">
@@ -1285,7 +1277,10 @@ function GoodsDetail({
               <div className="flex items-baseline gap-6">
                 <dt className="w-28 shrink-0 text-sm text-muted-foreground">{isRent ? '出租单价（含税）' : '销售单价（含税）'}</dt>
                 <dd className="flex items-baseline gap-1 text-[#f5222d]">
-                  <span className="text-2xl font-semibold tabular-nums">¥{fmtCny(g.price)}</span>
+                  <span className="text-2xl font-semibold tabular-nums">
+                    ¥{fmtCny(minPrice)}
+                    {maxPrice > minPrice && ` - ${fmtCny(maxPrice)}`}
+                  </span>
                   <span className="text-sm text-muted-foreground">{priceUnit(g)}</span>
                 </dd>
               </div>
@@ -1314,13 +1309,9 @@ function GoodsDetail({
                     {fmtCny(minQty)} {g.unit}
                   </dd>
                 </div>
-                <div className="flex gap-3">
-                  <dt className="w-20 shrink-0 text-muted-foreground">起租时长</dt>
-                  <dd className="tabular-nums">{minDays} 天</dd>
-                </div>
-                <div className="flex gap-3">
-                  <dt className="w-14 shrink-0 text-muted-foreground">起租上限</dt>
-                  <dd className="tabular-nums">{g.maxDays ? `${g.maxDays} 天` : '不限'}</dd>
+                <div className="col-span-2 flex gap-3">
+                  <dt className="w-20 shrink-0 text-muted-foreground">可选规格</dt>
+                  <dd className="tabular-nums">{specs.length} 个</dd>
                 </div>
               </dl>
             )}
@@ -1340,8 +1331,18 @@ function GoodsDetail({
       {/* 选择商品规格 */}
       <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">选择商品规格</h2>
-          <Button className={PRIMARY_BTN} disabled={qtyInvalid || daysInvalid} onClick={() => onAdd(q, isRent ? d : undefined)}>
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-base font-semibold">选择商品规格</h2>
+            <p className="text-xs text-muted-foreground">
+              {multi ? '可同时填写多个规格的数量，一次加入进货单' : '填写数量后加入进货单'}
+              {isRent && '；租期在进货单中按规格设置'}
+            </p>
+          </div>
+          <Button
+            className={PRIMARY_BTN}
+            disabled={qtyInvalid}
+            onClick={() => onAdd(chosen.map((l) => ({ specCode: multi ? l.sp.code : undefined, qty: l.q })))}
+          >
             <ShoppingCart data-icon="inline-start" />
             加入进货单
           </Button>
@@ -1359,43 +1360,48 @@ function GoodsDetail({
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">税率</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">库存</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">起订量</th>
-                {isRent && <th scope="col" className="px-3 py-2.5 text-right font-medium">起租时长（天）</th>}
-                {isRent && <th scope="col" className="px-3 py-2.5 text-right font-medium">租期上限（天）</th>}
+                {isRent && <th scope="col" className="px-3 py-2.5 text-right font-medium">押金（元）</th>}
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">数量（{g.unit}）</th>
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b border-border bg-[#1890ff]/5">
-                <td className="px-3 py-3 font-mono text-xs">{g.id}-SKU</td>
-                <td className="px-3 py-3 font-mono text-xs">{g.materialCode}</td>
-                <td className="max-w-[200px] truncate px-3 py-3" title={g.spec}>{g.spec}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.price)}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.price / (1 + rate))}</td>
-                <td className="px-3 py-3 text-right">{g.taxRate}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{fmtCny(g.stock)}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{fmtCny(minQty)}</td>
-                {isRent && <td className="px-3 py-3 text-right tabular-nums">{minDays}</td>}
-                {isRent && <td className="px-3 py-3 text-right tabular-nums">{g.maxDays ?? '不限'}</td>}
-                <td className="px-3 py-3">
-                  <div className={cn('ml-auto flex h-8 w-fit items-stretch overflow-hidden rounded border bg-card', qtyInvalid ? 'border-[#f5222d]' : 'border-border')}>
-                    <button type="button" onClick={() => step(-1)} aria-label="减少数量" className="flex w-8 items-center justify-center text-muted-foreground hover:bg-muted">
-                      <Minus className="size-3.5" aria-hidden />
-                    </button>
-                    <input
-                      type="number"
-                      min={0}
-                      value={qty}
-                      onChange={(e) => setQty(e.target.value)}
-                      aria-label={`数量（${g.unit}）`}
-                      aria-invalid={qtyInvalid}
-                      className="w-20 border-x border-border bg-transparent text-center text-sm outline-none"
-                    />
-                    <button type="button" onClick={() => step(1)} aria-label="增加数量" className="flex w-8 items-center justify-center text-muted-foreground hover:bg-muted">
-                      <Plus className="size-3.5" aria-hidden />
-                    </button>
-                  </div>
-                </td>
-              </tr>
+              {lines.map(({ sp, q }) => {
+                const invalid = invalidCodes.has(sp.code)
+                return (
+                  <tr key={sp.code} className={cn('border-b border-border last:border-0', q > 0 && 'bg-[#1890ff]/5')}>
+                    <td className="px-3 py-3 font-mono text-xs">{multi ? sp.code : `${g.id}-SKU`}</td>
+                    <td className="px-3 py-3 font-mono text-xs">{g.materialCode}</td>
+                    <td className="max-w-[220px] truncate px-3 py-3" title={sp.spec}>{sp.spec}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{fmtCny(sp.price)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{fmtCny(sp.price / (1 + rate))}</td>
+                    <td className="px-3 py-3 text-right">{g.taxRate}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{fmtCny(sp.stock)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{fmtCny(minQty)}</td>
+                    {isRent && <td className="px-3 py-3 text-right tabular-nums">{sp.deposit ? fmtCny(sp.deposit) : '—'}</td>}
+                    <td className="px-3 py-3">
+                      <div className={cn('ml-auto flex h-8 w-fit items-stretch overflow-hidden rounded border bg-card', invalid ? 'border-[#f5222d]' : 'border-border')}>
+                        <button type="button" onClick={() => step(sp.code, -1)} aria-label={`减少 ${sp.spec} 数量`} className="flex w-8 items-center justify-center text-muted-foreground hover:bg-muted">
+                          <Minus className="size-3.5" aria-hidden />
+                        </button>
+                        <input
+                          type="number"
+                          min={0}
+                          value={qtys[sp.code] ?? ''}
+                          placeholder="0"
+                          onChange={(e) => setQty(sp.code, e.target.value)}
+                          aria-label={`${sp.spec} 数量（${g.unit}）`}
+                          aria-invalid={invalid}
+                          className="w-20 border-x border-border bg-transparent text-center text-sm outline-none"
+                        />
+                        <button type="button" onClick={() => step(sp.code, 1)} aria-label={`增加 ${sp.spec} 数量`} className="flex w-8 items-center justify-center text-muted-foreground hover:bg-muted">
+                          <Plus className="size-3.5" aria-hidden />
+                        </button>
+                      </div>
+                      {invalid && <p className="mt-1 text-right text-xs text-[#f5222d]">需在 {fmtCny(minQty)} - {fmtCny(sp.stock)} 之间</p>}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -1408,11 +1414,14 @@ function GoodsDetail({
             </p>
           )}
           <p>
-            <span className="text-muted-foreground">{isRent ? '租金（含税）' : '商品总额（含税）'}：</span>
-            <span className="font-semibold text-[#f5222d] tabular-nums">¥{fmtCny(total)}</span>
+            <span className="text-muted-foreground">{isRent ? '日租金合计（含税）' : '商品总额（含税）'}：</span>
+            <span className="font-semibold text-[#f5222d] tabular-nums">
+              ¥{fmtCny(total)}
+              {isRent && ' / 天'}
+            </span>
           </p>
           <p>
-            <span className="text-muted-foreground">税额：</span>
+            <span className="text-muted-foreground">{isRent ? '日税额：' : '税额：'}</span>
             <span className="font-semibold text-[#f5222d] tabular-nums">¥{fmtCny(tax)}</span>
           </p>
         </div>
@@ -1502,7 +1511,8 @@ function BargainDialog({
 }) {
   const isRent = g.biz === 'rent'
   const [qty, setQty] = useState(String(defaultQty ?? g.minQty))
-  const [days, setDays] = useState(String(defaultDays ?? (isRent ? g.minQty : '')))
+  const maxTermDays = 3650
+  const [days, setDays] = useState(String(defaultDays ?? (isRent ? Math.min(30, maxTermDays) : '')))
   const [price, setPrice] = useState('')
   const [note, setNote] = useState('')
   const q = Number(qty) || 0
@@ -1510,7 +1520,7 @@ function BargainDialog({
   const p = Number(price) || 0
   const priceInvalid = price !== '' && (p <= 0 || p >= g.price)
   const qtyInvalid = isRent ? q <= 0 : q < g.minQty
-  const daysInvalid = isRent && d < g.minQty
+  const daysInvalid = isRent && (d <= 0 || d > maxTermDays)
   const canSubmit = p > 0 && !priceInvalid && !qtyInvalid && !daysInvalid
   const total = isRent ? p * q * d : p * q
   const listTotal = isRent ? g.price * q * d : g.price * q
@@ -1550,7 +1560,7 @@ function BargainDialog({
           <DialogInput label="议价数量" type="number" value={qty} onChange={setQty} invalid={qtyInvalid} suffix={g.unit} />
         </DialogField>
         {isRent && (
-          <DialogField label="租期（天）" required hint={`最短 ${g.minQty} 天`}>
+          <DialogField label="租期（天）" required hint={`不设最短租期，需在规格租期内（最长 ${maxTermDays} 天）`}>
             <DialogInput label="议价租期" type="number" value={days} onChange={setDays} invalid={daysInvalid} suffix="天" />
           </DialogField>
         )}

@@ -172,7 +172,6 @@ const goodsData: Goods[] = [
         deposit: 60,
         originalValue: 200,
         depositRatio: 30,
-        minDays: 30,
         quantity: 1800,
         used: 1260,
       },
@@ -205,7 +204,6 @@ const goodsData: Goods[] = [
         deposit: 85,
         originalValue: 283,
         depositRatio: 30,
-        minDays: 90,
         quantity: 12000,
         used: 9800,
       },
@@ -223,7 +221,6 @@ const goodsData: Goods[] = [
         deposit: 85,
         originalValue: 283,
         depositRatio: 30,
-        minDays: 90,
         quantity: 8000,
         used: 8000,
       },
@@ -277,7 +274,6 @@ const goodsData: Goods[] = [
         deposit: 3000,
         originalValue: 10000,
         depositRatio: 30,
-        minDays: 180,
         quantity: 420,
         used: 410,
       },
@@ -310,7 +306,6 @@ const goodsData: Goods[] = [
         deposit: 3000,
         originalValue: 10000,
         depositRatio: 30,
-        minDays: 180,
         quantity: 260,
         used: 180,
       },
@@ -401,7 +396,6 @@ const goodsData: Goods[] = [
         deposit: 6000,
         originalValue: 20000,
         depositRatio: 30,
-        minDays: 90,
         quantity: 60,
         used: 18,
       },
@@ -448,7 +442,6 @@ const goodsData: Goods[] = [
         deposit: 2500,
         originalValue: 8333,
         depositRatio: 30,
-        minDays: 60,
         quantity: 300,
         used: 120,
       },
@@ -511,7 +504,6 @@ const goodsData: Goods[] = [
         deposit: 45,
         originalValue: 150,
         depositRatio: 30,
-        minDays: 30,
         quantity: 8000,
         used: 7900,
       },
@@ -560,7 +552,6 @@ const goodsData: Goods[] = [
         deposit: 5000,
         originalValue: 16667,
         depositRatio: 30,
-        minDays: 180,
         quantity: 40,
         used: 33,
       },
@@ -615,7 +606,6 @@ const goodsData: Goods[] = [
         deposit: 300,
         originalValue: 1000,
         depositRatio: 30,
-        minDays: 60,
         quantity: 2700,
         used: 0,
       },
@@ -635,7 +625,6 @@ const goodsData: Goods[] = [
         deposit: 300,
         originalValue: 1000,
         depositRatio: 30,
-        minDays: 30,
         quantity: 600,
         used: 0,
       },
@@ -688,7 +677,6 @@ const goodsData: Goods[] = [
         deposit: 360,
         originalValue: 1200,
         depositRatio: 30,
-        minDays: 60,
         quantity: 1000,
         used: 0,
       },
@@ -2217,8 +2205,6 @@ function ListDialog({
   const setLine = (code: string, patch: Partial<ListDraftLine>) =>
     setLines((m) => ({ ...m, [code]: { ...m[code], ...patch } }));
   const [period, setPeriod] = useState<"天" | "月">("天");
-  const [minDays, setMinDays] = useState("");
-  const [maxDays, setMaxDays] = useState("");
   const [taxRate, setTaxRate] = useState("13%");
   const [negotiable, setNegotiable] = useState(false);
   const [lossRule, setLossRule] = useState("");
@@ -2255,14 +2241,10 @@ function ListDialog({
     0,
   );
   const totalDeposit = Math.round(totalOriginal * (ratio || 0)) / 100;
-  const rentOk =
-    type === "sale" ||
-    (Number(minDays) > 0 && (maxDays === "" || Number(maxDays) >= Number(minDays)));
   const ok =
     included.length > 0 &&
     lineState.every((x) => x.qtyOk && x.priceOk && x.depositOk) &&
     Boolean(taxRate) &&
-    rentOk &&
     ratioOk &&
     listingRulesOk(rules);
   const totalQty = included.reduce((s, x) => s + x.qty, 0);
@@ -2295,8 +2277,6 @@ function ListDialog({
                 originalValue: Number(d.originalValue),
                 depositRatio: ratio,
                 deposit: unitDeposit(d),
-                minDays: Number(minDays),
-                maxDays: maxDays ? Number(maxDays) : undefined,
                 lossRule: lossRule.trim() || undefined,
               };
         return { code: g.code, listing };
@@ -2552,34 +2532,6 @@ function ListDialog({
                     </label>
                   ))}
                 </div>
-              </DialogField>
-              <DialogField label="最短租期" required>
-                <DialogInput
-                  label="最短租期"
-                  type="number"
-                  value={minDays}
-                  onChange={setMinDays}
-                  placeholder="0"
-                  suffix={period}
-                  invalid={minDays !== "" && Number(minDays) <= 0}
-                />
-              </DialogField>
-              <DialogField
-                label="最长租期"
-                hint={
-                  maxDays && Number(maxDays) < Number(minDays)
-                    ? "不可小于最短租期"
-                    : undefined
-                }
-              >
-                <DialogInput
-                  label="最长租期"
-                  type="number"
-                  value={maxDays}
-                  onChange={setMaxDays}
-                  placeholder="不限"
-                  suffix={period}
-                />
               </DialogField>
             </>
           )}
@@ -3710,12 +3662,7 @@ function ListingDetail({
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <DescItem label="租售方式">{meta.label}</DescItem>
           {rent && <DescItem label="计租周期">按{first.period ?? "天"}</DescItem>}
-          {rent && (
-            <DescItem label="租期">
-              {first.minDays ?? "—"} {first.period ?? "天"} 起
-              {first.maxDays ? `，最长 ${first.maxDays} ${first.period ?? "天"}` : "，不限最长"}
-            </DescItem>
-          )}
+          {rent && <DescItem label="租期">由买家在门户进货单中按规格自定义，不设最短起租期</DescItem>}
           <DescItem label="税率">{first.taxRate ?? "—"}</DescItem>
           <DescItem label="履约方式">货款并行（对账、付款、发货互不前置）</DescItem>
           <DescItem label="议价">

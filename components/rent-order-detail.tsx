@@ -171,9 +171,6 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
     { label: "业务类型", value: o.provider ? "委托租赁" : "自营租赁" },
     { label: "服务商", value: o.provider ?? "—" },
     { label: "服务商店铺", value: o.provider ? providerShopName(o.providerShopId) : "—" },
-    { label: "起租日", value: o.startDate },
-    { label: o.returnDate ? "归还日" : "约定到期日", value: o.returnDate ?? o.dueDate },
-    { label: "租期天数", value: `${rentDays(o)} 天` },
     { label: "创建时间", value: o.createdAt },
     { label: "履约方式", value: rentTermLabel() },
     { label: "对账周期", value: o.statementCycle ?? "一次性" },
@@ -224,7 +221,7 @@ function GoodsTab({ o, role }: { o: RentOrder; role: OrderRole }) {
           )}
           <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/20 px-4 py-2 text-sm">
             <div className="flex justify-between text-muted-foreground">
-              <span>{`${lines.length} 个规格 · ${rentDays(o)} 天`}</span>
+              <span>{`${lines.length} 个规格 · 租期按规格计`}</span>
               <span className="tabular-nums">租金合计 {fmtMoney(rentAmount(o))}</span>
             </div>
             <div className="flex justify-between text-muted-foreground">
